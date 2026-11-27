@@ -72,6 +72,8 @@ import time
 from multiprocessing import Pool
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
+import ga_close  # noqa: E402  TASK-284: close pages / the browser without cutting relay uploads
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'portal'))
 from rimtrap import install as install_trap  # noqa: E402  shared livelock detector (TASK-163..165)
 from embed import install as install_embed  # noqa: E402  shared embedded-ball detector (TASK-171/173)
@@ -159,7 +161,7 @@ INFO_JS = r"""(idx) => { const L = levels[idx]; return L ? {nLevels: levels.leng
 
 
 def open_page(pw, args):
-    b = pw.chromium.launch()
+    b = ga_close.launch(pw.chromium)
     pg = b.new_page(viewport={'width': FIELD[0], 'height': FIELD[1]})
     errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
@@ -196,7 +198,7 @@ def job(a):
             rows += pg.evaluate(EVAL_JS, [idx, cands[i:i + B], args['max_frames'], args['still'], args['simulate']])
             if args['progress'] and (i // B) % args['progress'] == 0 and i:
                 print('  worker %d: %d/%d (%.0f s)' % (wid, i + B, len(cands), time.time() - t0), file=sys.stderr, flush=True)
-        b.close()
+        ga_close.close_browser(b)
     if errors:
         raise RuntimeError('page errors: %s' % errors[:3])
     return rows, {k: RELAY[k] - base[k] for k in RELAY}
@@ -229,7 +231,7 @@ def level_info(args):
     with sync_playwright() as pw:
         b, pg, errors, idx = open_page(pw, args)
         info = pg.evaluate(INFO_JS, idx)
-        b.close()
+        ga_close.close_browser(b)
     lj = info.pop('levelJson', None)
     if lj is not None:  # sha256 of JSON.stringify(levels[INDEX]): proves several runs used the same layout
         import hashlib

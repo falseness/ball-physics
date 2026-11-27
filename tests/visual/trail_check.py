@@ -37,6 +37,7 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import shoot  # noqa: E402
+import ga_close  # noqa: E402  TASK-284 (tests/platform, on the path through shoot)
 
 LENGTHS = [3, 4, 8, 9, 15, 16, 22, 30, 43, 44, 50, 51, 58, 60, 75]
 ARROW_STEP, ARROW_MAX, ARROW_GAP = 7, 7, 24
@@ -137,7 +138,7 @@ def check_a_b(browser, url, errors):
                      'newest': al[-1]['alpha0'] if al else None, 'maxLinearDev': dev}
             ok_b = (n == 60 and len(al) == n - 1 and abs(al[0]['alpha0']) <= 1e-9
                     and abs(al[-1]['alpha0'] - FADE_MAX) <= 1e-9 and dev <= 1e-9)
-    page.close()
+    ga_close.close_page(page)
     return {'rows': rows}, ok_a and len(rows) == len(LENGTHS), b_res, ok_b
 
 
@@ -152,7 +153,7 @@ def check_c(browser, url, errors):
         return trailSamples().length }""", C_FRAMES)
     shoot.frames(page, 2)
     px = int(trail_mask(page).sum())
-    page.close()
+    ga_close.close_page(page)
     return {'samples': n, 'trailCyanPixels': px}, px >= C_MIN
 
 
@@ -179,7 +180,7 @@ def check_d(browser, url, errors):
     shoot.frames(page, 3)
     S = res.pop('samples')
     tr = trail_mask(page)
-    page.close()
+    ga_close.close_page(page)
     segids = sorted(set(s['seg'] for s in S))
     res.update({'samples': len(S), 'segments': len(segids), 'trailCyanPixels': int(tr.sum())})
     if len(segids) == 2:
@@ -204,11 +205,11 @@ def main():
     url = 'file://' + os.path.join(root, 'index.html')
     errors, out, ok = [], {'root': root}, {}
     with sync_playwright() as p:
-        br = p.chromium.launch()
+        br = ga_close.launch(p.chromium)
         out['A'], ok['A'], out['B'], ok['B'] = check_a_b(br, url, errors)
         out['C'], ok['C'] = check_c(br, url, errors)
         out['D'], ok['D'] = check_d(br, url, errors)
-        br.close()
+        ga_close.close_browser(br)
     out['errors'] = errors
     out['ok'] = ok
     out['allPass'] = all(ok.values()) and not errors

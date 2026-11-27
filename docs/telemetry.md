@@ -338,6 +338,18 @@ blocked storage keeps them in memory only.
   `events-unknown-<day>.jsonl`); the old combined `events-<day>.jsonl` files are no longer written. Sends one signed
   init (build `test-split`) per game (ball-physics, grapnelninja) and checks each lands only in its own file.
   Rollback: `cp -p /usr/local/bin/ga_tap.py.bak-before-split-20261124 /usr/local/bin/ga_tap.py; systemctl restart ga-tap`.
+- Cut uploads (TASK-284): GameAnalytics signs the raw body (HMAC), so a POST cut short by a closing page or browser
+  reached GA as a short or empty body and was answered 401. Three fixes:
+  - every test / tool that loads the game launches and closes Chromium through `tests/platform/ga_close.py`
+    (`launch`, `close_page`, `close_context`, `close_browser`): pages close with runBeforeUnload (pagehide, the game
+    flushes), then every request to the relay, keepalive ones included (read from the browser's NetLog; Playwright does
+    not report requests started during unload), answers or fails (10 s cap, pending ones logged) before the browser
+    closes;
+  - `gameanalytics.js` sends unload batches by keepalive again (it matched only `/events`, but the relay path is
+    `/q/<key>/e`, so every unload batch had gone by the SDK's XHR); a batch over the 60 000-byte keepalive budget
+    sends its oldest events that fit by keepalive and the rest by XHR (same change in grapnelninja);
+  - the tap no longer forwards a body shorter than its Content-Length: it answers 400 and records
+    `"truncated": {"got", "want"}`.
 
 ## Stats report (TASK-195)
 

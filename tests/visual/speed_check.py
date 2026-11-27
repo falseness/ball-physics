@@ -23,6 +23,8 @@ import sys
 from playwright.sync_api import sync_playwright
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(REPO, 'tests', 'platform'))
+import ga_close  # noqa: E402  TASK-284: close pages / the browser without cutting relay uploads
 MAX = 3000
 
 LEVELS = [
@@ -65,7 +67,7 @@ def run(br, root, src, segs, mul, errors):
     p.goto('file://' + os.path.join(root, 'index.html'))
     p.wait_for_function("typeof bootComplete !== 'undefined' && bootComplete")
     r = p.evaluate(RUN, [src, [[list(a), list(b)] for a, b in segs], mul, MAX])
-    ctx.close()
+    ga_close.close_context(ctx)
     return r
 
 
@@ -113,7 +115,7 @@ def main():
     a = ap.parse_args()
     errors, out = [], []
     with sync_playwright() as pw:
-        br = pw.chromium.launch()
+        br = ga_close.launch(pw.chromium)
         for L in LEVELS:
             r1 = run(br, a.root, L['srcId'], L['lines'], 1, errors)
             r3 = run(br, a.root, L['srcId'], L['lines'], 3, errors)
@@ -124,7 +126,7 @@ def main():
                 res['outcome3x'], res['framesToEnd3x'], res['stateMismatches'],
                 'identical' if res['trailIdentical'] else 'DIFFERENT', res['trailPoints1x'],
                 '' if res['pass'] else ' ' + '; '.join(res['fails'])))
-        br.close()
+        ga_close.close_browser(br)
     ok = all(r['pass'] for r in out) and not errors and len(out) == 3
     doc = {'levels': out, 'pageErrors': errors, 'allPass': ok}
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

@@ -17,6 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shoot  # noqa: E402
+import ga_close  # noqa: E402  TASK-284 (tests/platform, on the path through shoot)
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 CAPTURE_JS = """async ([delay, pad]) => {
@@ -53,7 +54,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     errors = []
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = ga_close.launch(p.chromium)
         vw, vh = (int(v) for v in args.viewport.lower().split('x'))
         page = browser.new_page(viewport={'width': vw, 'height': vh}, device_scale_factor=args.dpr)
         page.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
@@ -63,7 +64,7 @@ def main():
         shoot.frames(page)
         shoot.SCENARIOS[args.scenario](page, {})
         res = page.evaluate(CAPTURE_JS, [args.delay, args.pad])
-        browser.close()
+        ga_close.close_browser(browser)
     out = {'scenario': args.scenario, 'viewport': args.viewport, 'dpr': args.dpr, 'delayMs': args.delay,
            'pad': args.pad, **res, 'errors': errors}
     with open(os.path.join(out_dir, args.out), 'w') as f:

@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shoot  # noqa: E402
+import ga_close  # noqa: E402  TASK-284 (tests/platform, on the path through shoot)
 
 MEASURE_JS = """async n => {
   const orig = window.draw, work = [];
@@ -41,7 +42,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     errors = []
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = ga_close.launch(p.chromium)
         page = b.new_page(viewport=shoot.VIEWPORT, device_scale_factor=a.dpr)
         page.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
         page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
@@ -50,7 +51,7 @@ def main():
         shoot.frames(page)
         shoot.SCENARIOS[a.scenario](page, {})
         r = page.evaluate(MEASURE_JS, a.frames)
-        b.close()
+        ga_close.close_browser(b)
     res = {'scenario': a.scenario, 'frames': a.frames, 'dpr': a.dpr,
            'frameMs': r['frame'], 'drawMs': r['draw'], 'physics': r['physics'],
            'errors': errors, 'informational': True}

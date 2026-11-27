@@ -30,6 +30,7 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import shoot  # noqa: E402
+import ga_close  # noqa: E402  TASK-284 (tests/platform, on the path through shoot)
 
 EPS = 1e-9
 LEVELS = {1: 100, 12: 300}   # level source id -> expected preview points
@@ -151,16 +152,16 @@ def main():
     url = 'file://' + os.path.join(root, 'index.html')
     out, oks = {'root': root, 'levels': {}}, []
     with sync_playwright() as p:
-        br = p.chromium.launch()
+        br = ga_close.launch(p.chromium)
         for lv, expected in LEVELS.items():
             errors = []
             try:
                 page = open_page(br, url, errors)
                 res, ok = level_run(page, lv, expected)
-                page.close()
+                ga_close.close_page(page)
                 page = open_page(br, url, errors)
                 res['d'], ok['d'] = play_run(page, lv, expected)
-                page.close()
+                ga_close.close_page(page)
             except Exception as ex:  # a broken page must still produce FAIL lines and exit 1
                 res, ok = {'exception': str(ex)}, {k: False for k in 'abcd'}
             res['errors'] = errors
@@ -173,7 +174,7 @@ def main():
                     'a': 'a_idle_count_%d_eq_calcSyncIdle' % expected, 'b': 'b_drawing_eq_calcSync',
                     'c': 'c_state_invariant', 'd': 'd_play_hides_within_2_frames', 'e': 'e_no_page_errors'}[k]),
                     json.dumps(res.get(k, res.get('exception')), separators=(',', ':')) if k != 'e' else errors)
-        br.close()
+        ga_close.close_browser(br)
     out['allPass'] = all(oks)
     if args.out:
         with open(args.out, 'w') as f:

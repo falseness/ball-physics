@@ -27,6 +27,8 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
+import ga_close  # noqa: E402  TASK-284: close pages / the browser without cutting relay uploads
 BACKENDS = ['local', 'itch', 'gamepix', 'y8', 'playgama']
 LOCAL_TAG = '<script src = "platform/backends/local.js"></script>'
 ROUND_TRIP_KEY = 'bp.backendProbe'
@@ -140,7 +142,7 @@ def check(browser, url, backend):
         problems.append('exception: %s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
         platform_id, round_trip, frames = None, False, 0
     finally:
-        context.close()
+        ga_close.close_context(context)
     res = {'backend': backend, 'platformId': platform_id, 'storageRoundTrip': round_trip,
            'pageErrors': len(errors['page']), 'consoleErrors': len(errors['console']),
            'fallbacks': len(fallbacks), 'methodsCalled': len(CALLS) + 1, 'framesAfterBoot': frames}
@@ -163,14 +165,14 @@ def main():
     results = []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = ga_close.launch(p.chromium)
             for backend in BACKENDS:
                 r = check(browser, url, backend)
                 results.append(r)
                 print('%-9s platformId=%s storageRoundTrip=%s pageErrors=%d consoleErrors=%d fallbacks=%d %s' % (
                     backend, r['platformId'], str(r['storageRoundTrip']).lower(), r['pageErrors'],
                     r['consoleErrors'], r['fallbacks'], 'PASS' if r['pass'] else 'FAIL %s' % r.get('problems')))
-            browser.close()
+            ga_close.close_browser(browser)
     finally:
         server.shutdown()
         server.server_close()

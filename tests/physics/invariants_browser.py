@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'visual'))
 import shoot  # noqa: E402  (LEVELnn_LINE(S) / LEVELnn_MAX_FRAMES only)
+import ga_close  # noqa: E402  TASK-284 (tests/platform, on the path through shoot)
 
 # Shared in-page run loop (levels and portal fuzz scenes): checker geometry from the current lines and portals,
 # then the game's own gamePhysics() parts, every step through the checker, until the flag (levels only), the
@@ -192,7 +193,7 @@ def main():
     core = open(os.path.join(HERE, 'invariants_core.js')).read()
     res = []
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = ga_close.launch(p.chromium)
         page = browser.new_page(viewport={'width': 1280, 'height': 800})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -205,7 +206,7 @@ def main():
             r['solution'] = segs
             res.append(r)
             print('level%d: won=%s frames=%s counts=%s' % (n, r.get('won'), r.get('frames'), r.get('counts')), file=sys.stderr)
-        browser.close()
+        ga_close.close_browser(browser)
     json.dump({'levels': res, 'pageErrors': errors}, sys.stdout, separators=(',', ':'))
 
 
@@ -238,7 +239,7 @@ def portal_fuzz(seed, n, frames):
     res = []
     t0 = time.time()
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = ga_close.launch(p.chromium)
         page = browser.new_page(viewport={'width': 1280, 'height': 800})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -256,7 +257,7 @@ def portal_fuzz(seed, n, frames):
             res.append(r)
             if (i + 1) % 20 == 0:
                 print('portal fuzz seed %d: %d/%d scenes' % (seed, i + 1, n), file=sys.stderr, flush=True)
-        browser.close()
+        ga_close.close_browser(browser)
     json.dump({'seed': seed, 'scenes': res, 'frames': frames, 'pageErrors': errors, 'seconds': time.time() - t0},
               sys.stdout, separators=(',', ':'))
 
@@ -293,7 +294,7 @@ def parity_run(path, frames):
     core = open(os.path.join(HERE, 'portal_parity_core.js')).read()
     res = []
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = ga_close.launch(p.chromium)
         page = browser.new_page(viewport={'width': 1280, 'height': 800})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -308,7 +309,7 @@ def parity_run(path, frames):
             if (i + 1) % 50 == 0:
                 print('parity browser: %d/%d scenes' % (i + 1, len(data['scenes'])), file=sys.stderr, flush=True)
         secs = time.time() - t0
-        browser.close()
+        ga_close.close_browser(browser)
     json.dump({'frames': frames, 'scenes': res, 'pageErrors': errors, 'seconds': secs,
                'browser': 'chromium (playwright)'}, sys.stdout, separators=(',', ':'))
 
@@ -318,13 +319,13 @@ def math_check(n):
     from playwright.sync_api import sync_playwright
     core = open(os.path.join(HERE, 'portal_parity_core.js')).read()
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = ga_close.launch(p.chromium)
         page = browser.new_page()
         page.goto('file://' + os.path.join(ROOT, 'index.html'))
         page.add_script_tag(content=core)
         r = page.evaluate('(n) => PortalParity.mathSample(Math, n)', n)
         r['browserVersion'] = browser.version
-        browser.close()
+        ga_close.close_browser(browser)
     json.dump(r, sys.stdout, separators=(',', ':'))
 
 

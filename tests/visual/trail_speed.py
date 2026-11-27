@@ -34,6 +34,8 @@ from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, 'tests', 'platform'))
+import ga_close  # noqa: E402  TASK-284: close pages / the browser without cutting relay uploads
 # TASK-177: 'level' numbers here are DEFINITION positions, in both trees; a tree with levelBySrc maps them to its
 # play-order index, an older tree (definition order) uses them as is. TASK-248: since TASK-247 removed srcId 8, 11, 14,
 # 27, 29 a position d is the d-th REMAINING level in srcId order (srcId 1..7 -> 0..6, 9 -> 7, 10 -> 8, 12 -> 9, ...),
@@ -167,15 +169,15 @@ def main():
     base, work = os.path.abspath(a.base), os.path.abspath(a.work)
     eb, ew = [], []
     with sync_playwright() as pw:
-        br = pw.chromium.launch()
+        br = ga_close.launch(pw.chromium)
         pb, pk = open_page(br, base, eb), open_page(br, work, ew)
         B, W = pb.evaluate(IDENTITY), pk.evaluate(IDENTITY)
         n = min(len(B), len(W))
         for p in (pb, pk):
             p.evaluate(TIME, [0, 2])  # JIT warm-up
         times = [(pb.evaluate(TIME, [i, a.runs]), pk.evaluate(TIME, [i, a.runs])) for i in range(n)]
-        pb.close()
-        pk.close()
+        ga_close.close_page(pb)
+        ga_close.close_page(pk)
         # fills on fresh pages (the identity / timing code leaves the idle-trail cache stale); every measured
         # load comes right after a completed load of a different level, so the level change is real
         fpb, fpk = open_page(br, base, eb), open_page(br, work, ew)
@@ -191,9 +193,9 @@ def main():
                          'baseFill': statistics.median(f['frames'] for f in fb),
                          'newFill': statistics.median(f['frames'] for f in fw),
                          'count': fw[0]['count'], 'fillTimeout': any(f.get('timeout') for f in fb + fw)})
-        fpb.close()
-        fpk.close()
-        br.close()
+        ga_close.close_page(fpb)
+        ga_close.close_page(fpk)
+        ga_close.close_browser(br)
     mm, first, points, per = compare(B, W)
     for r in rows:
         r.update(per.get(r['level'], {}))

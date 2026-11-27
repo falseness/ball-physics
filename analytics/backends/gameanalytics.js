@@ -58,6 +58,8 @@ var ANALYTICS_BACKEND = (function()
     let ended = false
     // Bytes a keepalive request may carry (browsers allow 64 KiB in flight)
     const KEEPALIVE_MAX = 60000
+    // Bytes of keepalive bodies sent and not answered yet
+    let inFlight = 0
 
     function own(table, key)
     {
@@ -191,36 +193,81 @@ var ANALYTICS_BACKEND = (function()
 
     // GAHTTPApi.sendRequest(url, payload, extra, gzip, callback, done) for
     // /events by fetch(keepalive); `sent` collects the batch ids (extra[1])
-    // whose request went out. Anything else uses the SDK's XHR.
+    // whose rows all went out that way. Browsers allow 64 KiB of keepalive
+    // bodies in flight, so a batch over what is left of KEEPALIVE_MAX sends
+    // its oldest events that fit by keepalive (signed on their own) and only
+    // the others by the SDK's XHR, which answers for the batch (its rows stay
+    // stored until then). Before TASK-284 the whole batch went by XHR, which
+    // a closing page cuts off: the relay got a short body, answered 401.
+    // Anything else uses the SDK's XHR.
+    // The SDK's /events URL: '<baseUrl>/<game key>/events', or '.../e' once
+    // useCollectorHost renamed the path (TASK-284: matching only '/events'
+    // had sent every unload batch through the relay by the SDK's XHR)
+    function isEventsUrl(url)
+    {
+        const api = internal('http.GAHTTPApi')
+        const path = api && api.instance && api.instance.eventsUrlPath || 'events'
+        return typeof url === 'string' && url.endsWith('/' + path)
+    }
+
     function keepaliveSender(original, sent)
     {
+        const bytes = text => typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length
+            : String(text).length * 3
         return function(url, payload, extra, gzip, callback, done)
         {
-            const fallback = () => original.apply(this, arguments)
-            const size = typeof TextEncoder === 'function' ? new TextEncoder().encode(payload).length
-                : String(payload).length * 3
-            if (gzip || typeof fetch !== 'function' || !/\/events$/.test(url) || size > KEEPALIVE_MAX)
-                return fallback()
+            const self = this, outer = arguments
+            const xhr = body => body === undefined ? original.apply(self, outer)
+                : original.call(self, url, body, extra, gzip, callback, done)
+            if (gzip || typeof fetch !== 'function' || !isEventsUrl(url))
+                return xhr()
+            const budget = KEEPALIVE_MAX - inFlight
+            let body = payload, size = bytes(payload), rest = []
+            if (size > budget)
+            {
+                let events
+                try { events = JSON.parse(payload) } catch (e) {}
+                if (!Array.isArray(events))
+                    return xhr()
+                // the longest leading run of events whose JSON array fits the budget
+                let n = 0
+                size = 2
+                while (n < events.length)
+                {
+                    const add = bytes(JSON.stringify(events[n])) + (n ? 1 : 0)
+                    if (size + add > budget)
+                        break
+                    size += add
+                    n++
+                }
+                if (!n)
+                    return xhr()
+                body = JSON.stringify(events.slice(0, n))
+                rest = events.slice(n)
+            }
             let request, auth
             try
             {
-                auth = internal('utilities.GAUtilities').getHmac(internal('state.GAState').getGameSecret(), payload)
-                request = fetch(url, {method: 'POST', keepalive: true, body: payload,
+                auth = internal('utilities.GAUtilities').getHmac(internal('state.GAState').getGameSecret(), body)
+                request = fetch(url, {method: 'POST', keepalive: true, body,
                     headers: {'Content-Type': 'application/json', 'Authorization': auth}})
             }
             catch (e)
             {
-                return fallback()
+                return xhr()
             }
-            const args = [auth].concat(Array.from(extra || []))
+            inFlight += size
+            const answered = request.then(r => r.text().then(text => [r.status, r.statusText, text]))
+                .catch(() => [0, '', '']).then(a => { inFlight -= size; return a })
+            if (rest.length)
+                return xhr(JSON.stringify(rest))
             sent.push(extra && extra[1])
-            const answer = (status, statusText, text) =>
+            const args = [auth].concat(Array.from(extra || []))
+            answered.then(([status, statusText, text]) =>
             {
                 try { callback({readyState: 4, status, statusText, responseText: text}, url, done, args) }
                 catch (e) {}
-            }
-            request.then(r => r.text().then(text => answer(r.status, r.statusText, text)))
-                .catch(() => answer(0, '', ''))
+            })
         }
     }
 

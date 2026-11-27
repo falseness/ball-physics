@@ -26,6 +26,8 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
+import ga_close  # noqa: E402  TASK-284: close pages / the browser without cutting relay uploads
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import stamp_build  # noqa: E402
 
@@ -98,7 +100,7 @@ def check(browser, url, backend, build):
     except Exception as e:
         problems.append('exception: %s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
     finally:
-        context.close()
+        ga_close.close_context(context)
     log = res.get('debugLog') or []
     res['pageErrors'] = len(page_errors)
     res['consoleErrors'] = len(console_errors)
@@ -148,7 +150,7 @@ def main():
     ok = True
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = ga_close.launch(p.chromium)
             for backend in args.backend or ['none', 'gameanalytics']:
                 r = check(browser, url, backend, build)
                 name = 'boot.json' if backend == 'none' else 'boot_ga.json'
@@ -160,7 +162,7 @@ def main():
                       r.get('gameanalyticsComRequests'),
                       'PASS' if r['pass'] else 'FAIL %s %s' % ([k for k, v in r['checks'].items() if not v], r['errors'] + r['problems'])))
                 ok = ok and r['pass']
-            browser.close()
+            ga_close.close_browser(browser)
     finally:
         server.shutdown()
         server.server_close()

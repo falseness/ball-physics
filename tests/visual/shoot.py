@@ -27,6 +27,8 @@ import time
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
+import ga_close  # noqa: E402  TASK-284: close pages / the browser without cutting relay uploads
 URL = 'file://' + os.path.join(ROOT, 'index.html')
 VIEWPORT = {'width': 1280, 'height': 800}
 
@@ -1611,7 +1613,7 @@ def sc_lines_backends(page, info):
                 r = {'backend': backend, 'exception': '%s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''),
                      'consoleErrors': len(errors), 'errors': errors}
             finally:
-                ctx.close()
+                ga_close.close_context(ctx)
             r['pass'] = bool('exception' not in r and r['platformId'] == backend and r['drawn']
                              and same_lines(r['restored'], r['drawn']) and r['linesK'] == len(r['drawn']) and not errors)
             out.append(r)
@@ -1844,7 +1846,7 @@ def telemetry_page(page, errors, init=None, boot_timeout=15000, wait_boot=True, 
         if TELEMETRY_CLOSE_HOOK:
             TELEMETRY_CLOSE_HOOK(p)
     finally:
-        ctx.close()
+        ga_close.close_context(ctx)  # TASK-284: pagehide flush, then the relay requests answer
         server.shutdown()
         server.server_close()
 
@@ -4301,7 +4303,7 @@ def run_scenario(browser, name, out_dir, eval_js, viewport=VIEWPORT, dpr=1):
     except Exception as e:  # recorded as an error -> non-zero exit
         errors.append('exception: %s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
     finally:
-        page.close()
+        ga_close.close_page(page)  # TASK-284: runBeforeUnload close, the relay requests answer
     entry.update(info)
     if name in PROGRESS_FILES and 'progress' in info:  # final error count of the whole page lifetime
         d = info['progress']
@@ -4422,7 +4424,7 @@ def main():
 
     result = {}
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = ga_close.launch(p.chromium)
         for name in names:
             entry = run_scenario(browser, name, out_dir, args.eval_js, viewport, args.dpr)
             result[name] = entry
@@ -4447,7 +4449,7 @@ def main():
                     ','.join(t['from'] + '->' + t['to'] for t in em['teleports']) or '-'))
             for e in entry['errors']:
                 print('   ', e)
-        browser.close()
+        ga_close.close_browser(browser)
 
     with open(os.path.join(out_dir, 'run.json'), 'w') as f:
         json.dump(result, f, separators=(',', ':'))

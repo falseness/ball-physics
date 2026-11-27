@@ -20,6 +20,9 @@ Usage: python3 tests/platform/live_check.py --out DIR [--scenario telemetry_ui|t
 Writes DIR/live.json and DIR/live_excerpt.jsonl (5 tap lines as recorded), DIR/sequence.json (telemetry_ui) or
 DIR/sequence_editor.json + the other telemetry_editor files (telemetry_editor). With telemetry_editor live.json also
 holds 'editor': the editor:/edit: design ids the browser sent vs the ones found in the tap (counted from the tap file).
+Shutdown (TASK-284, tests/platform/ga_close.py): every page closes with runBeforeUnload (pagehide: the game flushes),
+then every request to the relay, keepalive ones included (seen in the browser's NetLog), answers or fails (10 s cap,
+pending ones logged) before the browser closes; live.json 'gaClose' has the counts, check closeNothingPending.
 Exit 0 only when every check passes.
 """
 import argparse
@@ -32,6 +35,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'visual'))
 import shoot  # noqa: E402
+import ga_close  # noqa: E402  (tests/platform, on the path through shoot)
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 RELAY = 'stats.playdiplomacy.online'
@@ -193,13 +197,15 @@ def main():
     info, error = {}, None
     t0 = time.time()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = ga_close.launch(pw.chromium)
         page = browser.new_page(viewport=shoot.VIEWPORT)
         try:
             SCENARIOS[args.scenario](page, info)
         except Exception as e:
             error = '%s: %s' % (type(e).__name__, e)
-        browser.close()
+        # TASK-284: every page closed with runBeforeUnload and its relay requests (keepalive ones too, from the
+        # browser's NetLog) answered or failed before the browser closes; pending ones at the 10 s cap are logged
+        ga_close.close_browser(browser)
     run_seconds = round(time.time() - t0, 1)
 
     full = shoot.TELEMETRY_LOGS.get(args.scenario, [])
@@ -239,6 +245,7 @@ def main():
         'tapMarkedTest': bool(new_lines) and all(rec.get('test') is True for _, rec in new_lines),
         'buildOnly': builds == [want_build],
         'excerpt5': min(5, len(new_lines)) == 5,
+        'closeNothingPending': ga_close.STATS['capHits'] == 0 and ga_close.STATS['noNetlog'] == 0,
     }
     editor = None
     if args.scenario == 'telemetry_editor':
@@ -282,6 +289,7 @@ def main():
         'browser': {'requests': len(requests), 'responses': len(responses), 'statuses': statuses,
                     'responseList': responses},
         'sequencePass': seq_pass,
+        'gaClose': dict(ga_close.STATS),
         'checks': checks,
     }
     res['pass'] = all(checks.values())

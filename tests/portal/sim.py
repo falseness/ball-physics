@@ -33,11 +33,13 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
+import ga_close  # noqa: E402  TASK-284: close pages / the browser without cutting relay uploads
 PI = math.pi
 
 
 def open_page(p, root):
-    browser = p.chromium.launch()
+    browser = ga_close.launch(p.chromium)
     page = browser.new_page(viewport={'width': 1280, 'height': 800})
     errors = []
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
@@ -1253,7 +1255,7 @@ def main():
             res = page.evaluate(TRAJ_JS, [a.frames, a.levels])
             for lv in res:
                 lv['sha256'] = hashlib.sha256(json.dumps([lv['x'], lv['y']], separators=(',', ':')).encode()).hexdigest()
-            browser.close()
+            ga_close.close_browser(browser)
             with open(a.trajectory, 'w') as f:
                 json.dump(res, f, separators=(',', ':'))
             print('trajectory: %d levels x %d frames, errors=%s' % (len(res), a.frames, errors))
@@ -1270,7 +1272,7 @@ def main():
                       'minMoveIn10Frames', 'flips', 'displacement', 'maxErr', 'comparedFrames', 'mismatchingFrames',
                       'exitVnOverSpeed', 'minDBehindWall', 'behindWithoutTeleport', 'maxDevFromPlainLine',
                       'hitsWithin50MovingAway', 'teleportsChecked', 'bounces', 'blockedExits', 'exitWindowStepsWrongSide')})
-        browser.close()
+        ga_close.close_browser(browser)
     results['errors'] = errors
     results['pass'] = ok and not errors
     out_path = a.out if os.path.dirname(a.out) else os.path.join(ROOT, 'artifacts', a.task, a.out)
