@@ -370,6 +370,14 @@ blocked storage keeps them in memory only.
   reopen; writes `bigclose.json`: 0 XHR /events after pagehide, keepalive bytes <= 60 000, HMAC per request,
   leftover rows sent on the reopened page, every event uuid received once). The scenario waits until the SDK's
   GA-thread queue has stored the burst (~4 ms per event, a localStorage save each) before closing.
+- Hide flush with no answer (TASK-290): the picked rows leave the saved store before the keepalive (persist before
+  sending, TASK-287). On the `flush()` path (tab hidden, page still alive) a fetch that rejects (offline, a phone
+  changing network) or an answer with an empty body is NoResponse to the SDK, which can only retry rows still marked
+  with the batch id, so the backend puts the rows back as `new` and the SDK's next timed send (8 s) delivers them.
+  The pagehide (ending) path keeps them out (no duplicates on the next visit). Same change in grapnelninja. Check:
+  `--scenarios telemetry_hidedrop` (tests/visual/hidedrop.py, the bigclose.py stub cutting every keepalive /events
+  connection while hidden; writes `hidedrop.json`: dropped rows back in the store, all received later, 0
+  duplicates). It runs in shard 2.
 
 ## Rejected uploads: rules and audit (TASK-287)
 

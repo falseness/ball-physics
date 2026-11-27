@@ -26,6 +26,7 @@ import hmac
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -56,6 +57,7 @@ class Stub:
         self.records = []
         self.lock = threading.Lock()
         self.last = time.time()
+        self.drop = None  # TASK-290: record -> True: cut the connection without an answer
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -83,7 +85,13 @@ class Stub:
             def do_POST(self):
                 n = int(self.headers.get('Content-Length') or 0)
                 body = self.rfile.read(n)
-                stub.record(self, body, n)
+                r = stub.record(self, body, n)
+                if r.get('dropped'):
+                    # TASK-290 (hidedrop.py): no answer, the connection is cut -> the page's fetch rejects
+                    self.close_connection = True
+                    with contextlib.suppress(OSError):
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                    return
                 if urlsplit(self.path).path.startswith('/r/'):
                     return self.answer(201, json.dumps({'server_ts': int(time.time()), 'configs': [], 'configs_hash': '',
                                                         'ab_id': '', 'ab_variant_id': ''}).encode())
@@ -111,9 +119,11 @@ class Stub:
             r['categories'] = [e.get('category') for e in ev] if isinstance(ev, list) else None
             r['sessions'] = sorted({str(e.get('session_id')) for e in ev}) if isinstance(ev, list) else None
             r['designIds'] = [e.get('event_id') for e in ev if e.get('category') == 'design'] if isinstance(ev, list) else None
+        r['dropped'] = bool(self.drop and self.drop(r))
         with self.lock:
             self.records.append(r)
             self.last = time.time()
+        return r
 
     def quiet(self, start):
         # wait until no stub request for QUIET s (at most CAP s)

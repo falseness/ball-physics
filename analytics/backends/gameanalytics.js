@@ -374,6 +374,14 @@ var ANALYTICS_BACKEND = (function()
             args[3] = String(picked.length)
             answered.then(([status, statusText, text]) =>
             {
+                // TASK-290: the hide flush (page still alive): a fetch that
+                // rejected or an empty body is NoResponse to the SDK, whose
+                // callback can only retry rows still marked with the batch
+                // id; they left the store, so they go back as 'new' for its
+                // next timed send. pagehide (ending) keeps them out (no
+                // duplicates on the next visit)
+                if (!hold.ending && !text)
+                    restore(rows)
                 try { callback({readyState: 4, status, statusText, responseText: text}, url, done, args) }
                 catch (e) {}
             })
@@ -392,7 +400,7 @@ var ANALYTICS_BACKEND = (function()
         if (!threading || typeof threading.run !== 'function')
             return
         const original = http && http.sendRequest
-        const hold = {on: !!ending}
+        const hold = {on: !!ending, ending: !!ending}
         if (typeof original === 'function')
             http.sendRequest = keepaliveSender(original, reserve || 0, hold)
         try

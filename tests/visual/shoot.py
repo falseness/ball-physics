@@ -4194,6 +4194,19 @@ def sc_telemetry_bigclose(page, info):
         raise RuntimeError('telemetry bigclose failed: %s' % [k for k, v in out['checks'].items() if not v])
 
 
+
+# TASK-290: the hide flush keepalive cut by the relay stub without an answer (fetch rejects -> NoResponse): its rows go
+# back to the SDK store and its next timed send delivers them, once each (tests/visual/hidedrop.py). Writes hidedrop.json.
+def sc_telemetry_hidedrop(page, info):
+    sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
+    sys.path.insert(0, os.path.join(ROOT, 'tests', 'visual'))
+    import hidedrop
+    import test_analytics as ta
+    out = hidedrop.run(page.context.browser, VIEWPORT, OUT_DIR, ta.QuietHandler)
+    info['hidedrop'] = {'pass': out['pass'], 'counts': out['counts']}
+    if not out['pass']:
+        raise RuntimeError('telemetry hidedrop failed: %s' % [k for k, v in out['checks'].items() if not v])
+
 SCENARIOS = {
     'start': sc_start,
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
@@ -4271,6 +4284,7 @@ SCENARIOS = {
     'telemetry_editor': sc_telemetry_editor,
     'telemetry_first30': sc_telemetry_first30,
     'telemetry_bigclose': sc_telemetry_bigclose,  # TASK-286
+    'telemetry_hidedrop': sc_telemetry_hidedrop,  # TASK-290
     'menu_layout': sc_menu_layout,
     'map_editor': sc_map_editor,  # TASK-258
     'font_fit': sc_font_fit,  # TASK-263
