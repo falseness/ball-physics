@@ -360,7 +360,8 @@ blocked storage keeps them in memory only.
   same rule as other records. Rollback: `cp -p /usr/local/bin/ga_tap.py.bak-20261127 /usr/local/bin/ga_tap.py;
   systemctl restart ga-tap`. `tools/stats_report.py` counts these lines as `truncated` and `truncated_by_day`.
 - No XHR at close (TASK-286, supersedes the TASK-284 XHR rest): while the page closes or hides (`endSession` /
-  pagehide / `flush`), `/events` goes only by fetch(keepalive), never by the SDK's XHR. Each batch sends its
+  pagehide / `flush`), `/events` goes only by fetch(keepalive), never by the SDK's XHR (since TASK-291 the SDK's
+  timed sends go by keepalive too, see *Timed sends by keepalive too* below). Each batch sends its
   `session_end` first, then its newest rows, while the keepalive bodies in flight stay within `KEEPALIVE_MAX`
   (60 000 bytes); each body is signed with the HMAC of its own body as the SDK signs. Rows that do not fit go back
   to `new` in the SDK's localStorage store, so the next visit sends them (a hidden page: the SDK's own timer).
@@ -395,14 +396,21 @@ one the client signed (cut short, empty) is rejected. The rules that keep real u
   between left the sent rows in the saved store and the next visit sent them again (9 duplicates). The trade-off:
   a page cut between the save and the fetch loses those rows (at most one keepalive batch) instead of sending them
   twice. A page cut before the save keeps every row `new` and the next visit sends it once.
-  At pagehide, a batch without `session_end` (the SDK's timed send, which its queue can run before the endSession
-  task) is put back to `new` until the endSession batch goes: otherwise it took the bytes the hide `flush()` left
-  for `session_end` (`END_RESERVE`) and `session_end` went only on the next visit.
-  The close path is CPU-bound and a closing page is killed after a few hundred ms: rows that do not fit are put
-  back by reading `event_uuid` with native `atob` (the SDK's `encode64` is base64 of `encodeURI(json)`), not the
-  SDK's JS `decode64` (62 -> 16 ms for 287 rows, idle). On a much busier CPU (24 busy loops on 8 cores) the page is
-  still killed inside the SDK's own work before the first fetch: nothing goes at close and every row goes once on
-  the next visit (no loss, no duplicate; artifacts/TASK-287/residuals.md).
+  **Close batch from the store** (TASK-291, supersedes the TASK-287 pagehide hold and `atob` unmark): the close
+  path is CPU-bound and a closing page is killed after a few hundred ms (24 busy loops on 8 cores: before the first
+  fetch). `flushForUnload` now runs the SDK's queued GA-thread tasks (the pagehide events, then health and
+  `session_end`) with the SDK's `GAStore.save` (one full localStorage save per event) and `GAEvents.processEvents`
+  (its JS `decode64` of every stored row, and its own send) switched off, then builds one batch itself: the `new`
+  rows straight from `GAStore`, `session_end` first, then the newest; only the picked rows are decoded (native
+  `atob` + `decodeURI`, the SDK's `encode64` is base64 of `encodeURI(json)`; an invalid `client_ts` is dropped as
+  the SDK does), signed, removed from the store, one save, then fetch(keepalive). One batch per close, so no hold.
+  **Timed sends by keepalive too** (TASK-291): the SDK's own `/events` sends (its 8 s timer, session start) go through
+  the same batch builder (`useKeepaliveSends` wraps `GAHTTPApi.sendRequest`; the rows the SDK marked with the batch
+  id, newest that fit in `KEEPALIVE_MAX - END_RESERVE`, the rest back to `new`; the SDK's answer callback still
+  runs). Under load a timed XHR started while the page closed reached the collector, the page died before its
+  answer and its rows stayed marked in the saved store, so the next visit sent them again (duplicates). Now no
+  `/events` XHR is ever in flight and every send is persist-before-send. Anything else (init) uses the SDK's XHR.
+  Evidence: artifacts/TASK-291/bigclose_heavy.txt (5/5 pass under 24 busy loops, 2/2 idle, 0 duplicates).
 - **Relay `truncated` status** (`/usr/local/bin/ga_tap.py`, TASK-285): a body with fewer bytes than its
   Content-Length (EOF, reset, or no bytes for 15 s) is never forwarded to GA (it could only get 401). The client
   gets 400 and the tap records `"status": "truncated"`, `expected_bytes`, `received_bytes`, `error` and the partial
@@ -506,4 +514,5 @@ builds to the relay (left out of reports). `test_analytics.py`, `live_check.py` 
 real requests to the relay and are run on purpose, not in every regression.
 `telemetry_bigclose` (TASK-286) runs inside parallel shard 1 (`tests/regression/shard1.txt`), with the other
 shards using the CPU. Under that load it found the duplicate-send defect fixed in TASK-287 (rows saved as sent only
-after their keepalive fetch; see *Persist before sending* above), so it must stay in a loaded shard, never alone.
+after their keepalive fetch; see *Persist before sending* above) and the slow close path / timed-XHR duplicates
+fixed in TASK-291 (*Close batch from the store*), so it must stay in a loaded shard, never alone.

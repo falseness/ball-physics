@@ -33,6 +33,9 @@
 // endSession ends the session the same way. flush() (a hidden tab, TASK-908)
 // sends the same way without ending the session, leaving END_RESERVE bytes
 // of the keepalive budget for the pagehide batch (session_end).
+// TASK-291: the close batch is built straight from the SDK's event store
+// (no per-event saves, no processEvents), and the SDK's timed /events sends
+// go by keepalive too, so no /events XHR is in flight when the page closes.
 // Docs: https://github.com/GameAnalytics/GA-SDK-JAVASCRIPT
 var GA_KEYS = {gameKey: '6254c0dd9e9a91ef0e680ee697f8c1a8', secretKey: 'b734ffe5d5bfab3c8a7749f527a5847a5e351f99'}
 // The GameAnalytics collector is reached through a first-party relay
@@ -198,89 +201,57 @@ var ANALYTICS_BACKEND = (function()
         }
     }
 
-    // GAHTTPApi.sendRequest(url, payload, extra, gzip, callback, done) while
-    // the page closes or hides (TASK-286): /events goes only by
-    // fetch(keepalive), never by the SDK's XHR, which a closing page cuts off
-    // (the relay got a short body, answered 401). Browsers allow 64 KiB of
-    // keepalive bodies in flight, so the batch (rows marked with its id,
-    // extra[1]) sends what fits in what is left of KEEPALIVE_MAX: its
-    // session_end first, then the newest rows; the body is signed on its own,
-    // as the SDK signs. The picked rows leave the store, and the store is
-    // saved to localStorage, BEFORE the fetch (TASK-287): a busy page can be
-    // cut anywhere in the pagehide handler, and a row saved after its fetch
-    // went out came back on the next visit as a duplicate. Cut between the
-    // save and the fetch, those rows are lost instead (never sent twice).
-    // Rows that do not fit (or a batch that cannot go by keepalive) go back
-    // to 'new' in that store: the next visit (or, on a hidden page, the
-    // SDK's own timer) sends them. Anything else uses the SDK's XHR.
-    // The SDK's /events URL: '<baseUrl>/<game key>/events', or '.../e' once
-    // useCollectorHost renamed the path (TASK-284)
-    function isEventsUrl(url)
+    // The close batch (TASK-286/287/291): while the page closes or hides,
+    // /events goes only by fetch(keepalive), never by the SDK's XHR, which a
+    // closing page cuts off (the relay got a short body, answered 401).
+    // Browsers allow 64 KiB of keepalive bodies in flight, so one batch takes
+    // what fits in what is left of KEEPALIVE_MAX (less `reserve`): the
+    // session_end rows first, then the newest rows. It is built straight from
+    // the SDK's event store (TASK-291): the SDK's processEvents decodes every
+    // stored row with its JS base64 decoder and its add* tasks save the whole
+    // store to localStorage once per event, which on a busy page took longer
+    // than a closing page lives. Only the picked rows are decoded (native
+    // atob; the SDK's encode64 is base64 of encodeURI(json)); the body is
+    // signed on its own, as the SDK signs. The picked rows leave the store,
+    // and the store is saved to localStorage, BEFORE the fetch (TASK-287): a
+    // busy page can be cut anywhere in the pagehide handler, and a row saved
+    // after its fetch went out came back on the next visit as a duplicate.
+    // Cut between the save and the fetch, those rows are lost instead (never
+    // sent twice). Rows that do not fit stay 'new' in that store: the next
+    // visit (or, on a hidden page, the SDK's own timer) sends them.
+
+    // The stored JSON of an event row as the SDK would send it; null when
+    // it does not decode (the row stays in the store)
+    function rowJson(row, utils, validators)
     {
-        const api = internal('http.GAHTTPApi')
-        const path = api && api.instance && api.instance.eventsUrlPath || 'events'
-        return typeof url === 'string' && url.endsWith('/' + path)
+        let text = null
+        try { text = decodeURI(atob(row.event)) } catch (e) {}
+        if (text === null)
+            try { text = utils.decode64(row.event) } catch (e) {}
+        let ev
+        try { ev = JSON.parse(text) } catch (e) {}
+        if (!ev || typeof ev !== 'object')
+            return null
+        // as the SDK's processEvents: an invalid client_ts is not sent
+        if (ev.client_ts && validators && typeof validators.validateClientTs === 'function'
+            && !validators.validateClientTs(ev.client_ts))
+            delete ev.client_ts
+        return JSON.stringify(ev)
     }
 
-    // Puts the rows of batch `id` whose event_uuid is not in `keep` (all
-    // when keep is null) back to 'new'
-    function unmark(id, keep)
+    function saveStore(store, state)
     {
-        const store = internal('store.GAStore')
-        const kinds = internal('store.EGAStore')
-        const ops = internal('store.EGAStoreArgsOperator')
-        const utils = internal('utilities.GAUtilities')
-        if (!id || !store || !kinds || !ops)
-            return
         try
         {
-            if (!keep)
-                return store.update(kinds.Events, [['status', 'new']], [['status', ops.Equal, id]])
-            for (const row of store.select(kinds.Events, [['status', ops.Equal, id]]) || [])
-            {
-                let uuid
-                // native atob + a regex (the SDK's encode64 is base64 of
-                // encodeURI(json), so '"' reads '%22'): its JS decode64 +
-                // JSON.parse of every row took most of the close budget on a
-                // busy page (TASK-287)
-                try { uuid = (/%22event_uuid%22:%22([0-9A-Za-z-]*)%22/.exec(atob(row.event)) || [])[1] } catch (e) {}
-                if (uuid === undefined)
-                    try { uuid = JSON.parse(utils.decode64(row.event)).event_uuid } catch (e) {}
-                if (!keep.has(uuid))
-                    row.status = 'new'
-            }
-        }
-        catch (e)
-        {
-            warn('store', e)
-        }
-    }
-
-    // Takes the rows of batch `id` out of the store and saves the store
-    // (they are about to go by keepalive); returns them, so that a request
-    // that cannot start can put them back (restore)
-    function persistSent(id)
-    {
-        const store = internal('store.GAStore')
-        const kinds = internal('store.EGAStore')
-        const ops = internal('store.EGAStoreArgsOperator')
-        const state = internal('state.GAState')
-        if (!id || !store || !kinds || !ops || !state)
-            return []
-        let rows = []
-        try
-        {
-            rows = (store.select(kinds.Events, [['status', ops.Equal, id]]) || []).slice()
-            store.delete(kinds.Events, [['status', ops.Equal, id]])
             store.save(state.getGameKey())
         }
         catch (e)
         {
             warn('store', e)
         }
-        return rows
     }
 
+    // Puts rows taken out for a keepalive back to 'new' and saves the store
     function restore(rows)
     {
         const store = internal('store.GAStore')
@@ -301,115 +272,181 @@ var ANALYTICS_BACKEND = (function()
         }
     }
 
-    function keepaliveSender(original, reserve, hold)
+    // Saves the store, then sends the batch (see above) of the rows with
+    // `status`: 'new' (the close path) or the id the SDK's processEvents
+    // marked a batch with (its timed sends, useKeepaliveSends; the rows not
+    // picked go back to 'new'). ending: pagehide (rows of a request without
+    // an answer stay out of the store). false: no fetch/atob/HTTP API here
+    function sendStoreBatch(reserve, ending, status)
     {
+        const store = internal('store.GAStore')
+        const kinds = internal('store.EGAStore')
+        const ops = internal('store.EGAStoreArgsOperator')
+        const state = internal('state.GAState')
+        const utils = internal('utilities.GAUtilities')
+        const api = internal('http.GAHTTPApi')
+        const http = api && api.instance
+        if (!store || !kinds || !ops || !state || !utils || !http || typeof fetch !== 'function'
+            || typeof atob !== 'function')
+            return false
+        status = status || 'new'
+        let rows = []
+        try
+        {
+            const enabled = typeof state.isEventSubmissionEnabled !== 'function' || state.isEventSubmissionEnabled()
+            if (enabled)
+                rows = store.select(kinds.Events, [['status', ops.Equal, status]]) || []
+        }
+        catch (e)
+        {
+            warn('store', e)
+        }
         const bytes = text => typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length
             : String(text).length * 3
-        return function(url, payload, extra, gzip, callback, done)
+        const validators = internal('validators.GAValidator')
+        const budget = KEEPALIVE_MAX - reserve - inFlight
+        const picked = [], jsons = []
+        let size = 2, full = false
+        const fits = row =>
         {
-            if (!isEventsUrl(url))
-                return original.apply(this, arguments)
+            if (full)
+                return
+            const json = rowJson(row, utils, validators)
+            if (json === null)
+                return
+            const add = bytes(json) + (picked.length ? 1 : 0)
+            if (size + add > budget)
+                return void (full = true)
+            size += add
+            picked.push(row)
+            jsons.push(json)
+        }
+        rows.filter(r => r && r.category === 'session_end').forEach(fits)
+        const nEnds = picked.length
+        full = false
+        const others = rows.filter(r => !(r && r.category === 'session_end'))
+        for (let i = others.length - 1; i >= 0 && !full; i--)
+            fits(others[i])
+        // body: the session_end rows, then the picked rows oldest first
+        const body = picked.length ? '[' + jsons.slice(0, nEnds).concat(jsons.slice(nEnds).reverse()).join(',') + ']' : ''
+        let auth, url
+        if (body)
+            try
+            {
+                auth = utils.getHmac(state.getGameSecret(), body)
+                url = http.baseUrl + '/' + state.getGameKey() + '/' + http.eventsUrlPath
+            }
+            catch (e)
+            {
+                warn('flush', e)
+                auth = null
+            }
+        // persist before sending: the picked rows leave the saved store
+        const sent = auth ? new Set(picked) : new Set()
+        try
+        {
+            if (status !== 'new')
+                for (const row of rows)
+                    if (!sent.has(row))
+                        row.status = 'new'
+            const list = store.instance && store.instance.eventsStore
+            for (let i = list && sent.size ? list.length - 1 : -1; i >= 0; i--)
+                if (sent.has(list[i]))
+                    list.splice(i, 1)
+        }
+        catch (e)
+        {
+            warn('store', e)
+        }
+        saveStore(store, state)
+        if (!auth)
+            return true
+        let request
+        try
+        {
+            request = fetch(url, {method: 'POST', keepalive: true, body,
+                headers: {'Content-Type': 'application/json', 'Authorization': auth}})
+        }
+        catch (e)
+        {
+            restore(picked)
+            return true
+        }
+        inFlight += size
+        const answered = request.then(r => r.text().then(text => [r.status, r.statusText, text]))
+            .catch(() => [0, '', '']).then(a => { inFlight -= size; return a })
+        answered.then(([status, statusText, text]) =>
+        {
+            // TASK-290: the hide flush (page still alive): a fetch that
+            // rejected or an empty body is NoResponse to the SDK; the rows
+            // go back as 'new' for its next timed send. pagehide (ending)
+            // keeps them out (no duplicates on the next visit)
+            if (!ending && !text)
+                restore(picked)
+            // the SDK's own answer handling (logs; its store has no row
+            // marked with this batch id)
+            try
+            {
+                const id = typeof utils.createGuid === 'function' ? utils.createGuid() : 'keepalive'
+                const events = internal('events.GAEvents')
+                api.sendEventInArrayRequestCallback({readyState: 4, status, statusText, responseText: text}, url,
+                    events.processEventsCallback, [auth, body, id, String(picked.length)])
+            }
+            catch (e) {}
+        })
+        return true
+    }
+
+    // GAHTTPApi.sendRequest(url, payload, extra, gzip, callback, done): the
+    // SDK's own /events sends (its 8 s timer) go by the same keepalive
+    // batch, so no /events XHR is ever in flight when the page closes
+    // (TASK-291: a timed XHR that reached the collector just before the page
+    // died left its rows marked in the saved store, and the next visit sent
+    // them again). They leave END_RESERVE of the keepalive budget for the
+    // pagehide batch. Anything else uses the SDK's XHR.
+    // The SDK's /events URL: '<baseUrl>/<game key>/events', or '.../e' once
+    // useCollectorHost renamed the path (TASK-284)
+    function isEventsUrl(url)
+    {
+        const api = internal('http.GAHTTPApi')
+        const path = api && api.instance && api.instance.eventsUrlPath || 'events'
+        return typeof url === 'string' && url.endsWith('/' + path)
+    }
+
+    function useKeepaliveSends()
+    {
+        const http = internal('http.GAHTTPApi')
+        if (!http || typeof http.sendRequest !== 'function')
+            return
+        const original = http.sendRequest
+        http.sendRequest = function(url, payload, extra)
+        {
             const id = extra && extra[1]
-            let events
-            try { events = JSON.parse(payload) } catch (e) {}
-            if (gzip || typeof fetch !== 'function' || !Array.isArray(events) || !events.length)
-                return unmark(id, null)
-            // pagehide: a batch without session_end (the SDK's timed send,
-            // run by the queue before the endSession task) waits for the
-            // endSession batch, so session_end goes first and the close does
-            // one send (TASK-287: a busy page can be cut after the first)
-            if (hold && hold.on && !events.some(e => e && e.category === 'session_end'))
-                return unmark(id, null)
-            // session_end first, then the newest rows, while they fit
-            const budget = KEEPALIVE_MAX - reserve - inFlight
-            const ends = events.filter(e => e && e.category === 'session_end')
-            const others = events.filter(e => !(e && e.category === 'session_end'))
-            const picked = []
-            let size = 2
-            const fits = e =>
-            {
-                const add = bytes(JSON.stringify(e)) + (picked.length ? 1 : 0)
-                if (size + add > budget)
-                    return false
-                size += add
-                picked.push(e)
-                return true
-            }
-            ends.forEach(fits)
-            const nEnds = picked.length
-            for (let i = others.length - 1; i >= 0; i--)
-                if (!fits(others[i]))
-                    break
-            if (!picked.length)
-                return unmark(id, null)
-            // body: the session_end rows, then the picked rows oldest first
-            const body = JSON.stringify(picked.slice(0, nEnds).concat(picked.slice(nEnds).reverse()))
-            let request, auth
-            try
-            {
-                auth = internal('utilities.GAUtilities').getHmac(internal('state.GAState').getGameSecret(), body)
-            }
-            catch (e)
-            {
-                return unmark(id, null)
-            }
-            // persist before sending: only the picked rows stay marked, they
-            // leave the saved store, then the request goes
-            if (picked.length < events.length)
-                unmark(id, new Set(picked.map(e => e && e.event_uuid)))
-            const rows = persistSent(id)
-            try
-            {
-                request = fetch(url, {method: 'POST', keepalive: true, body,
-                    headers: {'Content-Type': 'application/json', 'Authorization': auth}})
-            }
-            catch (e)
-            {
-                return restore(rows)
-            }
-            inFlight += size
-            const answered = request.then(r => r.text().then(text => [r.status, r.statusText, text]))
-                .catch(() => [0, '', '']).then(a => { inFlight -= size; return a })
-            const args = [auth].concat(Array.from(extra || []))
-            args[3] = String(picked.length)
-            answered.then(([status, statusText, text]) =>
-            {
-                // TASK-290: the hide flush (page still alive): a fetch that
-                // rejected or an empty body is NoResponse to the SDK, whose
-                // callback can only retry rows still marked with the batch
-                // id; they left the store, so they go back as 'new' for its
-                // next timed send. pagehide (ending) keeps them out (no
-                // duplicates on the next visit)
-                if (!hold.ending && !text)
-                    restore(rows)
-                try { callback({readyState: 4, status, statusText, responseText: text}, url, done, args) }
-                catch (e) {}
-            })
+            if (!isEventsUrl(url) || typeof id !== 'string' || !id || id === 'new' || !sendStoreBatch(END_RESERVE, false, id))
+                return original.apply(this, arguments)
         }
     }
 
     // Runs the SDK's queued GA-thread tasks now (the add* events, then the
-    // endSession task that stores session_end and sends the batch), with
-    // /events sent only by keepalive; then also sends anything still new
-    // that fits. reserve: bytes of the keepalive budget left unused;
-    // ending (pagehide): batches wait for the one carrying session_end
+    // endSession task that stores health and session_end) without their
+    // per-event localStorage saves and without the SDK's processEvents (its
+    // own send); then saves the store once and sends the close batch.
+    // reserve: bytes of the keepalive budget left unused; ending: pagehide
     function flushForUnload(reserve, ending)
     {
         const threading = internal('threading.GAThreading')
-        const http = internal('http.GAHTTPApi')
-        if (!threading || typeof threading.run !== 'function')
+        const store = internal('store.GAStore')
+        const events = internal('events.GAEvents')
+        const state = internal('state.GAState')
+        if (!threading || typeof threading.run !== 'function' || !store || typeof store.save !== 'function'
+            || !events || typeof events.processEvents !== 'function' || !state)
             return
-        const original = http && http.sendRequest
-        const hold = {on: !!ending, ending: !!ending}
-        if (typeof original === 'function')
-            http.sendRequest = keepaliveSender(original, reserve || 0, hold)
+        const save = store.save, process = events.processEvents
+        store.save = function() {}
+        events.processEvents = function() {}
         try
         {
             threading.run()
-            hold.on = false
-            const events = internal('events.GAEvents')
-            if (events && typeof events.processEvents === 'function')
-                events.processEvents('', false)
         }
         catch (e)
         {
@@ -417,9 +454,10 @@ var ANALYTICS_BACKEND = (function()
         }
         finally
         {
-            if (typeof original === 'function')
-                http.sendRequest = original
+            store.save = save
+            events.processEvents = process
         }
+        sendStoreBatch(reserve || 0, !!ending)
     }
 
     function endNow()
@@ -495,6 +533,7 @@ var ANALYTICS_BACKEND = (function()
             useCollectorHost()
             deliver('initialize', [keys.gameKey, keys.secretKey])
             holdUnloadSessionEnd()
+            useKeepaliveSends()
             // After the game's own pagehide handler (watchAnalytics, added
             // before boot): ends the session if the game did not
             window.addEventListener('pagehide', endNow)
