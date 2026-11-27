@@ -35,6 +35,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(REPO, 'tests', 'portal')); sys.path.insert(0, os.path.join(REPO, 'tests', 'visual'))
 import rimtrap, embed, baseline_allow, subprocess
 from sim import open_page
+import ga_close  # TASK-284: sim puts tests/platform on sys.path
 
 JS = r"""(o) => {
   window.__portalTest.setup(o.cfg); physics = false
@@ -187,7 +188,7 @@ def worker(job):
                              energyCap=energy_cap(x, y), rimPushout=rim_pushout(x, y),
                              blockedStart=blocked_step_start(x, y))
             res.append(r)
-        bh.close(); bn.close()
+        ga_close.close_browser(bh); ga_close.close_browser(bn)
     return res
 
 def write_allowlist(a, cases, sha):

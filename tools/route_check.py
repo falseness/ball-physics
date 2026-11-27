@@ -43,6 +43,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from level_search import open_page, parse_solution  # noqa: E402
+import ga_close  # noqa: E402  TASK-284: level_search puts tests/platform on sys.path
 
 CONTACT_TOL = 1.0   # px beyond the radius: a resting/rolling ball sits at exactly radius (CONTACT_SLOP 1e-9)
 
@@ -271,7 +272,7 @@ def main():
             rows += pg.evaluate(TRACE_JS, [idx, cands[i:i + 10], ns.max_frames, ns.still, CONTACT_TOL])
         if ns.screenshot and rows[0].get('valid'):
             screenshot(pg, idx, rows[0], ns.screenshot)
-        b.close()
+        ga_close.close_browser(b)
     if errors:
         raise SystemExit('page errors: %s' % errors[:3])
     res = check(rows, ns.level)

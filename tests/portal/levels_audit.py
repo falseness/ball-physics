@@ -33,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from sim import open_page  # noqa: E402
+import ga_close  # noqa: E402  TASK-284: sim puts tests/platform on sys.path
 from embed import install as install_embed  # noqa: E402
 from rimtrap import install as install_trap  # noqa: E402
 
@@ -117,7 +118,7 @@ def level_info(root, idxs):
     with sync_playwright() as p:
         browser, page, errors = open_page(p, root)
         info = page.evaluate(INFO_JS, idxs)
-        browser.close()
+        ga_close.close_browser(browser)
     return info, errors
 
 
@@ -179,7 +180,7 @@ def worker(job):
         out = []
         for i in range(0, len(cases), 40):
             out += page.evaluate(RUN_JS, cases[i:i + 40])
-        browser.close()
+        ga_close.close_browser(browser)
     return out, errors
 
 

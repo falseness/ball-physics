@@ -46,6 +46,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'visual'))
 from sim import open_page, wcfg  # noqa: E402
+import ga_close  # noqa: E402  TASK-284: sim puts tests/platform on sys.path
 import baseline_allow  # noqa: E402
 
 PI = math.pi
@@ -191,7 +192,7 @@ def worker(job):
         out = []
         for i in range(0, len(cases), 50):
             out += page.evaluate('l => window.__rimtrap.batch(l)', [opts_for(side, c) for c in cases[i:i + 50]])
-        browser.close()
+        ga_close.close_browser(browser)
     return out, errors
 
 
@@ -218,7 +219,7 @@ def single(setups):
         browser, page, errors = open_page(p, ROOT)
         install(page)
         out = [page.evaluate('o => window.__rimtrap.run(o)', o) for o in setups]
-        browser.close()
+        ga_close.close_browser(browser)
     return out, errors
 
 

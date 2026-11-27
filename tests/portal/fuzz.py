@@ -81,6 +81,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sim import ROOT, open_page, mapped, local, rel  # noqa: E402
+import ga_close  # noqa: E402  TASK-284: sim puts tests/platform on sys.path
 from rimtrap import install as install_trap  # noqa: E402
 from embed import install as install_embed  # noqa: E402  shared embedded-ball detector (TASK-171)
 
@@ -541,7 +542,7 @@ def main():
                     ci + 1, a.cases, c['teleports'], c['nanCount'], c['stepsWithTwoTeleports'], c['tunnels'],
                     c['traps'], c['embedded'], len(bad)),
                     flush=True)
-        browser.close()
+        ga_close.close_browser(browser)
 
     c['traceHash'] = hsh.hexdigest()
     checks = {
