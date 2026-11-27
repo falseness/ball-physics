@@ -347,7 +347,8 @@ blocked storage keeps them in memory only.
     closes;
   - `gameanalytics.js` sends unload batches by keepalive again (it matched only `/events`, but the relay path is
     `/q/<key>/e`, so every unload batch had gone by the SDK's XHR); a batch over the 60 000-byte keepalive budget
-    sends its oldest events that fit by keepalive and the rest by XHR (same change in grapnelninja);
+    sends its oldest events that fit by keepalive and the rest by XHR (same change in grapnelninja; the XHR rest is
+    gone since TASK-286);
   - the tap no longer forwards a body shorter than its Content-Length: it answers 400 and records
     `"truncated": {"got", "want"}` (superseded by TASK-285 below).
 - Relay record format for cut uploads (TASK-285): the tap reads a body in chunks with a 15 s socket timeout
@@ -358,6 +359,17 @@ blocked storage keeps them in memory only.
   `{"undecoded": ...}`). Normal requests (gzip included) are forwarded byte for byte as before. The test flag uses the
   same rule as other records. Rollback: `cp -p /usr/local/bin/ga_tap.py.bak-20261127 /usr/local/bin/ga_tap.py;
   systemctl restart ga-tap`. `tools/stats_report.py` counts these lines as `truncated` and `truncated_by_day`.
+- No XHR at close (TASK-286, supersedes the TASK-284 XHR rest): while the page closes or hides (`endSession` /
+  pagehide / `flush`), `/events` goes only by fetch(keepalive), never by the SDK's XHR. Each batch sends its
+  `session_end` first, then its newest rows, while the keepalive bodies in flight stay within `KEEPALIVE_MAX`
+  (60 000 bytes); each body is signed with the HMAC of its own body as the SDK signs. Rows that do not fit go back
+  to `new` in the SDK's localStorage store, so the next visit sends them (a hidden page: the SDK's own timer).
+  `flush()` leaves `END_RESERVE` (4 000 bytes) for the pagehide `session_end` batch that follows it. Same change in
+  grapnelninja. Check: `python3 tests/visual/shoot.py --task TASK-NNN --scenarios telemetry_bigclose`
+  (tests/visual/bigclose.py: the committed backend pointed at a local relay stub, 260 design events stored, close,
+  reopen; writes `bigclose.json`: 0 XHR /events after pagehide, keepalive bytes <= 60 000, HMAC per request,
+  leftover rows sent on the reopened page, every event uuid received once). The scenario waits until the SDK's
+  GA-thread queue has stored the burst (~4 ms per event, a localStorage save each) before closing.
 
 ## Stats report (TASK-195)
 

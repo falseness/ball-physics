@@ -22,13 +22,17 @@
 // handler stored session_end before the game's pagehide events. Now its
 // beforeunload session end waits for endSession(), which runs the queued
 // GA-thread tasks at once (the events, then session_end and the send) with
-// the /events POST sent by fetch(keepalive) - same body and Authorization
-// header - so it outlives the page; rows handed to that request leave the
-// SDK's localStorage store so a revisit does not send them again. After
+// the /events POST sent only by fetch(keepalive), signed like the SDK signs,
+// so it outlives the page; rows handed to that request leave the SDK's
+// localStorage store so a revisit does not send them again. Browsers allow
+// 64 KiB of keepalive bodies in flight: at most KEEPALIVE_MAX bytes go,
+// session_end first, then the newest rows; the rest stay in the store for
+// the next visit (TASK-286: no XHR /events while the page closes). After
 // endSession nothing is sent until startSession() reopens the session (a
 // page restored from the back/forward cache, TASK-907). A pagehide without
 // endSession ends the session the same way. flush() (a hidden tab, TASK-908)
-// sends the same way without ending the session.
+// sends the same way without ending the session, leaving END_RESERVE bytes
+// of the keepalive budget for the pagehide batch (session_end).
 // Docs: https://github.com/GameAnalytics/GA-SDK-JAVASCRIPT
 var GA_KEYS = {gameKey: '6254c0dd9e9a91ef0e680ee697f8c1a8', secretKey: 'b734ffe5d5bfab3c8a7749f527a5847a5e351f99'}
 // The GameAnalytics collector is reached through a first-party relay
@@ -60,6 +64,9 @@ var ANALYTICS_BACKEND = (function()
     const KEEPALIVE_MAX = 60000
     // Bytes of keepalive bodies sent and not answered yet
     let inFlight = 0
+    // Bytes a flush on hide leaves for the pagehide batch that usually
+    // follows it (session_end and the health event, ~1 KB)
+    const END_RESERVE = 4000
 
     function own(table, key)
     {
@@ -191,18 +198,20 @@ var ANALYTICS_BACKEND = (function()
         }
     }
 
-    // GAHTTPApi.sendRequest(url, payload, extra, gzip, callback, done) for
-    // /events by fetch(keepalive); `sent` collects the batch ids (extra[1])
-    // whose rows all went out that way. Browsers allow 64 KiB of keepalive
-    // bodies in flight, so a batch over what is left of KEEPALIVE_MAX sends
-    // its oldest events that fit by keepalive (signed on their own) and only
-    // the others by the SDK's XHR, which answers for the batch (its rows stay
-    // stored until then). Before TASK-284 the whole batch went by XHR, which
-    // a closing page cuts off: the relay got a short body, answered 401.
-    // Anything else uses the SDK's XHR.
+    // GAHTTPApi.sendRequest(url, payload, extra, gzip, callback, done) while
+    // the page closes or hides (TASK-286): /events goes only by
+    // fetch(keepalive), never by the SDK's XHR, which a closing page cuts off
+    // (the relay got a short body, answered 401). Browsers allow 64 KiB of
+    // keepalive bodies in flight, so the batch (rows marked with its id,
+    // extra[1]) sends what fits in what is left of KEEPALIVE_MAX: its
+    // session_end first, then the newest rows; the body is signed on its own,
+    // as the SDK signs. `sent` collects the batch ids whose sent rows the
+    // keepalive request owns now (they leave the store afterwards). Rows that
+    // do not fit (or a batch that cannot go by keepalive) go back to 'new' in
+    // the SDK's localStorage store: the next visit (or, on a hidden page, the
+    // SDK's own timer) sends them. Anything else uses the SDK's XHR.
     // The SDK's /events URL: '<baseUrl>/<game key>/events', or '.../e' once
-    // useCollectorHost renamed the path (TASK-284: matching only '/events'
-    // had sent every unload batch through the relay by the SDK's XHR)
+    // useCollectorHost renamed the path (TASK-284)
     function isEventsUrl(url)
     {
         const api = internal('http.GAHTTPApi')
@@ -210,41 +219,71 @@ var ANALYTICS_BACKEND = (function()
         return typeof url === 'string' && url.endsWith('/' + path)
     }
 
-    function keepaliveSender(original, sent)
+    // Puts the rows of batch `id` whose event_uuid is not in `keep` (all
+    // when keep is null) back to 'new'
+    function unmark(id, keep)
+    {
+        const store = internal('store.GAStore')
+        const kinds = internal('store.EGAStore')
+        const ops = internal('store.EGAStoreArgsOperator')
+        const utils = internal('utilities.GAUtilities')
+        if (!id || !store || !kinds || !ops)
+            return
+        try
+        {
+            if (!keep)
+                return store.update(kinds.Events, [['status', 'new']], [['status', ops.Equal, id]])
+            for (const row of store.select(kinds.Events, [['status', ops.Equal, id]]) || [])
+            {
+                let uuid
+                try { uuid = JSON.parse(utils.decode64(row.event)).event_uuid } catch (e) {}
+                if (!keep.has(uuid))
+                    row.status = 'new'
+            }
+        }
+        catch (e)
+        {
+            warn('store', e)
+        }
+    }
+
+    function keepaliveSender(original, sent, reserve)
     {
         const bytes = text => typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length
             : String(text).length * 3
         return function(url, payload, extra, gzip, callback, done)
         {
-            const self = this, outer = arguments
-            const xhr = body => body === undefined ? original.apply(self, outer)
-                : original.call(self, url, body, extra, gzip, callback, done)
-            if (gzip || typeof fetch !== 'function' || !isEventsUrl(url))
-                return xhr()
-            const budget = KEEPALIVE_MAX - inFlight
-            let body = payload, size = bytes(payload), rest = []
-            if (size > budget)
+            if (!isEventsUrl(url))
+                return original.apply(this, arguments)
+            const id = extra && extra[1]
+            let events
+            try { events = JSON.parse(payload) } catch (e) {}
+            if (gzip || typeof fetch !== 'function' || !Array.isArray(events) || !events.length)
+                return unmark(id, null)
+            // session_end first, then the newest rows, while they fit
+            const budget = KEEPALIVE_MAX - reserve - inFlight
+            const ends = events.filter(e => e && e.category === 'session_end')
+            const others = events.filter(e => !(e && e.category === 'session_end'))
+            const picked = []
+            let size = 2
+            const fits = e =>
             {
-                let events
-                try { events = JSON.parse(payload) } catch (e) {}
-                if (!Array.isArray(events))
-                    return xhr()
-                // the longest leading run of events whose JSON array fits the budget
-                let n = 0
-                size = 2
-                while (n < events.length)
-                {
-                    const add = bytes(JSON.stringify(events[n])) + (n ? 1 : 0)
-                    if (size + add > budget)
-                        break
-                    size += add
-                    n++
-                }
-                if (!n)
-                    return xhr()
-                body = JSON.stringify(events.slice(0, n))
-                rest = events.slice(n)
+                const add = bytes(JSON.stringify(e)) + (picked.length ? 1 : 0)
+                if (size + add > budget)
+                    return false
+                size += add
+                picked.push(e)
+                return true
             }
+            ends.forEach(fits)
+            const nEnds = picked.length
+            for (let i = others.length - 1; i >= 0; i--)
+                if (!fits(others[i]))
+                    break
+            if (!picked.length)
+                return unmark(id, null)
+            // body: the session_end rows, then the picked rows oldest first
+            const body = JSON.stringify(picked.slice(0, nEnds).concat(picked.slice(nEnds).reverse()))
             let request, auth
             try
             {
@@ -254,15 +293,16 @@ var ANALYTICS_BACKEND = (function()
             }
             catch (e)
             {
-                return xhr()
+                return unmark(id, null)
             }
+            if (picked.length < events.length)
+                unmark(id, new Set(picked.map(e => e && e.event_uuid)))
             inFlight += size
+            sent.push(id)
             const answered = request.then(r => r.text().then(text => [r.status, r.statusText, text]))
                 .catch(() => [0, '', '']).then(a => { inFlight -= size; return a })
-            if (rest.length)
-                return xhr(JSON.stringify(rest))
-            sent.push(extra && extra[1])
             const args = [auth].concat(Array.from(extra || []))
+            args[3] = String(picked.length)
             answered.then(([status, statusText, text]) =>
             {
                 try { callback({readyState: 4, status, statusText, responseText: text}, url, done, args) }
@@ -273,8 +313,9 @@ var ANALYTICS_BACKEND = (function()
 
     // Runs the SDK's queued GA-thread tasks now (the add* events, then the
     // endSession task that stores session_end and sends the batch), with
-    // /events sent by keepalive; then also sends anything still new
-    function flushForUnload()
+    // /events sent only by keepalive; then also sends anything still new
+    // that fits. reserve: bytes of the keepalive budget left unused
+    function flushForUnload(reserve)
     {
         const threading = internal('threading.GAThreading')
         const http = internal('http.GAHTTPApi')
@@ -283,7 +324,7 @@ var ANALYTICS_BACKEND = (function()
         const original = http && http.sendRequest
         const sent = []
         if (typeof original === 'function')
-            http.sendRequest = keepaliveSender(original, sent)
+            http.sendRequest = keepaliveSender(original, sent, reserve || 0)
         try
         {
             threading.run()
@@ -300,13 +341,14 @@ var ANALYTICS_BACKEND = (function()
             if (typeof original === 'function')
                 http.sendRequest = original
         }
-        // The keepalive request owns these rows now; the copy saved in
-        // localStorage would be sent again on the next visit
+        // The keepalive requests own their rows now (the copy saved in
+        // localStorage would be sent again on the next visit); the rows that
+        // did not fit are 'new' again and stay saved for the next visit
         const store = internal('store.GAStore')
         const kinds = internal('store.EGAStore')
         const ops = internal('store.EGAStoreArgsOperator')
         const state = internal('state.GAState')
-        if (!sent.length || !store || !kinds || !ops || !state)
+        if (!store || !kinds || !ops || !state)
             return
         try
         {
@@ -425,12 +467,14 @@ var ANALYTICS_BACKEND = (function()
         // goes out by keepalive, as on pagehide but without endSession: the
         // session and the SDK's timers go on. The sent rows leave the store
         // (the SDK's next timed processEvents resets every row to 'new', and
-        // a discarded page would send them again on the next visit). Before
-        // the SDK is live or after endSession there is nothing to send.
+        // a discarded page would send them again on the next visit); rows
+        // over the keepalive budget (less END_RESERVE) stay for the SDK's
+        // timer. Before the SDK is live or after endSession there is nothing
+        // to send.
         flush()
         {
             if (live && !ended)
-                flushForUnload()
+                flushForUnload(END_RESERVE)
         },
 
         // status: 'Start' | 'Complete' | 'Fail' (EGAProgressionStatus)

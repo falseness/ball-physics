@@ -4178,6 +4178,22 @@ def sc_font_fit(page, info):
                            r['x0'], r['x1'], [k for k, v in r['checks'].items() if not v]) for r in bad][:12] + overlaps[:6] + missing + unknown + errs,))
 
 
+# TASK-286: a queue of >200 events at page close goes out only by fetch(keepalive) (<= 60000 bytes, each body signed on
+# its own), the rest stays in the SDK store and goes out on the reopened page (tests/visual/bigclose.py; the committed
+# gameanalytics backend pointed at a local relay stub). Writes bigclose.json.
+def sc_telemetry_bigclose(page, info):
+    sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
+    sys.path.insert(0, os.path.join(ROOT, 'tests', 'visual'))
+    import bigclose
+    import test_analytics as ta
+    out = bigclose.run(page.context.browser, VIEWPORT, OUT_DIR, ta.QuietHandler)
+    info['bigclose'] = {'pass': out['pass'], 'counts': {k: out['counts'][k] for k in (
+        'xhrEventsAfterPagehide', 'keepaliveAtClose', 'keepaliveBytesAfterPagehide', 'sentAtClose', 'leftover', 'queued',
+        'sentOnReopen', 'duplicates', 'hmacBad')}}
+    if not out['pass']:
+        raise RuntimeError('telemetry bigclose failed: %s' % [k for k, v in out['checks'].items() if not v])
+
+
 SCENARIOS = {
     'start': sc_start,
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
@@ -4254,6 +4270,7 @@ SCENARIOS = {
     'telemetry_ui': sc_telemetry_ui,
     'telemetry_editor': sc_telemetry_editor,
     'telemetry_first30': sc_telemetry_first30,
+    'telemetry_bigclose': sc_telemetry_bigclose,  # TASK-286
     'menu_layout': sc_menu_layout,
     'map_editor': sc_map_editor,  # TASK-258
     'font_fit': sc_font_fit,  # TASK-263
