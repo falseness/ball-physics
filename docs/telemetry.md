@@ -349,7 +349,15 @@ blocked storage keeps them in memory only.
     `/q/<key>/e`, so every unload batch had gone by the SDK's XHR); a batch over the 60 000-byte keepalive budget
     sends its oldest events that fit by keepalive and the rest by XHR (same change in grapnelninja);
   - the tap no longer forwards a body shorter than its Content-Length: it answers 400 and records
-    `"truncated": {"got", "want"}`.
+    `"truncated": {"got", "want"}` (superseded by TASK-285 below).
+- Relay record format for cut uploads (TASK-285): the tap reads a body in chunks with a 15 s socket timeout
+  (`GA_TAP_BODY_TIMEOUT`, set only while a body is being read, so idle keep-alive connections from Caddy are not cut).
+  When the body ends early, the read fails or stalls, the request is never forwarded. The client gets 400
+  (`Connection: close`) and the line is recorded with `"status": "truncated"`, `expected_bytes`, `received_bytes`,
+  `error` (`eof`, `TimeoutError`, ...), the usual ts / test / ip / ua / path and the partial body (decoded or
+  `{"undecoded": ...}`). Normal requests (gzip included) are forwarded byte for byte as before. The test flag uses the
+  same rule as other records. Rollback: `cp -p /usr/local/bin/ga_tap.py.bak-20261127 /usr/local/bin/ga_tap.py;
+  systemctl restart ga-tap`. `tools/stats_report.py` counts these lines as `truncated` and `truncated_by_day`.
 
 ## Stats report (TASK-195)
 
@@ -359,7 +367,8 @@ reads the tap's raw copy (on the relay host): every `events-<ball-physics key>-<
 `/var/lib/ga-tap`); `--since` / `--until` filter on the file day. Test traffic (record `test` flag or an event
 build starting with `test-`) is left out unless `--include-test`. Events are de-duplicated by `event_uuid`. Lines
 that are not tap records, or carry a body that is not a GA body, are counted as `unparsed` and listed `file:line`;
-bodiless GET / OPTIONS records are counted as `no_body_records`; design ids not in the catalogue go to
+bodiless GET / OPTIONS records are counted as `no_body_records`; uploads the relay cut off (status `truncated`, test
+traffic included) are counted apart as `truncated` plus `truncated_by_day` {day: n} (TASK-285) and never read as events; design ids not in the catalogue go to
 `unknown_events`.
 
 Writes `DIR/report.json` and `DIR/report.md`:

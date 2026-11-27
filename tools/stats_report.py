@@ -10,7 +10,9 @@ Reads every tap file found by glob in --root:
 --since / --until filter on the file's day (inclusive). Test traffic (the record's 'test' flag, or an event
 build starting with 'test-') is left out unless --include-test. Lines that are not JSON records, and records
 whose body is not a GA body, are counted as 'unparsed' and listed (file:line) - never dropped silently.
-Records without a body (GET / OPTIONS preflights) are counted as 'no_body_records'. Events are de-duplicated by event_uuid (an SDK retry can send a batch twice).
+Records without a body (GET / OPTIONS preflights) are counted as 'no_body_records'.
+TASK-285: uploads the relay cut off (record status 'truncated', never forwarded to GA) are counted as 'truncated' (total,
+test traffic included) and 'truncated_by_day' {day: n}, before any other check; their partial bodies are not read. Events are de-duplicated by event_uuid (an SDK retry can send a batch twice).
 
 Writes DIR/report.json (compact) and DIR/report.md. Event ids: docs/telemetry.md.
 """
@@ -217,7 +219,7 @@ def build_report(root, key, since=None, until=None, include_test=False):
     files = tap_files(root, key, since, until)
     rep = {'key': key, 'root': root, 'since': since, 'until': until, 'include_test': include_test,
            'files': [os.path.basename(f[0]) for f in files], 'lines': 0, 'records': 0, 'other_key_records': 0, 'no_body_records': 0,
-           'excluded_test_records': 0, 'unparsed': 0, 'unparsed_lines': [], 'events': 0, 'duplicate_events': 0,
+           'excluded_test_records': 0, 'truncated': 0, 'truncated_by_day': {}, 'unparsed': 0, 'unparsed_lines': [], 'events': 0, 'duplicate_events': 0,
            'unknown_events': {}, 'users': {}, 'levels': {}}
     users, seen_uuid = {}, set()
     editors, elevels = {}, {}  # TASK-236: user -> editor record; ctx -> editor opens
@@ -250,6 +252,10 @@ def build_report(root, key, since=None, until=None, include_test=False):
                     continue
                 if combined and key not in str(rec.get('path', '')):
                     rep['other_key_records'] += 1
+                    continue
+                if rec.get('status') == 'truncated':  # TASK-285: cut-off upload, answered 400, never forwarded
+                    rep['truncated'] += 1
+                    rep['truncated_by_day'][day] = rep['truncated_by_day'].get(day, 0) + 1
                     continue
                 body = rec.get('body')
                 if body is None:  # GET / OPTIONS (remote_configs preflight): no body to read
@@ -589,11 +595,14 @@ def editor_section(editors, elevels, order):
 
 
 def markdown(rep):
+    by_day = sorted(rep['truncated_by_day'].items())
+    trunc_days = ' (' + ', '.join(f'{d} {n}' for d, n in by_day) + ')' if by_day else ''
     o = [f"# Ball-physics stats", '',
          f"key `{rep['key']}`, days {rep['since'] or 'all'} .. {rep['until'] or 'all'}, "
          f"test traffic {'included' if rep['include_test'] else 'excluded'}", '',
          f"files {len(rep['files'])}, lines {rep['lines']}, records {rep['records']} "
          f"(other key {rep['other_key_records']}, no body {rep['no_body_records']}, excluded test {rep['excluded_test_records']}), "
+         f"truncated uploads {rep['truncated']}{trunc_days}, "
          f"events {rep['events']}, duplicates {rep['duplicate_events']}, **unparsed {rep['unparsed']}**", '']
     if rep['unparsed_lines']:
         o += ['Unparsed lines: ' + ', '.join(rep['unparsed_lines'][:50]) +
@@ -729,7 +738,7 @@ def main(argv=None):
     with open(os.path.join(a.out, 'report.md'), 'w') as f:
         f.write(markdown(rep))
     print(f"files {len(rep['files'])} records {rep['records']} events {rep['events']} users {len(rep['users'])} "
-          f"levels {len(rep['levels'])} excluded_test {rep['excluded_test_records']} unparsed {rep['unparsed']} "
+          f"levels {len(rep['levels'])} excluded_test {rep['excluded_test_records']} truncated {rep['truncated']} unparsed {rep['unparsed']} "
           f"-> {a.out}/report.json, report.md")
     return 0
 

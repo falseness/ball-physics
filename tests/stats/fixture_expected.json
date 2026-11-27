@@ -9,11 +9,16 @@
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-20.jsonl",
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-21.jsonl"
  ],
- "lines": 21,
+ "lines": 23,
  "records": 18,
  "other_key_records": 1,
  "no_body_records": 1,
  "excluded_test_records": 1,
+ "truncated": 2,
+ "truncated_by_day": {
+  "2026-11-20": 1,
+  "2026-11-21": 1
+ },
  "unparsed": 1,
  "unparsed_lines": [
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-21.jsonl:3"

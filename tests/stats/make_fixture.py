@@ -11,6 +11,8 @@ TASK-241: first-30 sessions (load: / ctx: / f30: rows only) on 2026-11-21, after
 wins at 9 s, next level, ends at 30 s), user-e se1 (new, touch, iframe, onload -1, opens the menu, leaves at 12.5 s),
 user-f sf1 (new, one point, idle to the end) + sf2 (ret, reload, places a line, off-map, reject_limit, restart),
 user-h sh1 (ret, back_forward, html/dom/onload -1, two field presses without point1, leaves at 3 s, one malformed f30: id).
+TASK-285: two uploads the relay cut off (status 'truncated'): an empty body on 2026-11-20 (would otherwise be a no-body
+record) and a cut, undecoded body on 2026-11-21 (would otherwise be unparsed) -> truncated 2, one per day.
 Expected report: tests/stats/fixture_expected.json (written by hand, not by this script).
 """
 import json, os
@@ -40,6 +42,13 @@ def ev(uid, sid, build, spec):
 def rec(ts, path, body, test=False):
     return json.dumps({'ts': ts, 'test': test, 'ip': '198.51.100.7', 'ua': 'fixture', 'path': path, 'status': 200,
                        'body': body}, separators=(',', ':'))
+
+
+def trunc(ts, body, want, got):
+    """TASK-285: a relay record of an upload cut off mid-body (answered 400, not forwarded)."""
+    return json.dumps({'ts': ts, 'test': False, 'ip': '198.51.100.7', 'ua': 'fixture', 'path': f'/v2/{KEY}/events',
+                       'status': 'truncated', 'expected_bytes': want, 'received_bytes': got, 'body': body},
+                      separators=(',', ':'))
 
 
 EV = f'/v2/{KEY}/events'
@@ -160,7 +169,8 @@ files = {
         rec('2026-11-20T12:30:00.000Z', EV, b3),
         rec('2026-11-20T13:00:00.000Z', EV, b2),
         rec('2026-11-20T13:10:00.000Z', EV, b4),  # TASK-261: skip level
-        rec('2026-11-20T23:59:30.000Z', EV, c1)],
+        rec('2026-11-20T23:59:30.000Z', EV, c1),
+        trunc('2026-11-20T23:59:50.000Z', None, 812, 0)],  # TASK-285
     f'events-{KEY}-2026-11-21.jsonl': [
         rec('2026-11-21T00:00:40.000Z', EV, c2),
         rec('2026-11-21T08:00:00.000Z', EV, t1, test=True),
@@ -169,7 +179,8 @@ files = {
         rec('2026-11-21T09:10:00.000Z', EV, e30),
         rec('2026-11-21T09:20:00.000Z', EV, f30a),
         rec('2026-11-21T10:20:00.000Z', EV, f30b),
-        rec('2026-11-21T11:00:00.000Z', EV, h30)],
+        rec('2026-11-21T11:00:00.000Z', EV, h30),
+        trunc('2026-11-21T11:30:00.000Z', {'undecoded': '[{"v":2,"user_id":"user-a","sess'}, 1500, 31)],  # TASK-285
     f'events-{OTHER}-2026-11-20.jsonl': [rec('2026-11-20T11:00:00.000Z', f'/v2/{OTHER}/events', g1)],
 }
 os.makedirs(D, exist_ok=True)

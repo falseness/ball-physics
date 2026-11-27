@@ -12,7 +12,10 @@ exp = json.load(open(os.path.join(here, 'fixture_expected.json')))
 dump = lambda o: json.dumps(o, sort_keys=True, indent=1).splitlines()
 diff = list(difflib.unified_diff(dump(exp), dump(got), 'expected', 'report', lineterm=''))
 res = {'equal': got == exp, 'diff_lines': len(diff), 'unparsed': got.get('unparsed'),
-       'excluded_test_records': got.get('excluded_test_records'), 'test_user_in_report': 'user-test' in got.get('users', {}),
+       'excluded_test_records': got.get('excluded_test_records'),
+       # TASK-285: uploads the relay cut off, counted apart from everything else
+       'truncated': got.get('truncated'), 'truncated_by_day': got.get('truncated_by_day'),
+       'truncated_expected': exp.get('truncated'), 'truncated_by_day_expected': exp.get('truncated_by_day'), 'test_user_in_report': 'user-test' in got.get('users', {}),
        'users': sorted(got.get('users', {})), 'levels': list(got.get('levels', {})), 'events': got.get('events'),
        # TASK-261: pause-menu 'skip level' counts (per level / per user totals) as reported
        'skips': {'levels': {k: [v.get('skips'), v.get('users_skipped')] for k, v in got.get('levels', {}).items()},
