@@ -371,6 +371,36 @@ blocked storage keeps them in memory only.
   leftover rows sent on the reopened page, every event uuid received once). The scenario waits until the SDK's
   GA-thread queue has stored the burst (~4 ms per event, a localStorage save each) before closing.
 
+## Rejected uploads: rules and audit (TASK-287)
+
+Why GA answers 401: it authenticates `/events` with an HMAC SHA-256 of the raw body, so any body that is not the
+one the client signed (cut short, empty) is rejected. The rules that keep real uploads whole:
+
+- **Page-close sending rule** (`analytics/backends/gameanalytics.js`, same file in grapnelninja; TASK-286): while
+  the page closes or hides, `/events` goes only by fetch(keepalive), never by the SDK's XHR (a closing page can cut
+  an XHR off). Per batch: `session_end` first, then the newest rows, while all keepalive bodies in flight stay
+  <= `KEEPALIVE_MAX` = 60 000 bytes (browsers cap keepalive bodies in flight at 64 KiB); each body carries its own
+  HMAC. Rows that do not fit stay `new` in the SDK's localStorage store and go on the next visit.
+- **Relay `truncated` status** (`/usr/local/bin/ga_tap.py`, TASK-285): a body with fewer bytes than its
+  Content-Length (EOF, reset, or no bytes for 15 s) is never forwarded to GA (it could only get 401). The client
+  gets 400 and the tap records `"status": "truncated"`, `expected_bytes`, `received_bytes`, `error` and the partial
+  body. It is never counted as delivered (`tools/stats_report.py`: `truncated`, `truncated_by_day`).
+- **Tests** close browsers through `tests/platform/ga_close.py` so test uploads finish before Chromium exits
+  (TASK-284).
+
+Audit: `python3 tools/tap_audit.py --out DIR [--dir /var/lib/ga-tap] [--after ISO_TS] [--key KEY ...]` (on the
+relay host, reads the tap files only, ~2 min for 3.5 GB). For each game key and UTC day it counts
+`POST /v2/<key>/events` records as `200`, `401`, `truncated` (also the old TASK-284 records with a `truncated`
+{got, want} field) or `other` (counted per code), each split into real / test traffic (record `test` flag or a
+`test-` build, as stats_report). Every record is counted in exactly one class: nothing is filtered out. It lists the
+first 3 examples of each non-200 class per day and traffic (ts, masked IP, UA, status, body shape and its last 60
+characters, so cut-off JSON shows). It also gives the same counts for records at or after `--after` (default
+2026-11-27T18:14:31Z, the TASK-285 relay deploy) so a fix can be judged on the traffic it saw. Writes `DIR/audit.json`
+(compact) and `DIR/audit.md` (tables, cells are `real / test`). Expected: 0 real 401 and 0 real truncated after the
+deploy. Test-traffic non-200 lines are listed, not hidden. Old combined `events-<day>.jsonl` files are split by the
+key in each record's path. First run (artifacts/TASK-287): ball-physics 71 341 /events, 17 test 401s before
+the deploy (HeadlessChrome; empty or cut bodies), 0 real 401; after the deploy 376 /events, all 200.
+
 ## Stats report (TASK-195)
 
 `python3 tools/stats_report.py [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include-test] [--out DIR] [--root DIR]`
@@ -452,3 +482,7 @@ The telemetry rows of the full regression: `shoot.py` (all scenarios, includes `
 the `none` backend; the other shoot / sim scenarios load the committed `gameanalytics` backend and send `test-`
 builds to the relay (left out of reports). `test_analytics.py`, `live_check.py` and `tap_split_check.py` send
 real requests to the relay and are run on purpose, not in every regression.
+`telemetry_bigclose` (TASK-286) runs in the full regression alone after the parallel groups
+(`tests/regression/solo.txt`, row `shoot solo`, TASK-287): inside a shard, with the other shards using the CPU,
+its close / reopen timing broke (the reopened page read the store saved by the hide `flush()`, not the one saved at
+pagehide, so 9 rows sent at close were sent again; or nothing went by keepalive at close). Run alone it passes.
