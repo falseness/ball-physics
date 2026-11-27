@@ -587,7 +587,8 @@ def editor_section(editors, elevels, order):
                 t[k] += pt[k]
         out[uid] = ed
     levels = {}
-    for ctx in sorted(elevels, key=lambda c: int(c[1:])):
+    # TASK-289: L<n> numerically, then the route-map ctx 'new' (TASK-258) last
+    for ctx in sorted(elevels, key=lambda c: (0, int(c[1:])) if c[1:].isdigit() else (1, c)):
         lv = elevels[ctx]
         levels[ctx] = {'opens': lv['opens'], 'from': lv['from'], 'users': len(lv['_users']), 'exits': lv['exits'],
                        'abandons': lv['abandons']}
@@ -650,15 +651,16 @@ def markdown(rep):
 def editor_markdown(ed):
     kv = lambda d: ', '.join(f'{k} {v}' for k, v in d.items()) or '-'
     o = ['## Editor', '', f"users {len(ed['users'])}, editor sessions {sum(e['sessions'] for e in ed['users'].values())}", '',
-         '| base level | opens | from menu | from win | users | exits | abandons |', '|' + '---|' * 7]
-    for ctx, lv in ed['levels'].items():
-        o.append(f"| {ctx} | {lv['opens']} | {lv['from']['menu']} | {lv['from']['win']} | {lv['users']} | {lv['exits']} | "
-                 f"{lv['abandons']} |")
+         '| base level | opens | from menu | from win | from map | users | exits | abandons |', '|' + '---|' * 8]
+    for ctx, lv in ed['levels'].items():  # TASK-289: ctx 'new' = blank level opened from the route map
+        fr = lv['from']
+        o.append(f"| {ctx} | {lv['opens']} | {fr.get('menu', 0)} | {fr.get('win', 0)} | {fr.get('map', 0)} | {lv['users']} | "
+                 f"{lv['exits']} | {lv['abandons']} |")
     o.append('')
     for uid, e in ed['users'].items():
         ln, pr, pt = e['lines'], e['portals'], e['playtest']
         o += [f"### Editor `{uid}`", '',
-              f"sessions {e['sessions']} (menu {e['opens']['menu']}, win {e['opens']['win']}), exits {e['exits']}, "
+              f"sessions {e['sessions']} (menu {e['opens']['menu']}, win {e['opens']['win']}, map {e['opens'].get('map', 0)}), exits {e['exits']}, "
               f"abandons {e['abandons']}, seconds {e['seconds']}, actions {e['actions']} (reported {e['actions_reported']})", '',
               f"- events: {kv(e['events'])}",
               f"- tools: {kv(e['tools'])} (switches {e['tool_switches']}); snap {kv(e['snap'])}; rotate {kv(e['rotate'])}; "

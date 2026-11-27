@@ -451,7 +451,7 @@ Writes `DIR/report.json` and `DIR/report.md`:
     of summaries, the latest `lines` / `portals` / `linek` / `changed` values, and the play-test (`edit:<h>:...`)
     attempts, highest attempt number, runs, wins, win seconds, restarts, off-map fails, lines placed / deleted /
     dragged / drag rejected, speed on / off, backs; `playtest` = totals over the hashes;
-  - `editor.levels[<ctx>]`: editor opens by source, distinct users, exits, abandons.
+  - `editor.levels[<ctx>]`: editor opens by source, distinct users, exits, abandons. `<ctx>` is `L<n>` (sorted numerically) or `new` (route-map session, TASK-258; sorted last, TASK-289); report.md shows from menu / win / map.
   An `editor:` / `edit:` id that does not fit the catalogue (unknown name, wrong part, non-hex hash) goes to
   `unknown_events`. Error codes: `portals_overlap`, `portals_go_on_lines`, `portal_does_not_fit`,
   `line_would_leave_the_field`, `line_too_short_for_its_portal`, `invalid_level_file`, `old_portal_format` (any other

@@ -6,6 +6,7 @@ across UTC midnight, split over the 2026-11-20 and 2026-11-21 per-key files), 3 
 wins, restarts, off-map, abandon, all 15 buttons, every line event; TASK-236: editor + play-test events for user-a
 (2 editor sessions: L3 from the menu with every object / toolbar event and 2 play-tested hashes, L1 from the win window
 abandoned) and user-b (1 session on L1 from the win window, 1 play-tested hash, one malformed edit: id); one test record, one unparsable line,
+TASK-289: user-b opens the editor from the route map (ctx 'new', 1 line, exit).
 TASK-261: user-b skips L2 (level:2:skip, ui:skip_level) -> L3; one bodiless OPTIONS record and one other-game record in an old combined file, one other-game per-key file.
 TASK-241: first-30 sessions (load: / ctx: / f30: rows only) on 2026-11-21, after the cut line: user-d sd1 (new, mouse,
 wins at 9 s, next level, ends at 30 s), user-e se1 (new, touch, iframe, onload -1, opens the menu, leaves at 12.5 s),
@@ -152,6 +153,10 @@ h30 = H1(boot30([-1, -1, -1, 90, 100, 110, 130, 150, 0, 0], 'back_forward', 'tou
 # Built last so every earlier event keeps its uuid / client_ts.
 b4 = B2(['Start:L2', ('level:2:attempt', 1), 'ui:pause:L2', 'ui:menu_open:L2', 'ui:skip_level:L2', 'ui:menu_close:L2',
          'level:2:skip', 'Fail:L2', 'Start:L3', ('level:3:attempt', 1)])
+# TASK-289: user-b sb2 opens the editor from the route map (TASK-258: blank level, ctx 'new'), adds one line and exits.
+HN = '5e6f7a8b'
+b5 = B2(['ui:map_open:L3', 'editor:open:new:map', 'editor:tool:new:line', ('editor:line:new:add', 1), 'editor:btn:new:exit']
+        + summ('new', HN, 1, 0, 1, 1) + [('editor:actions:new', 3), ('editor:exit:new', 15)])
 
 files = {
     'events-2026-11-19.jsonl': [  # old combined file: only lines whose path holds KEY count
@@ -169,6 +174,7 @@ files = {
         rec('2026-11-20T12:30:00.000Z', EV, b3),
         rec('2026-11-20T13:00:00.000Z', EV, b2),
         rec('2026-11-20T13:10:00.000Z', EV, b4),  # TASK-261: skip level
+        rec('2026-11-20T13:15:00.000Z', EV, b5),  # TASK-289: route-map editor session (ctx 'new')
         rec('2026-11-20T23:59:30.000Z', EV, c1),
         trunc('2026-11-20T23:59:50.000Z', None, 812, 0)],  # TASK-285
     f'events-{KEY}-2026-11-21.jsonl': [
