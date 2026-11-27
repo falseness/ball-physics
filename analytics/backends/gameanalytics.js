@@ -205,10 +205,13 @@ var ANALYTICS_BACKEND = (function()
     // keepalive bodies in flight, so the batch (rows marked with its id,
     // extra[1]) sends what fits in what is left of KEEPALIVE_MAX: its
     // session_end first, then the newest rows; the body is signed on its own,
-    // as the SDK signs. `sent` collects the batch ids whose sent rows the
-    // keepalive request owns now (they leave the store afterwards). Rows that
-    // do not fit (or a batch that cannot go by keepalive) go back to 'new' in
-    // the SDK's localStorage store: the next visit (or, on a hidden page, the
+    // as the SDK signs. The picked rows leave the store, and the store is
+    // saved to localStorage, BEFORE the fetch (TASK-287): a busy page can be
+    // cut anywhere in the pagehide handler, and a row saved after its fetch
+    // went out came back on the next visit as a duplicate. Cut between the
+    // save and the fetch, those rows are lost instead (never sent twice).
+    // Rows that do not fit (or a batch that cannot go by keepalive) go back
+    // to 'new' in that store: the next visit (or, on a hidden page, the
     // SDK's own timer) sends them. Anything else uses the SDK's XHR.
     // The SDK's /events URL: '<baseUrl>/<game key>/events', or '.../e' once
     // useCollectorHost renamed the path (TASK-284)
@@ -236,7 +239,13 @@ var ANALYTICS_BACKEND = (function()
             for (const row of store.select(kinds.Events, [['status', ops.Equal, id]]) || [])
             {
                 let uuid
-                try { uuid = JSON.parse(utils.decode64(row.event)).event_uuid } catch (e) {}
+                // native atob + a regex (the SDK's encode64 is base64 of
+                // encodeURI(json), so '"' reads '%22'): its JS decode64 +
+                // JSON.parse of every row took most of the close budget on a
+                // busy page (TASK-287)
+                try { uuid = (/%22event_uuid%22:%22([0-9A-Za-z-]*)%22/.exec(atob(row.event)) || [])[1] } catch (e) {}
+                if (uuid === undefined)
+                    try { uuid = JSON.parse(utils.decode64(row.event)).event_uuid } catch (e) {}
                 if (!keep.has(uuid))
                     row.status = 'new'
             }
@@ -247,7 +256,52 @@ var ANALYTICS_BACKEND = (function()
         }
     }
 
-    function keepaliveSender(original, sent, reserve)
+    // Takes the rows of batch `id` out of the store and saves the store
+    // (they are about to go by keepalive); returns them, so that a request
+    // that cannot start can put them back (restore)
+    function persistSent(id)
+    {
+        const store = internal('store.GAStore')
+        const kinds = internal('store.EGAStore')
+        const ops = internal('store.EGAStoreArgsOperator')
+        const state = internal('state.GAState')
+        if (!id || !store || !kinds || !ops || !state)
+            return []
+        let rows = []
+        try
+        {
+            rows = (store.select(kinds.Events, [['status', ops.Equal, id]]) || []).slice()
+            store.delete(kinds.Events, [['status', ops.Equal, id]])
+            store.save(state.getGameKey())
+        }
+        catch (e)
+        {
+            warn('store', e)
+        }
+        return rows
+    }
+
+    function restore(rows)
+    {
+        const store = internal('store.GAStore')
+        const kinds = internal('store.EGAStore')
+        const state = internal('state.GAState')
+        try
+        {
+            for (const row of rows)
+            {
+                row.status = 'new'
+                store.insert(kinds.Events, row)
+            }
+            store.save(state.getGameKey())
+        }
+        catch (e)
+        {
+            warn('store', e)
+        }
+    }
+
+    function keepaliveSender(original, reserve, hold)
     {
         const bytes = text => typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length
             : String(text).length * 3
@@ -259,6 +313,12 @@ var ANALYTICS_BACKEND = (function()
             let events
             try { events = JSON.parse(payload) } catch (e) {}
             if (gzip || typeof fetch !== 'function' || !Array.isArray(events) || !events.length)
+                return unmark(id, null)
+            // pagehide: a batch without session_end (the SDK's timed send,
+            // run by the queue before the endSession task) waits for the
+            // endSession batch, so session_end goes first and the close does
+            // one send (TASK-287: a busy page can be cut after the first)
+            if (hold && hold.on && !events.some(e => e && e.category === 'session_end'))
                 return unmark(id, null)
             // session_end first, then the newest rows, while they fit
             const budget = KEEPALIVE_MAX - reserve - inFlight
@@ -288,17 +348,26 @@ var ANALYTICS_BACKEND = (function()
             try
             {
                 auth = internal('utilities.GAUtilities').getHmac(internal('state.GAState').getGameSecret(), body)
-                request = fetch(url, {method: 'POST', keepalive: true, body,
-                    headers: {'Content-Type': 'application/json', 'Authorization': auth}})
             }
             catch (e)
             {
                 return unmark(id, null)
             }
+            // persist before sending: only the picked rows stay marked, they
+            // leave the saved store, then the request goes
             if (picked.length < events.length)
                 unmark(id, new Set(picked.map(e => e && e.event_uuid)))
+            const rows = persistSent(id)
+            try
+            {
+                request = fetch(url, {method: 'POST', keepalive: true, body,
+                    headers: {'Content-Type': 'application/json', 'Authorization': auth}})
+            }
+            catch (e)
+            {
+                return restore(rows)
+            }
             inFlight += size
-            sent.push(id)
             const answered = request.then(r => r.text().then(text => [r.status, r.statusText, text]))
                 .catch(() => [0, '', '']).then(a => { inFlight -= size; return a })
             const args = [auth].concat(Array.from(extra || []))
@@ -314,20 +383,22 @@ var ANALYTICS_BACKEND = (function()
     // Runs the SDK's queued GA-thread tasks now (the add* events, then the
     // endSession task that stores session_end and sends the batch), with
     // /events sent only by keepalive; then also sends anything still new
-    // that fits. reserve: bytes of the keepalive budget left unused
-    function flushForUnload(reserve)
+    // that fits. reserve: bytes of the keepalive budget left unused;
+    // ending (pagehide): batches wait for the one carrying session_end
+    function flushForUnload(reserve, ending)
     {
         const threading = internal('threading.GAThreading')
         const http = internal('http.GAHTTPApi')
         if (!threading || typeof threading.run !== 'function')
             return
         const original = http && http.sendRequest
-        const sent = []
+        const hold = {on: !!ending}
         if (typeof original === 'function')
-            http.sendRequest = keepaliveSender(original, sent, reserve || 0)
+            http.sendRequest = keepaliveSender(original, reserve || 0, hold)
         try
         {
             threading.run()
+            hold.on = false
             const events = internal('events.GAEvents')
             if (events && typeof events.processEvents === 'function')
                 events.processEvents('', false)
@@ -340,26 +411,6 @@ var ANALYTICS_BACKEND = (function()
         {
             if (typeof original === 'function')
                 http.sendRequest = original
-        }
-        // The keepalive requests own their rows now (the copy saved in
-        // localStorage would be sent again on the next visit); the rows that
-        // did not fit are 'new' again and stay saved for the next visit
-        const store = internal('store.GAStore')
-        const kinds = internal('store.EGAStore')
-        const ops = internal('store.EGAStoreArgsOperator')
-        const state = internal('state.GAState')
-        if (!store || !kinds || !ops || !state)
-            return
-        try
-        {
-            for (const id of sent)
-                if (id)
-                    store.delete(kinds.Events, [['status', ops.Equal, id]])
-            store.save(state.getGameKey())
-        }
-        catch (e)
-        {
-            warn('store', e)
         }
     }
 
@@ -374,7 +425,7 @@ var ANALYTICS_BACKEND = (function()
         }
         deliver('endSession', [])
         ended = true
-        flushForUnload()
+        flushForUnload(0, true)
     }
 
     // TASK-907: the page came back from the back/forward cache after endNow.

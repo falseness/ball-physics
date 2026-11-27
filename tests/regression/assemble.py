@@ -18,7 +18,6 @@ def chk(ok, what):
 plan = json.load(open(f'{L}/plan.json'))
 mode = plan['mode']; seeds = [int(s) for s in plan['seeds'].split()]
 shard_sc = [s.split(',') for s in plan['shards']]
-solo_sc = [s for s in plan.get('solo', '').split(',') if s]  # TASK-287: run alone after the parallel groups
 levels = [s for sh in shard_sc for s in sh if re.fullmatch(r'level\d+', s)]
 sims = plan['sim'].split(',')
 out.append(f'physics/visual regression (tests/regression/run_checks.sh {mode})')
@@ -36,17 +35,13 @@ for i in range(4):
         if m and lv:
             last = list(lv)[-1]; lv[last].update(won=m.group(1) == 'True', frame=m.group(2))
     chk(ok0(f'shoot_s{i}') and any(l.startswith('OK:') for l in ls), f'shoot shard {i} {ex(f"shoot_s{i}")}')
-if solo_sc:
-    ls = lines('shoot_solo')
-    out += ['  shoot_solo: ' + l for l in ls if l.startswith(('OK:', 'FAILED', 'exit='))]
-    chk(ok0('shoot_solo') and any(l.startswith('OK:') for l in ls), f'shoot solo ({",".join(solo_sc)}) {ex("shoot_solo")}')
-if mode == 'full':  # TASK-276: every shoot.py SCENARIOS key is in exactly the shard files (+ solo.txt, TASK-287), and the run ran them all
+if mode == 'full':  # TASK-276: every shoot.py SCENARIOS key is in exactly the shard files, and the run ran them all
     import ast
     tree = ast.parse(open(os.path.join(ROOT, 'tests/visual/shoot.py')).read())
     known = next([k.value for k in n.value.keys] for n in tree.body if isinstance(n, ast.Assign)
                  and any(getattr(t, 'id', None) == 'SCENARIOS' for t in n.targets))
-    files = [s for n in ['shard0', 'shard1', 'shard2', 'shard3', 'solo'] for s in open(f'{HERE}/{n}.txt').read().strip().split(',') if s]
-    ran = [s for sh in shard_sc + [solo_sc] for s in sh if s]
+    files = [s for i in range(4) for s in open(f'{HERE}/shard{i}.txt').read().strip().split(',') if s]
+    ran = [s for sh in shard_sc for s in sh if s]
     miss = [s for s in known if s not in files]; unk = sorted(set(files) - set(known))
     dup = sorted({s for s in files if files.count(s) > 1}); not_run = [s for s in known if s not in ran]
     out.append(f'  SCENARIOS {len(known)} in shard files {len(files)} not_in_any_shard {miss} unknown {unk} duplicates {dup} not_run {not_run}')

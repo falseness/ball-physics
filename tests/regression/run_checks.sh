@@ -1,7 +1,7 @@
 #!/bin/bash
 # Full physics/visual regression (ported from the TASK-213 tools). Usage:
 #   tests/regression/run_checks.sh <preview|full> <outdir>
-# preview (~3.5 min): a subset of every check. full (~23 min): 79 shoot scenarios (shard0..3.txt, + solo.txt run alone at the end (TASK-287: telemetry_bigclose, whose close/reopen timing breaks under the shards' CPU load); TASK-276: + font_fit (also in preview SH0), removed_levels_saved, every tests/visual/shoot.py SCENARIOS key is in one shard, checked by assemble.py row 'shoot coverage'; TASK-248: 79 before srcId 8, 11, 14, 27, 29 were removed; TASK-257: + menu_layout; TASK-258: + map_editor, also in preview SH1 since TASK-259), 24 sim
+# preview (~3.5 min): a subset of every check. full (~23 min): 79 shoot scenarios (shard0..3.txt; TASK-287: telemetry_bigclose in shard1, under the other shards' CPU load, never alone; TASK-276: + font_fit (also in preview SH0), removed_levels_saved, every tests/visual/shoot.py SCENARIOS key is in one shard, checked by assemble.py row 'shoot coverage'; TASK-248: 79 before srcId 8, 11, 14, 27, 29 were removed; TASK-257: + menu_layout; TASK-258: + map_editor, also in preview SH1 since TASK-259), 24 sim
 # scenarios, 12 portal fuzz runs, full invariants/rimtrap/embed, portal_parity (TASK-278; preview --per-kind 10 --math 5000), and in both modes (TASK-280) tests/platform/test_backends.py, test_analytics.py --backend none and the tools/stats_report.py fixture check (rows backends, analytics, stats_fixture). Everything is written under <outdir> (logs/*.log,
 # per-check JSON, shoot PNGs); <outdir>/regression.log is assembled at the end (tests/regression/assemble.py) and
 # ends with '# SUMMARY', 'failed rows: N [...]' and 'ALL PASS' when N = 0. Exit 0 = ALL PASS, 1 otherwise.
@@ -15,11 +15,11 @@ H="head=$(git rev-parse HEAD) dirty=$(git status --porcelain | grep -v '^?? arti
 echo "$H" > "$L/head.txt"
 T0=$(date +%s)
 if [ "$M" = preview ]; then FC="--cases 40"; SC=S1,W1; RP=--preview; IS="--scenes 50"; PC="--portal-cases 50"; TS="--runs 1 --fills 1"; SEEDS=1; PP="--per-kind 10 --math 5000"
-  SH0=level1,level16,map,speed_on,font_fit; SH1=level32,telemetry_levels,map_editor; SH2=telemetry_ui,progress_reload,telemetry_editor,menu_layout; SH3=l19_rim_backside,next_level_order,lines_passed_restore,lines_storage_blocked,telemetry_first30; SOLO=""
+  SH0=level1,level16,map,speed_on,font_fit; SH1=level32,telemetry_levels,map_editor; SH2=telemetry_ui,progress_reload,telemetry_editor,menu_layout; SH3=l19_rim_backside,next_level_order,lines_passed_restore,lines_storage_blocked,telemetry_first30
 else FC=""; SC=S1,S2,S3,S4,S6,S7,S8,S9,S10,S11,S12,S13,S14,W1,W2,W3,W4,W5,W6,W7,W8,W9,W10,W11; RP=""; IS=""; PC=""; TS=""; SEEDS="1 2 3"; PP=""
-  SH0=$(cat "$TL/shard0.txt"); SH1=$(cat "$TL/shard1.txt"); SH2=$(cat "$TL/shard2.txt"); SH3=$(cat "$TL/shard3.txt"); SOLO=$(cat "$TL/solo.txt"); fi
+  SH0=$(cat "$TL/shard0.txt"); SH1=$(cat "$TL/shard1.txt"); SH2=$(cat "$TL/shard2.txt"); SH3=$(cat "$TL/shard3.txt"); fi
 # what this run checks, read by assemble.py
-printf '{"mode":"%s","shards":["%s","%s","%s","%s"],"solo":"%s","sim":"%s","seeds":"%s"}\n' "$M" "$SH0" "$SH1" "$SH2" "$SH3" "$SOLO" "$SC" "$SEEDS" > "$L/plan.json"
+printf '{"mode":"%s","shards":["%s","%s","%s","%s"],"sim":"%s","seeds":"%s"}\n' "$M" "$SH0" "$SH1" "$SH2" "$SH3" "$SC" "$SEEDS" > "$L/plan.json"
 run() { local n=$1; shift; { echo "$H"; echo "\$ $*"; local t=$(date +%s); "$@"; echo "exit=$? seconds=$(( $(date +%s) - t ))"; } > "$L/$n.log" 2>&1; }
 # trail_speed base: git archive 7bf1d25 + fonts/ + img/ + this tree's js/ball.js, js/portal.js, js/levels.js
 TB=$D/tsbase; rm -rf "$TB"; mkdir -p "$TB"; git archive 7bf1d25 | tar -x -C "$TB"; cp -r fonts img "$TB/"; cp js/ball.js js/portal.js js/levels.js "$TB/js/"
@@ -51,8 +51,6 @@ run rimtrap python3 tests/portal/rimtrap.py --task "$D/rimtrap" --jobs 8 $RP
 run embed python3 tests/portal/embed.py --task "$D/embed" --jobs 8 $RP
 # TASK-278: node harness vs browser bit-for-bit parity (incl. the glibc sin/cos port), run alone so it is not CPU-starved
 run portal_parity node tests/physics/portal_parity.mjs $PP --out "$D/portal_parity.json"
-# TASK-287: shoot scenarios whose page close / reopen timing needs an idle CPU (solo.txt), run alone
-[ -n "$SOLO" ] && run shoot_solo python3 -u tests/visual/shoot.py --task "$D/shoot_solo" --scenarios "$SOLO"
 # TASK-280: platform backends, analytics facade (none backend only: no network/relay/credentials), stats fixture
 run backends python3 tests/platform/test_backends.py --out "$D/backends"
 run analytics python3 tests/platform/test_analytics.py --backend none --out "$D/analytics"
