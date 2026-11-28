@@ -71,7 +71,7 @@ mc = [l for l in pl if l.startswith('math check: ')]
 try: mok = bool(mc) and json.loads(mc[-1][len('math check: '):]).get('ok') is True
 except ValueError: mok = False
 chk(ok0('portal_parity') and bool(pp) and mok, f'portal_parity mismatching scenes 0 pass true {bool(pp)}, math ok {mok}, {ex("portal_parity")}')
-sec('tests/platform/test_backends.py, test_analytics.py --backend none, stats_report.py fixture (TASK-280)')
+sec('tests/platform/test_backends.py, test_analytics.py --backend none, stats_report.py fixture (TASK-280), tap_audit self-test (TASK-295)')
 bl = lines('backends'); out += ['  backends: ' + l[:200] for l in bl if re.match(r'^(\w+\s+platformId=|index:|OK:|FAILED|MISSING)', l)]
 chk(ok0('backends') and 'OK: 5 backends' in bl, f'backends OK: 5 backends {"OK: 5 backends" in bl}, {ex("backends")}')
 al = lines('analytics'); out += ['  analytics: ' + l[:200] for l in al if re.match(r'^(none\s|OK$|FAILED|MISSING)', l)]
@@ -82,6 +82,10 @@ try: seq = bool(sj) and json.loads(sj[-1]).get('equal') is True
 except ValueError: seq = False
 out += ['  stats_fixture: ' + l[:200] for l in sj or [l for l in sl if l.startswith('MISSING')]]
 chk(ok0('stats_fixture') and seq, f'stats_fixture check_fixture "equal":true {seq}, {ex("stats_fixture")}')
+tl = lines('tap_audit_selftest'); ta = [l for l in tl if re.fullmatch(r'(\d+)/\1 assertions passed', l)]
+tfin = [l for l in tl if not l.startswith('exit=')]; tpass = bool(tfin) and tfin[-1] == 'PASS'
+out += ['  tap_audit_selftest: ' + l[:200] for l in tl if re.match(r'^(\d+/\d+ assertions passed|PASS$|FAIL|MISSING)', l)]
+chk(ok0('tap_audit_selftest') and bool(ta) and tpass, f'tap_audit_selftest N/N assertions passed {bool(ta)}, final PASS {tpass}, {ex("tap_audit_selftest")}')
 sec('node tests/physics/edge_cases.mjs')
 out += ['  ' + l for l in lines('edge') if l.startswith(('PASS', 'FAIL', 'ALL'))]
 chk(ok0('edge') and 'ALL PASS' in lines('edge'), f'edge_cases {ex("edge")}')

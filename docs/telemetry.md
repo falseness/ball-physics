@@ -439,7 +439,8 @@ real examples per day (`dup_examples`: uuid's first 8 chars, first and repeat as
 inside a 401 / truncated / other record is never counted. A uuid twice inside one record is not a repeat. Test
 duplicates are **not counted**: flagged test records are not fully parsed, and checking them would mean parsing
 ~3 GB of test JSON. Expected: 0 real duplicates after a duplicate-send fix. Self-test:
-`python3 tests/stats/tap_audit_check.py` builds a temp tap dir and checks these rules (exit 0 on pass). First run
+`python3 tests/stats/tap_audit_check.py` builds a temp tap dir and checks these rules (exit 0 on pass); run by run_checks row
+`tap_audit_selftest` (TASK-295, both modes: passes on exit 0, an `N/N assertions passed` line and a final `PASS`). First run
 (artifacts/TASK-293/live): ball-physics 26 real duplicates (3 on 11-24, 12 on 11-26, 11 on 11-27, dev builds, each
 repeat in the next record), 0 after the TASK-286 fix (2026-11-27T18:44:48Z). grapnelninja has 1604 real duplicates
 from 11-06 to 11-26 (1099 on 11-19), 0 after the fix.
