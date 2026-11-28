@@ -11,6 +11,13 @@ split into test traffic (the record's 'test' flag, or a 'test-' build in the bod
 players, and lists the first 3 examples of each non-200 class (test and real separately). Nothing is filtered out: every
 /events record lands in exactly one class.
 
+Duplicates (TASK-293): an event in an accepted (200) real /events record whose event_uuid was already in an earlier
+200 real record of the same game key (files in day order, lines in file order) is a duplicate GA counted twice. It is
+counted by the day of the repeat (file day) and in 'total' / 'after' as 'dup' {'real': n}, with the first 3 real
+examples per day (uuid first 8 chars, first and repeat as file:line + ts, build). Only real 200 records feed the seen
+set and are checked: 401 / truncated / other records never count, and test duplicates are not counted (flagged test
+records are not fully parsed, for speed; parsing every test body would mean reading ~3 GB of JSON).
+
 The same counts are also given for records at or after --after (default: the TASK-285 relay deploy,
 2026-11-27T18:14:31Z), so a fix can be judged on the traffic it saw.
 
@@ -87,7 +94,30 @@ def classify(status, rec_trunc):
 
 def new_bucket():
     return {'total': 0, **{c: {'test': 0, 'real': 0} for c in CLASSES}, 'other_codes': {},
-            'examples': {c: {'test': [], 'real': []} for c in CLASSES if c != '200'}}
+            'examples': {c: {'test': [], 'real': []} for c in CLASSES if c != '200'},
+            'dup': {'real': 0}, 'dup_examples': []}
+
+
+def check_dups(rec, fname, line, ts, seen, buckets, day_bucket):
+    """rec: a real 200 /events record. Counts its events whose event_uuid is in seen (earlier real 200 records of the
+    key), then adds its uuids to seen (a uuid twice inside one record is not a repeat of an earlier record)."""
+    new = {}
+    for e in body_events(rec.get('body')):
+        if not isinstance(e, dict):
+            continue
+        u = e.get('event_uuid')
+        if not isinstance(u, str) or not u:
+            continue
+        if u in seen:
+            for b in buckets:
+                b['dup']['real'] += 1
+            if len(day_bucket['dup_examples']) < N_EXAMPLES:
+                f0, l0, t0 = seen[u]
+                day_bucket['dup_examples'].append({'uuid': u[:8], 'first': f'{f0}:{l0} {t0}',
+                                                   'repeat': f'{fname}:{line} {ts}', 'build': e.get('build')})
+        elif u not in new:
+            new[u] = (fname, line, ts)
+    seen.update(new)
 
 
 def add(b, cls, who, status, rec, raw_len, ex_cache):
@@ -99,7 +129,7 @@ def add(b, cls, who, status, rec, raw_len, ex_cache):
         b['examples'][cls][who].append(ex_cache())
 
 
-def scan(path, file_key, day, after, rep, keys):
+def scan(path, file_key, day, after, rep, keys, seen_by_key):
     stats = {'file': os.path.basename(path), 'lines': 0, 'events_records': 0, 'parsed_fully': 0, 'unparsed': 0}
     with open(path, 'rb') as f:
         for raw in f:
@@ -147,8 +177,11 @@ def scan(path, file_key, day, after, rep, keys):
                 if 'v' not in cache:
                     cache['v'] = example(rec or {'ts': ts, 'test': flag_test, 'status': status}, raw_len)
                 return cache['v']
-            for b in (d, g['total']) + ((g['after'],) if after and ts >= after else ()):
+            buckets = (d, g['total']) + ((g['after'],) if after and ts >= after else ())
+            for b in buckets:
                 add(b, cls, who, status, rec, len(raw), ex)
+            if cls == '200' and who == 'real' and rec is not None:
+                check_dups(rec, stats['file'], stats['lines'], ts, seen_by_key.setdefault(key, {}), buckets, d)
     return stats
 
 
@@ -163,14 +196,15 @@ def markdown(rep):
            f"Cells are **real / test** counts. 'after' = records with ts >= {rep['after']} (TASK-285 relay deploy).", '']
     for key, g in sorted(rep['keys'].items(), key=lambda kv: kv[1]['game']):
         out += [f"## {g['game']} (`{key}`)", '',
-                '| day | /events | 200 | 401 | truncated | other | other codes |', '|---|---|---|---|---|---|---|']
+                '| day | /events | 200 | 401 | truncated | other | dup real | other codes |',
+                '|---|---|---|---|---|---|---|---|']
         rows = sorted(g['days'].items()) + [('**all**', g['total']), (f"**after {rep['after']}**", g['after'])]
         for day, b in rows:
             out.append(f"| {day} | {b['total']} | {fmt_cell(b, '200')} | {fmt_cell(b, '401')} | {fmt_cell(b, 'truncated')} "
-                       f"| {fmt_cell(b, 'other')} | {json.dumps(b['other_codes']) if b['other_codes'] else ''} |")
+                       f"| {fmt_cell(b, 'other')} | {b['dup']['real']} | {json.dumps(b['other_codes']) if b['other_codes'] else ''} |")
         a = g['after']
         out += ['', f"After {rep['after']}: real 401 = **{a['401']['real']}**, real truncated = **{a['truncated']['real']}**, "
-                f"real other = **{a['other']['real']}**; test non-200 = {sum(a[c]['test'] for c in ('401', 'truncated', 'other'))}.", '']
+                f"real other = **{a['other']['real']}**, real duplicates = **{a['dup']['real']}**; test non-200 = {sum(a[c]['test'] for c in ('401', 'truncated', 'other'))}.", '']
         out += ['### Non-200 examples (first 3 per day, class and traffic)', '']
         anyex = False
         for day, b in sorted(g['days'].items()):
@@ -180,6 +214,15 @@ def markdown(rep):
                         anyex = True
                         out.append(f"- {day} {cls} {who}: `{json.dumps(e, ensure_ascii=False)}`")
         if not anyex:
+            out.append('- none')
+        out.append('')
+        out += ['### Real duplicate event_uuids (accepted twice; first 3 per day)', '']
+        anydup = False
+        for day, b in sorted(g['days'].items()):
+            for e in b['dup_examples']:
+                anydup = True
+                out.append(f"- {day}: `{e['uuid']}` first {e['first']}, repeat {e['repeat']}, build {e['build']}")
+        if not anydup:
             out.append('- none')
         out.append('')
     return '\n'.join(out) + '\n'
@@ -196,6 +239,7 @@ def main():
     rep = {'dir': a.dir, 'after': a.after, 'generated': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
            'classes': list(CLASSES), 'keys': {}, 'files': []}
     keys = set(a.key)
+    seen_by_key = {}
     for name in sorted(os.listdir(a.dir)):
         m = FILE_RE.match(name)
         if not m:
@@ -203,7 +247,7 @@ def main():
         file_key, day = m.group(1), m.group(2)
         if file_key and keys and file_key not in keys:
             continue
-        st = scan(os.path.join(a.dir, name), file_key, day, a.after, rep, keys)
+        st = scan(os.path.join(a.dir, name), file_key, day, a.after, rep, keys, seen_by_key)
         rep['files'].append(st)
         print(f"{name}: {st['events_records']} /events records, {st['unparsed']} unparsed", file=sys.stderr, flush=True)
     rep['files_scanned'] = len(rep['files'])
@@ -219,7 +263,7 @@ def main():
         b, aft = g['total'], g['after']
         print(f"{g['game']} {key[:6]}: events {b['total']} 200 {b['200']} 401 {b['401']} truncated {b['truncated']} "
               f"other {b['other']} | after {a.after}: events {aft['total']} real401 {aft['401']['real']} "
-              f"realtrunc {aft['truncated']['real']} test_non200 {sum(aft[c]['test'] for c in ('401', 'truncated', 'other'))}")
+              f"realtrunc {aft['truncated']['real']} | dup real {b['dup']['real']} after {aft['dup']['real']} test_non200 {sum(aft[c]['test'] for c in ('401', 'truncated', 'other'))}")
     print(f"wrote {a.out}/audit.json, audit.md ({rep['seconds']} s, unparsed {rep['unparsed']})")
 
 

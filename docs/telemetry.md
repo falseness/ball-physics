@@ -431,6 +431,19 @@ deploy. Test-traffic non-200 lines are listed, not hidden. Old combined `events-
 key in each record's path. First run (artifacts/TASK-287): ball-physics 71 341 /events, 17 test 401s before
 the deploy (HeadlessChrome; empty or cut bodies), 0 real 401; after the deploy 376 /events, all 200.
 
+**Duplicates** (TASK-293): the audit also counts events GA accepted twice. An event in a real `200` `/events`
+record whose `event_uuid` was already in an earlier real `200` record of the same game key (files in day order,
+lines in file order) is a duplicate. It is counted by the day of the repeat, in the `total` and `after` buckets too
+(`dup: {real: n}`), shown as the `dup real` column and as `real duplicates = N` on the After line, with the first 3
+real examples per day (`dup_examples`: uuid's first 8 chars, first and repeat as `file:line ts`, build). A repeat
+inside a 401 / truncated / other record is never counted. A uuid twice inside one record is not a repeat. Test
+duplicates are **not counted**: flagged test records are not fully parsed, and checking them would mean parsing
+~3 GB of test JSON. Expected: 0 real duplicates after a duplicate-send fix. Self-test:
+`python3 tests/stats/tap_audit_check.py` builds a temp tap dir and checks these rules (exit 0 on pass). First run
+(artifacts/TASK-293/live): ball-physics 26 real duplicates (3 on 11-24, 12 on 11-26, 11 on 11-27, dev builds, each
+repeat in the next record), 0 after the TASK-286 fix (2026-11-27T18:44:48Z). grapnelninja has 1604 real duplicates
+from 11-06 to 11-26 (1099 on 11-19), 0 after the fix.
+
 ## Stats report (TASK-195)
 
 `python3 tools/stats_report.py [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include-test] [--out DIR] [--root DIR]`
