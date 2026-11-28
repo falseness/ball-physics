@@ -359,6 +359,10 @@ blocked storage keeps them in memory only.
   `{"undecoded": ...}`). Normal requests (gzip included) are forwarded byte for byte as before. The test flag uses the
   same rule as other records. Rollback: `cp -p /usr/local/bin/ga_tap.py.bak-20261127 /usr/local/bin/ga_tap.py;
   systemctl restart ga-tap`. `tools/stats_report.py` counts these lines as `truncated` and `truncated_by_day`.
+- Client hang-up before the answer (TASK-297): `_handle` writes the answer inside `try/except OSError: pass`, as
+  `_truncated` does, so a client that closes before reading it (closing pages) no longer adds a BrokenPipeError
+  traceback to the `ga-tap` journal. The record and the forwarding happen before that write and are unchanged.
+  Rollback: `cp -p /usr/local/bin/ga_tap.py.bak-20261128 /usr/local/bin/ga_tap.py; systemctl restart ga-tap`.
 - No XHR at close (TASK-286, supersedes the TASK-284 XHR rest): while the page closes or hides (`endSession` /
   pagehide / `flush`), `/events` goes only by fetch(keepalive), never by the SDK's XHR (since TASK-291 the SDK's
   timed sends go by keepalive too, see *Timed sends by keepalive too* below). Each batch sends its
