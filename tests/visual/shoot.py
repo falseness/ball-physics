@@ -4175,6 +4175,108 @@ def sc_telemetry_hidedrop(page, info):
     if not out['pass']:
         raise RuntimeError('telemetry hidedrop failed: %s' % [k for k, v in out['checks'].items() if not v])
 
+# TASK-302 hud_linesk: the line-count glyph row is right-aligned (last glyph box ends at GAME_W - 20) and grows to
+# the left. For lineK 1, 3, 4, 6 and used 0..lineK, in the game (run paused: play, restart, speed and menu boxes
+# drawn) and in an editor play-test (+ the 'edit' box): every glyph box from linesKGlyphs (the function drawLinesK
+# draws from) inside x 0..1280, rightmost box right edge GAME_W - 20 (+-1), no overlap with a visible HUD box, the
+# used glyphs coral and the rest cyan in the pixels, and the ink (pixels that differ strongly from the lineK 0 frame)
+# inside the glyph boxes. linesk.json + linesk_<mode>_k<K>_u<U>.png.
+LINESK_KS = (1, 3, 4, 6)
+LINESK_SET_JS = """([mode, k, used]) => {
+    if (mode == 'playtest') { playtestLevel = Object.assign({}, levels[thisLevel], {lineK: k}) }
+    else { playtestLevel = null; levels[thisLevel].lineK = k }
+    levelStarted = true; physics = false; drawMenu = false; levelCompletedWindow = false; drawMenuIcon = true
+    linesK = used }"""
+LINESK_STATE_JS = """() => { const hex = c => { const g = document.createElement('canvas').getContext('2d'); g.fillStyle = c; return g.fillStyle };
+    const x = menuIconRect[0][0], y = menuIconRect[0][1], w = menuIconRect[1][0], h = menuIconRect[1][1];
+    const hud = {menu: [x, y, x + w, y + h], play: [x - 73, y, x - 73 + w, y + h]};
+    if (restartIconVisible()) { const r = restartIconRect(); hud.restart = [r[0], r[1], r[0] + r[2], r[1] + r[3]] }
+    if (speedIconVisible()) { const r = speedIconRect(); hud.speed = [r[0], r[1], r[0] + r[2], r[1] + r[3]] }
+    if (playtestLevel) { const r = editIconRect(); hud.edit = [r[0], r[1], r[0] + r[2], r[1] + r[3]] }
+    return {lineK: curLevel().lineK, linesK, gameW: GAME_W, hud, coral: hex(THEME.coral), cyan: hex(THEME.cyan),
+        glyphs: linesKGlyphs(curLevel().lineK).map(g => ({x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, box: g.box}))} }"""
+
+
+def _hex_rgb(h):
+    """'#rrggbb' or 'rgba(r, g, b, a)' (canvas-normalised colour) -> (r, g, b)"""
+    if h.startswith('#'):
+        return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    return tuple(int(float(v)) for v in re.findall(r'[\d.]+', h)[:3])
+
+
+def sc_hud_linesk(page, info):
+    from PIL import Image, ImageChops
+    import io
+    dpr = page.evaluate("devicePixelRatio")
+    if page.evaluate("canvas.getBoundingClientRect().width") != 1280 or dpr != 1:
+        raise RuntimeError('hud_linesk needs the 1280x800 viewport at dpr 1')
+    out = {'cases': [], 'pass': True}
+    for mode in ('game', 'playtest'):
+        page.evaluate(LINESK_SET_JS, [mode, 0, 0])
+        frames(page, 3)
+        base = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
+        for k in LINESK_KS:
+            for used in range(k + 1):
+                page.evaluate(LINESK_SET_JS, [mode, k, used])
+                frames(page, 3)
+                st = page.evaluate(LINESK_STATE_JS)
+                name = 'linesk_%s_k%d_u%d.png' % (mode, k, used)
+                png = page.screenshot()
+                with open(os.path.join(OUT_DIR, name), 'wb') as f:
+                    f.write(png)
+                im = Image.open(io.BytesIO(png)).convert('RGB')
+                G, W = st['glyphs'], st['gameW']
+                fails = []
+                if len(G) != k:
+                    fails.append('glyph count %d' % len(G))
+                for i, g in enumerate(G):
+                    b = g['box']
+                    if b[0] < 0 or b[2] > W:
+                        fails.append('glyph %d outside 0..%d: %s' % (i, W, b))
+                    for hn, h in st['hud'].items():
+                        if b[0] < h[2] and h[0] < b[2] and b[1] < h[3] and h[1] < b[3]:
+                            fails.append('glyph %d overlaps %s' % (i, hn))
+                right = G[-1]['box'][2]
+                if abs(right - (W - 20)) > 1:
+                    fails.append('rightmost glyph ends at %s, want %d' % (right, W - 20))
+                # ink: pixels that differ from the lineK 0 frame by > 90 in some channel, in the glyph band
+                band = (0, int(G[0]['box'][1]) - 12, W, int(G[0]['box'][3]) + 12)
+                d = ImageChops.difference(im.crop(band), base.crop(band)).point(lambda v: 255 if v > 90 else 0)
+                bb = d.convert('L').getbbox()
+                ink = [bb[0] + band[0], bb[1] + band[1], bb[2] + band[0], bb[3] + band[1]] if bb else None
+                if ink is None or ink[0] < G[0]['box'][0] - 2 or ink[2] > right + 2:
+                    fails.append('ink bbox %s outside glyph boxes %s..%s' % (ink, G[0]['box'][0], right))
+                # colour of each glyph: the brightest pixel near its centre segment, nearest to coral or cyan
+                colours = []
+                coral, cyan = _hex_rgb(st['coral']), _hex_rgb(st['cyan'])
+                for g in G:
+                    best = None
+                    for t in (0.35, 0.5, 0.65):
+                        cx, cy = g['x1'] + (g['x2'] - g['x1']) * t, g['y1'] + (g['y2'] - g['y1']) * t
+                        for dx in (-1, 0, 1):
+                            for dy in (-1, 0, 1):
+                                px = im.getpixel((int(round(cx)) + dx, int(round(cy)) + dy))
+                                if best is None or sum(px) > sum(best):
+                                    best = px
+                    dc = sum((a - b) ** 2 for a, b in zip(best, coral))
+                    dy_ = sum((a - b) ** 2 for a, b in zip(best, cyan))
+                    colours.append('coral' if dc < dy_ else 'cyan')
+                want = ['coral'] * used + ['cyan'] * (k - used)
+                if colours != want:
+                    fails.append('colours %s want %s' % (colours, want))
+                case = {'mode': mode, 'lineK': k, 'used': used, 'png': name, 'rightmost': right,
+                        'boxes': [g['box'] for g in G], 'hud': st['hud'], 'ink': ink, 'colours': colours,
+                        'pass': not fails, 'fails': fails}
+                out['cases'].append(case)
+                out['pass'] = out['pass'] and not fails
+    with open(os.path.join(OUT_DIR, 'linesk.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'))
+    info['linesk'] = {'pass': out['pass'], 'cases': len(out['cases']),
+                      'failed': [c['png'] for c in out['cases'] if not c['pass']]}
+    if not out['pass']:
+        raise RuntimeError('hud_linesk failed: %s' % info['linesk']['failed'])
+
+
 SCENARIOS = {
     'start': sc_start,
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
@@ -4252,6 +4354,7 @@ SCENARIOS = {
     'menu_layout': sc_menu_layout,
     'map_editor': sc_map_editor,  # TASK-258
     'font_fit': sc_font_fit,  # TASK-263
+    'hud_linesk': sc_hud_linesk,  # TASK-302
 }
 
 # Extra browser.new_page() options per scenario (the viewport stays the default/--viewport one).

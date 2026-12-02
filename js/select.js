@@ -46,8 +46,9 @@ function hudRects()
         r.push([x - 146, y, x - 146 + w, y + h])
     if (typeof speedIconVisible == 'function' && speedIconVisible())
         r.push([x - 219, y, x - 219 + w, y + h])
-    const n = curLevel().lineK
-    r.push([GAME_W - 120 - 4, 63 + 20 + 30 - 9, GAME_W - 120 + (n - 1) * 36 + 26 + 4, 63 + 20 + 30 + 9])
+    const g = linesKGlyphs(curLevel().lineK) // TASK-302: right-aligned row (js/menu.js)
+    if (g.length)
+        r.push([g[0].box[0] - 1, LINESK.cy - 9, g[g.length - 1].box[2] + 1, LINESK.cy + 9])
     return r
 }
 // bounding box of the bin (circle + glow) and its 'delete' label for a centre (cx, cy)

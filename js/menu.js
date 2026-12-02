@@ -228,17 +228,30 @@ function drawSpeedIcon()
     ctx.fillText('3x', x + 48, y + 49)
     ctx.restore()
 }
-// Line counter option A: one mini line glyph per allowed line; used = coral, free = dashed cyan
-function drawLinesK()
+// Line counter option A: one mini line glyph per allowed line; used = coral, free = dashed cyan.
+// TASK-302: the row is right-aligned: the last glyph's box (end circle included) ends at GAME_W - 20, the right
+// edge of the menu box, and the row grows to the left (before, it started at GAME_W - 120 and ran off-screen
+// for lineK >= 4).
+const LINESK = {w: 26, h: 10, step: 36, r: 3, cy: 63 + 20 + 30, right: GAME_W - 20}
+// glyphs of lineK n: {x1, y1, x2, y2} line end points (circle centres) and box [x1, y1, x2, y2] of the drawn glyph
+function linesKGlyphs(n)
 {
-    const n = curLevel().lineK, x0 = GAME_W - 120, cy = 63 + 20 + 30
-    const w = 26, h = 10, step = 36, r = 3
-    ctx.save()
-    ctx.lineCap = 'round'
+    const G = LINESK, x0 = G.right - G.r - G.w - (n - 1) * G.step, out = []
     for (let i = 0; i < n; ++i)
     {
+        const x1 = x0 + i * G.step, y1 = G.cy + G.h / 2, x2 = x1 + G.w, y2 = G.cy - G.h / 2
+        out.push({x1, y1, x2, y2, box: [x1 - G.r, y2 - G.r, x2 + G.r, y1 + G.r]})
+    }
+    return out
+}
+function drawLinesK()
+{
+    const r = LINESK.r, glyphs = linesKGlyphs(curLevel().lineK)
+    ctx.save()
+    ctx.lineCap = 'round'
+    glyphs.forEach(({x1, y1, x2, y2}, i) =>
+    {
         const used = i < linesK, c = used ? THEME.coral : THEME.cyan
-        const x1 = x0 + i * step, y1 = cy + h / 2, x2 = x1 + w, y2 = cy - h / 2
         const a = Math.atan2(y2 - y1, x2 - x1), dx = Math.cos(a) * r, dy = Math.sin(a) * r
         ctx.strokeStyle = c; ctx.lineWidth = used ? 1.8 : 1.4
         ctx.shadowColor = c; ctx.shadowBlur = 6
@@ -247,7 +260,7 @@ function drawLinesK()
         ctx.setLineDash([]); ctx.lineWidth = 1.4
         ctx.beginPath(); ctx.arc(x1, y1, r, 0, Math.PI * 2); ctx.stroke()
         ctx.beginPath(); ctx.arc(x2, y2, r, 0, Math.PI * 2); ctx.stroke()
-    }
+    })
     ctx.restore()
 }
 // drawLogo(x, y, w, h): js/logo.js (TASK-265, concept 129)
