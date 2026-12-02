@@ -114,12 +114,13 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 | `editor:actions:<ctx>` | right before `editor:exit` / `editor:abandon` | toolbar button clicks + object edits this editor session | TASK-232 |
 | `editor:exit:<ctx>` | toolbar `exit` (after the summary and `actions`) | seconds in the editor since open, play-test time excluded | TASK-232 |
 | `editor:abandon:<ctx>` | `pagehide` while the editor is open (not during a play-test), after `actions` | seconds, as `exit` | TASK-232 |
+| `editor:draft_restore:<ctx>` | right after `editor:open`, when the session starts from the saved draft (`bp.editorDrafts.v1`) instead of the level (or the blank level) | - (not an action) | TASK-309 |
 | `editor:tool:<ctx>:<select\|line\|portal\|delete>` | a tool button | - | TASK-233 |
 | `editor:snap:<ctx>:<on\|off>` | the `snap` toggle (state after the click) | - | TASK-233 |
 | `editor:rotate:<ctx>:<cw\|ccw>:<flag\|portal\|line>` | ⟳ / ⟲; the last part is what the button rotated (selected portal, selected line, else the flag) | - | TASK-233 |
 | `editor:portal_size:<ctx>:<bigger\|smaller>` | `size +` / `size -` | new opening h; 0 = refused or no change (no portal selected, limit, does not fit) | TASK-233 |
 | `editor:linek:<ctx>:<inc\|dec>` | `lines +` / `lines -` | `lineK` after the click (also when clamped at 0 / 5) | TASK-233 |
-| `editor:btn:<ctx>:<new\|play\|export\|import\|exit>` | an action button, before its action (so before the `sum` rows of `play` / `export` / `exit`) | - | TASK-233 |
+| `editor:btn:<ctx>:<new\|revert\|play\|export\|import\|exit>` | an action button (TASK-309: + `revert`), before its action (so before the `sum` rows of `play` / `export` / `exit`) | - | TASK-233 |
 | `editor:import:<ctx>:<ok\|invalid\|old_format>` | `editorImportText` finished (after the picked file was read) | - | TASK-233 |
 | `editor:bar_move:<ctx>` | a toolbar drag that moved the panel (mouseup / touchend) | - | TASK-233 |
 | `editor:line:<ctx>:<add\|cancel>` | line tool: `add` = the second click appended a line, `cancel` = the second click hit the pending point | `add`: level lines after it | TASK-234 |

@@ -689,6 +689,7 @@
 
             bounce.update(6) // progressive path preview: at most ~6 ms of physics per frame
             editorPreviewUpdate(6) // editor: live path preview of the working copy (same budget)
+            editorDraftTick() // TASK-309: save the editor draft after a change
 
             draw()
 
@@ -725,6 +726,7 @@
             // Added before ANALYTICS.init: the gameanalytics backend's own pagehide handler runs after this one
             window.addEventListener('pagehide', function()
             {
+                editorDraftSave() // TASK-309: the editor draft (also during a play-test)
                 TELEMETRY.editorAbandon() // TASK-232: editor:actions + editor:abandon while the editor is open
                 TELEMETRY.leave() // TASK-191: an unwon attempt is abandoned before the flush
                 TELEMETRY.pageHide() // TASK-192: session:levels_seen
@@ -825,10 +827,11 @@
             analyticsStart()
             await PLATFORM.init()
             TELEMETRY.loadMark('platform')
-            const saved = await PLATFORM.storage.getMany([PROGRESS_STORE, EDITOR_BAR_STORE, LINES_STORE, SPEED_STORE, STATS_STORE, FIRST_STORE])
+            const saved = await PLATFORM.storage.getMany([PROGRESS_STORE, EDITOR_BAR_STORE, LINES_STORE, SPEED_STORE, STATS_STORE, FIRST_STORE, EDITOR_DRAFTS_STORE])
             TELEMETRY.loadMark('storage')
             loadProgress(saved)
             editorBarLoad(saved)
+            editorDraftsLoad(saved) // TASK-309: editor drafts
             linesLoad(saved)
             speedLoad(saved)
             TELEMETRY.load(saved)

@@ -2170,6 +2170,9 @@ def toolbar_session(p, tb, step):
     if p.evaluate("editor.snap"):
         raise RuntimeError('snap is still on')
     tb('flagCW')  # nothing selected: the flag
+    tb('revert')  # TASK-309: drops the L1 draft, the working copy is the original level 1 again
+    if p.evaluate("editorLevelToJSON(editor.level) !== editorLevelToJSON(editorDraftOriginal('1')) || !!editorDrafts['1']"):
+        raise RuntimeError('revert did not restore the original level 1')
     tb('new')
     if p.evaluate("editor.level.lines.length") != 0:
         raise RuntimeError('new did not empty the level')
@@ -4571,6 +4574,207 @@ def sc_guide_l1(page, info):
         raise RuntimeError('guide_l1 failed: %s' % f)
 
 
+# TASK-309 editor_drafts: the editor's working copy is kept per session in bp.editorDrafts.v1 (PLATFORM.storage).
+# (a) level 1: add a line, exit, reopen -> the draft (restored copy) equals the edited copy; (b) add a second line,
+# reload the page -> levels[] level 1 is the original (sha256 of editorLevelToJSON) and the stored draft holds the edit,
+# reopen -> restored; (c) route-map blank session: add a line, exit to the map, reopen from the map -> restored;
+# (d) revert (map session and level 1): the draft is gone and the copy equals the original / blank level, reopening
+# restores nothing; (e) storage blocked (localStorage throws): drafts in memory, no console errors.
+# Writes drafts.json and telemetry.json (editor:open / editor:draft_restore / editor:btn events of every page in order).
+DRAFTS_STATE_JS = """async () => { const raw = (await PLATFORM.storage.getMany([EDITOR_DRAFTS_STORE]))[EDITOR_DRAFTS_STORE]
+    let stored = null; try { stored = raw === null ? null : JSON.parse(raw) } catch (e) { stored = 'UNPARSABLE' }
+    return {editorMode, drawMap, origin: editor.origin, draftKey: editor.draftKey, thisLevel, srcId: levels[thisLevel].srcId,
+        working: editor.level ? editorLevelToJSON(editor.level) : null, memory: JSON.parse(JSON.stringify(editorDrafts)), stored,
+        level1: editorLevelToJSON(editorCloneLevel(levels[levelBySrc(1)])),
+        original1: editorLevelToJSON(editorDraftOriginal('1')), blank: editorLevelToJSON(editorBlankLevel())} }"""
+DRAFTS_EVENTS_JS = """() => ANALYTICS.debugLog.filter(e => e.fn == 'addDesignEvent' && /^editor:(open|draft_restore|btn):/.test(e.args[0]))
+    .map(e => e.args[0])"""
+DRAFT_LINES = (((300, 560), (520, 640)), ((700, 300), (900, 380)), ((400, 300), (640, 420)))
+
+
+def sha256_text(t):
+    import hashlib
+    return hashlib.sha256(t.encode()).hexdigest()
+
+
+def drafts_add_line(p, seg):
+    editor_tool(p, 'line')
+    click(p, *seg[0])
+    click(p, *seg[1])
+    frames(p, 3)  # editorDraftTick saves on the next frames
+
+
+def drafts_open_level(p):
+    open_menu(p)
+    click(p, *p.evaluate(EDITOR_BUTTON_JS))
+    frames(p)
+    if not p.evaluate("editorMode"):
+        raise RuntimeError('menu editor button did not open the editor')
+    return p.evaluate(DRAFTS_STATE_JS)
+
+
+def drafts_exit(p):
+    editor_tool(p, 'exit')
+    frames(p, 3)
+    if p.evaluate("editorMode"):
+        raise RuntimeError('exit did not close the editor')
+
+
+def drafts_map_pick(p, i):
+    pt = p.evaluate(LEVEL_POINT_JS, i)
+    click(p, *pt)
+    click(p, *pt)
+    frames(p)
+    if p.evaluate("drawMap") or p.evaluate("thisLevel") != i:
+        raise RuntimeError('map pick of level %s failed' % i)
+
+
+def sc_editor_drafts(page, info):
+    errors, events, out = [], [], {'cases': {}}
+    C = out['cases']
+    with telemetry_page(page, errors) as p:
+        if p.evaluate("levels[thisLevel].srcId") != 1:
+            raise RuntimeError('editor_drafts expects level 1 (srcId 1) at start')
+        st0 = p.evaluate(DRAFTS_STATE_JS)
+        out['original1Sha256'] = sha256_text(st0['level1'])
+        out['initialStored'] = st0['stored']
+        # (a) open, add a line, exit, reopen
+        o1 = drafts_open_level(p)
+        drafts_add_line(p, DRAFT_LINES[0])
+        edited_a = p.evaluate(DRAFTS_STATE_JS)
+        drafts_exit(p)
+        after_exit = p.evaluate(DRAFTS_STATE_JS)
+        o2 = drafts_open_level(p)
+        ev_a = p.evaluate(DRAFTS_EVENTS_JS)
+        a = {'openedWorking': o1['working'], 'editedWorking': edited_a['working'], 'storedAfterExit': after_exit['stored'],
+             'reopenedWorking': o2['working'], 'events': ev_a}
+        a['pass'] = bool(o1['working'] == st0['level1'] and edited_a['working'] != o1['working']
+                         and (after_exit['stored'] or {}).get('1', {}).get('level') == edited_a['working']
+                         and o2['working'] == edited_a['working']
+                         and ev_a[-2:] == ['editor:open:L1:menu', 'editor:draft_restore:L1'])
+        C['a'] = a
+        # (b) add a second line, reload, reopen
+        drafts_add_line(p, DRAFT_LINES[1])
+        edited_b = p.evaluate(DRAFTS_STATE_JS)
+        events += [['page1', e] for e in p.evaluate(DRAFTS_EVENTS_JS)]
+        reload_page(p)
+        rl = p.evaluate(DRAFTS_STATE_JS)
+        o3 = drafts_open_level(p)
+        ev_b = p.evaluate(DRAFTS_EVENTS_JS)
+        b = {'editedWorking': edited_b['working'], 'afterReloadLevel1Sha256': sha256_text(rl['level1']),
+             'afterReloadStored1': (rl['stored'] or {}).get('1', {}).get('level'), 'afterReloadEditorMode': rl['editorMode'],
+             'reopenedWorking': o3['working'], 'events': ev_b}
+        b['level1Unchanged'] = b['afterReloadLevel1Sha256'] == out['original1Sha256']
+        b['storedHoldsEdit'] = b['afterReloadStored1'] == edited_b['working']
+        b['pass'] = bool(edited_b['working'] != edited_a['working'] and b['level1Unchanged'] and b['storedHoldsEdit']
+                         and not rl['editorMode'] and o3['working'] == edited_b['working']
+                         and ev_b == ['editor:open:L1:menu', 'editor:draft_restore:L1'])
+        C['b'] = b
+        drafts_exit(p)
+        # (c) route-map blank session: add a line, exit to the map, reopen from the map
+        open_map(p)
+        click(p, *p.evaluate(MAP_EDITOR_BTN_JS))
+        frames(p)
+        m1 = p.evaluate(DRAFTS_STATE_JS)
+        drafts_add_line(p, DRAFT_LINES[2])
+        edited_c = p.evaluate(DRAFTS_STATE_JS)
+        drafts_exit(p)
+        back_map = p.evaluate(DRAFTS_STATE_JS)
+        click(p, *p.evaluate(MAP_EDITOR_BTN_JS))
+        frames(p)
+        m2 = p.evaluate(DRAFTS_STATE_JS)
+        p.screenshot(path=os.path.join(OUT_DIR, 'editor_drafts_map_restored.png'))
+        ev_c = p.evaluate(DRAFTS_EVENTS_JS)
+        c = {'openedWorking': m1['working'], 'editedWorking': edited_c['working'], 'drawMapAfterExit': back_map['drawMap'],
+             'storedNew': (back_map['stored'] or {}).get('new', {}).get('level'), 'reopenedWorking': m2['working'],
+             'events': ev_c}
+        c['pass'] = bool(m1['origin'] == 'map' and m1['draftKey'] == 'new' and m1['working'] == m1['blank']
+                         and edited_c['working'] != m1['blank'] and back_map['drawMap'] and not back_map['editorMode']
+                         and c['storedNew'] == edited_c['working'] and m2['working'] == edited_c['working']
+                         and ev_c[-2:] == ['editor:open:new:map', 'editor:draft_restore:new'])
+        C['c'] = c
+        # (d) revert: map session, then level 1
+        editor_tool(p, 'revert')
+        frames(p, 3)
+        r_map = p.evaluate(DRAFTS_STATE_JS)
+        drafts_exit(p)
+        click(p, *p.evaluate(MAP_EDITOR_BTN_JS))
+        frames(p)
+        r_map_re = p.evaluate(DRAFTS_STATE_JS)
+        drafts_exit(p)
+        drafts_map_pick(p, p.evaluate("levelBySrc(1)"))
+        o4 = drafts_open_level(p)
+        editor_tool(p, 'revert')
+        frames(p, 3)
+        r_l1 = p.evaluate(DRAFTS_STATE_JS)
+        p.screenshot(path=os.path.join(OUT_DIR, 'editor_drafts_reverted.png'))
+        n_rev = len(p.evaluate(DRAFTS_EVENTS_JS))
+        drafts_exit(p)
+        o5 = drafts_open_level(p)
+        ev_d = p.evaluate(DRAFTS_EVENTS_JS)
+        after_rev = ev_d[n_rev:]
+        drafts_exit(p)
+        fin = p.evaluate(DRAFTS_STATE_JS)
+        d = {'map': {'workingAfterRevert': r_map['working'], 'blank': r_map['blank'], 'memoryNew': r_map['memory'].get('new'),
+                     'storedNew': (r_map['stored'] or {}).get('new'), 'reopenedWorking': r_map_re['working']},
+             'level1': {'openedWorking': o4['working'], 'workingAfterRevert': r_l1['working'], 'original1': r_l1['original1'],
+                        'workingSha256': sha256_text(r_l1['working']), 'memory1': r_l1['memory'].get('1'),
+                        'stored1': (r_l1['stored'] or {}).get('1'), 'reopenedWorking': o5['working']},
+             'eventsAfterRevert': after_rev, 'finalStored': fin['stored'], 'finalLevel1Sha256': sha256_text(fin['level1'])}
+        dm, dl = d['map'], d['level1']
+        d['pass'] = bool(dm['workingAfterRevert'] == dm['blank'] and dm['memoryNew'] is None and dm['storedNew'] is None
+                         and dm['reopenedWorking'] == dm['blank']
+                         and o4['working'] == edited_b['working'] and dl['workingAfterRevert'] == dl['original1']
+                         and dl['workingSha256'] == out['original1Sha256'] and dl['memory1'] is None and dl['stored1'] is None
+                         and dl['reopenedWorking'] == dl['original1']
+                         and not any(e.startswith('editor:draft_restore:') for e in after_rev)
+                         and 'editor:btn:L1:revert' in ev_d and d['finalLevel1Sha256'] == out['original1Sha256']
+                         and fin['stored'] == {})
+        C['d'] = d
+        events += [['page2', e] for e in p.evaluate(DRAFTS_EVENTS_JS)]
+    out['page1Errors'] = list(errors)
+    # (e) storage blocked: localStorage throws; drafts in memory only, no console errors
+    errs_e = []
+    with telemetry_page(page, errs_e, init=lambda q: q.add_init_script(STORAGE_THROW_JS)) as q:
+        probe = q.evaluate("() => { try { localStorage.getItem('x'); return 'no throw' } catch (e) { return 'throws: ' + e.name } }")
+        e1 = drafts_open_level(q)
+        drafts_add_line(q, DRAFT_LINES[0])
+        edited_e = q.evaluate(DRAFTS_STATE_JS)
+        drafts_exit(q)
+        e2 = drafts_open_level(q)
+        editor_tool(q, 'revert')
+        frames(q, 3)
+        e3 = q.evaluate(DRAFTS_STATE_JS)
+        drafts_exit(q)
+        q.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))")
+        frames(q, 3)
+        ev_e = q.evaluate(DRAFTS_EVENTS_JS)
+        events += [['blocked', e] for e in ev_e]
+    e = {'storageProbe': probe, 'openedWorking': e1['working'], 'editedWorking': edited_e['working'],
+         'memory1': (edited_e['memory'].get('1') or {}).get('level'), 'stored': edited_e['stored'], 'reopenedWorking': e2['working'],
+         'afterRevertWorking': e3['working'], 'events': ev_e, 'consoleErrors': len(errs_e), 'errors': errs_e}
+    e['pass'] = bool(probe.startswith('throws') and e['memory1'] == edited_e['working'] and e2['working'] == edited_e['working']
+                     and e3['working'] == e3['original1'] and not errs_e)
+    C['e'] = e
+    out['consoleErrors'] = len(errors) + len(errs_e)
+    out['pass'] = bool(all(c['pass'] for c in C.values()) and not errors)
+    info['drafts'] = {k: v['pass'] for k, v in C.items()}
+    with open(os.path.join(OUT_DIR, 'drafts.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'))
+    restores = [x for x in events if x[1].startswith('editor:draft_restore:')]
+    tj = {'source': 'ANALYTICS.debugLog (none backend) editor:open / editor:draft_restore / editor:btn, per page in order',
+          'events': events, 'restoreEvents': restores,
+          'restoreA': C['a']['events'][-1:] == ['editor:draft_restore:L1'],
+          'restoreB': C['b']['events'][-1:] == ['editor:draft_restore:L1'],
+          'restoreC': C['c']['events'][-1:] == ['editor:draft_restore:new'],
+          'noRestoreAfterRevert': not any(x.startswith('editor:draft_restore:') for x in C['d']['eventsAfterRevert'])}
+    tj['pass'] = bool(tj['restoreA'] and tj['restoreB'] and tj['restoreC'] and tj['noRestoreAfterRevert'])
+    with open(os.path.join(OUT_DIR, 'telemetry.json'), 'w') as f:
+        json.dump(tj, f, separators=(',', ':'))
+    if not (out['pass'] and tj['pass']):
+        raise RuntimeError('editor_drafts failed: %s telemetry=%s errors=%s' % (info['drafts'], tj['pass'], errors + errs_e))
+
+
 SCENARIOS = {
     'start': sc_start,
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
@@ -4651,6 +4855,7 @@ SCENARIOS = {
     'guide_l1': sc_guide_l1,  # TASK-303
     'red_labels': sc_red_labels,  # TASK-304
     'menu_tab': sc_menu_tab,  # TASK-306
+    'editor_drafts': sc_editor_drafts,  # TASK-309
 }
 
 # Extra browser.new_page() options per scenario (the viewport stays the default/--viewport one).

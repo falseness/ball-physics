@@ -5,6 +5,8 @@
 // working copy of levels[thisLevel] (lines, flag, ball start, portals) and the toolbar.
 // Working copy shape: {ballX, ballY, flagX, flagY, flagRotate, lineK, lines: [Line], portals: [] | [A, B]}.
 // 'exit' writes the copy back to levels[thisLevel] (this session only) and reloads the level.
+// TASK-309: the copy is also kept as a draft (bp.editorDrafts.v1, editorDraftSave) per srcId ('new' for the route-map
+// blank session); reopening the editor, even after a reload, starts from it. 'revert' drops the draft.
 // 'play' play-tests a clone of the copy as `playtestLevel` (levels[] untouched); the HUD 'edit'
 // box or the completion window's 'editor' button return to the editor with the copy unchanged.
 let editorMode = false
@@ -14,7 +16,7 @@ function curLevel()
 {
     return playtestLevel || levels[thisLevel]
 }
-let editor = { origin: null, tool: 'select', level: null, lastAction: null, actions: 0, mouse: null, pending: null, drag: null, flagPoly: null,
+let editor = { origin: null, tool: 'select', level: null, lastAction: null, actions: 0, mouse: null, pending: null, drag: null, flagPoly: null, draftKey: null,
                portalPending: null, selected: null, error: null, snap: false, barDrag: null, barDropAt: null }
 const EDITOR_DELETE_LINE_DIST = 8     // delete tool: max distance to a line segment
 const EDITOR_DELETE_PORTAL_DIST = 12  // delete tool: max distance to a portal opening (c ± h·t)
@@ -35,19 +37,20 @@ const EDITOR_ERROR_POS = { x: 30, y: 100, size: 28 } // left / alphabetic baseli
 // Toolbar: glass panel at the top-left, clear of the top-right HUD.
 // kind 'tool' = selectable tool (editor.tool), 'action' = one-shot action (editor.lastAction),
 // 'toggle' = on/off switch (editor[id], e.g. editor.snap), 'value' = lineK display (no hit area).
-const EDITOR_BAR = { x: 30, y: 22, h: 38, gap: 6, pad: 8 }
+const EDITOR_BAR = { x: 30, y: 22, h: 38, gap: 3, pad: 8 }
 const EDITOR_LABEL_FONT = 20  // toolbar label size (px)
 const EDITOR_FLAG_LABEL_DX = -12, EDITOR_FLAG_ICON_DX = 22 // flag rotate buttons: label / arrow centre from the button centre
 const EDITOR_BUTTONS = (function()
 {
     const spec = [
         // TASK-264: widths fit the EDITOR_LABEL_FONT px Finger Paint labels (label width <= button width - 8)
-        ['select', 'tool', 'select', 74], ['line', 'tool', 'line', 50], ['snap', 'toggle', 'snap', 62], ['portal', 'tool', 'portal', 74],
-        ['delete', 'tool', 'delete', 74], ['flagCCW', 'action', 'flag', 76], ['flagCW', 'action', 'flag', 76],
-        ['portalSmaller', 'action', 'size -', 70], ['portalBigger', 'action', 'size +', 72],
-        ['linesDec', 'action', 'lines -', 76], ['lineK', 'value', '', 36], ['linesInc', 'action', 'lines +', 78],
-        ['play', 'action', 'play', 56], ['export', 'action', 'export', 78], ['import', 'action', 'import', 82],
-        ['new', 'action', 'new', 50], ['exit', 'action', 'exit', 50]
+        // TASK-309: + 'revert'; widths trimmed to label + 8 and the gap to 3 px so the panel still fits the field
+        ['select', 'tool', 'select', 72], ['line', 'tool', 'line', 46], ['snap', 'toggle', 'snap', 60], ['portal', 'tool', 'portal', 74],
+        ['delete', 'tool', 'delete', 72], ['flagCCW', 'action', 'flag', 76], ['flagCW', 'action', 'flag', 76],
+        ['portalSmaller', 'action', 'size -', 68], ['portalBigger', 'action', 'size +', 72],
+        ['linesDec', 'action', 'lines -', 74], ['lineK', 'value', '', 36], ['linesInc', 'action', 'lines +', 76],
+        ['play', 'action', 'play', 54], ['export', 'action', 'export', 76], ['import', 'action', 'import', 82],
+        ['new', 'action', 'new', 48], ['revert', 'action', 'revert', 72], ['exit', 'action', 'exit', 48]
     ]
     let x = EDITOR_BAR.x
     return spec.map(function(s)
@@ -123,6 +126,102 @@ function editorBarLoad(values)
 }
 editorBarLoad(null) // default position until boot applies the saved one
 
+// ---- Drafts (TASK-309) ----
+// PLATFORM.storage key EDITOR_DRAFTS_STORE (read at boot by index.html with the other keys):
+// {"<srcId>" | "new": {level: editorLevelToJSON string, ts: ms}}. The key of a session (editor.draftKey) is the srcId of
+// the level the editor opened on, or 'new' for the route-map blank session. editorDraftSave stores the working copy
+// whenever its JSON differs from the stored draft (every frame while the editor is open, and at play, exit and pagehide);
+// a copy equal to the original level (or the blank level) has no draft. levels[], progress, player lines and stats
+// never change. Blocked / failing storage: the drafts live in memory only (editorDrafts).
+const EDITOR_DRAFTS_STORE = 'bp.editorDrafts.v1'
+let editorDrafts = {}
+function editorDraftsLoad(values)
+{
+    const v = values && values[EDITOR_DRAFTS_STORE]
+    let d = null
+    try { d = typeof v === 'string' ? JSON.parse(v) : null } catch (e) { d = null }
+    const loaded = {}
+    if (d && typeof d == 'object' && !Array.isArray(d))
+        for (const k of Object.keys(d))
+            if (d[k] && typeof d[k] == 'object' && typeof d[k].level == 'string')
+                loaded[k] = { level: d[k].level, ts: Number(d[k].ts) || 0 }
+    editorDrafts = Object.assign(loaded, editorDrafts) // drafts written before boot finished win
+}
+function editorDraftsWrite()
+{
+    try
+    {
+        const r = PLATFORM.storage.setMany({ [EDITOR_DRAFTS_STORE]: JSON.stringify(editorDrafts) })
+        if (r && typeof r.catch == 'function')
+            r.catch(() => {})
+    }
+    catch (e) {}
+}
+// Pristine copy of the level the session belongs to (levels[] as loaded, before any session write-back), or the blank level
+function editorDraftOriginal(key)
+{
+    if (key == 'new')
+        return editorBlankLevel()
+    const L = EDITOR_ORIGINALS.get(Number(key))
+    return L ? editorCloneLevel(L) : null
+}
+// The stored draft of key as a working copy, or null (none / unparsable / not a valid level)
+function editorDraftLevel(key)
+{
+    const e = editorDrafts[key]
+    if (!e)
+        return null
+    try { return editorLevelFromData(JSON.parse(e.level)) } catch (err) { return null }
+}
+function editorDraftSave()
+{
+    const key = editor.draftKey
+    if (!key || !editor.level)
+        return
+    const j = editorLevelToJSON(editor.level), cur = editorDrafts[key]
+    if (cur && cur.level === j)
+        return
+    const O = editorDraftOriginal(key)
+    if (O && editorLevelToJSON(O) === j)
+    {
+        if (!cur)
+            return // unchanged copy: no draft
+        delete editorDrafts[key]
+    }
+    else
+        editorDrafts[key] = { level: j, ts: Date.now() }
+    editorDraftsWrite()
+}
+// Once per frame (gameLoop): save after any change, not in the middle of a drag
+function editorDraftTick()
+{
+    if (editorMode && !editor.drag && !editor.barDrag)
+        editorDraftSave()
+}
+// 'revert': drop this session's draft, back to the original level (or the blank level)
+function editorRevert()
+{
+    const key = editor.draftKey
+    if (key && editorDrafts[key])
+    {
+        delete editorDrafts[key]
+        editorDraftsWrite()
+    }
+    const O = key && editorDraftOriginal(key)
+    if (O)
+        editorSetLevel(O)
+}
+function editorSetLevel(L)
+{
+    editor.level = L
+    editor.pending = null
+    editor.drag = null
+    editor.portalPending = null
+    editor.selected = null
+    editor.flagPoly = editorFlagPolygon(L.flagRotate)
+    editorPreviewClear()
+}
+
 function editorCloneLevel(L)
 {
     return {
@@ -143,7 +242,9 @@ function editorOpen(from)
     physics = false
     line = false
     editor.origin = from
-    editor.level = from == 'map' ? editorBlankLevel() : editorCloneLevel(levels[thisLevel])
+    editor.draftKey = from == 'map' ? 'new' : String(levels[thisLevel].srcId)
+    const draft = editorDraftLevel(editor.draftKey) // TASK-309
+    editor.level = draft || (from == 'map' ? editorBlankLevel() : editorCloneLevel(levels[thisLevel]))
     editor.tool = 'select'
     editor.snap = false
     editor.lastAction = null
@@ -159,6 +260,8 @@ function editorOpen(from)
     editorPreviewClear()
     editorMode = true
     TELEMETRY.editorOpened(from)
+    if (draft)
+        TELEMETRY.editorDraftRestore() // TASK-309: editor:draft_restore:<ctx>
 }
 
 // Write the working copy back to levels[thisLevel] (session only) and reload the level.
@@ -166,6 +269,7 @@ function editorOpen(from)
 function editorExit()
 {
     TELEMETRY.editorExit() // TASK-232: summary, actions, exit (while editorMode is still on)
+    editorDraftSave() // TASK-309
     if (editor.origin == 'map')
         return editorExitToMap()
     const L = levels[thisLevel], W = editorCloneLevel(editor.level)
@@ -203,6 +307,7 @@ function editorClearSession()
     editor.selected = null
     editor.error = null
     editor.flagPoly = null
+    editor.draftKey = null
 }
 
 function editorButtonAt(coords)
@@ -282,7 +387,7 @@ function editorClick(coords)
         W.lineK = Math.max(0, Math.min(EDITOR_MAX_LINEK, W.lineK + (b.id == 'linesInc' ? 1 : -1)))
         TELEMETRY.editorToolbar('linek', b.id == 'linesInc' ? 'inc' : 'dec', W.lineK)
     }
-    else // new, play, export, import, exit: the event goes first (play / exit leave the editor)
+    else // new, revert, play, export, import, exit: the event goes first (play / exit leave the editor)
         TELEMETRY.editorToolbar('btn', b.id)
     if (b.id == 'new')
         editorNewLevel()
@@ -292,6 +397,8 @@ function editorClick(coords)
         editorExport()
     else if (b.id == 'import')
         editorImportOpen()
+    else if (b.id == 'revert')
+        editorRevert()
     else if (b.id == 'exit')
         editorExit()
 }
@@ -304,13 +411,7 @@ function editorBlankLevel()
 }
 function editorNewLevel()
 {
-    editor.level = editorBlankLevel()
-    editor.pending = null
-    editor.drag = null
-    editor.portalPending = null
-    editor.selected = null
-    editor.flagPoly = editorFlagPolygon(editor.level.flagRotate)
-    editorPreviewClear()
+    editorSetLevel(editorBlankLevel())
 }
 
 // 'play': load a clone of the working copy as playtestLevel and switch to normal play.
@@ -318,6 +419,7 @@ function editorNewLevel()
 function editorStartPlaytest()
 {
     TELEMETRY.editorPlay() // TASK-232: summary of the copy that gets play-tested, before the play-test starts
+    editorDraftSave() // TASK-309
     editor.pending = null
     editor.drag = null
     editor.portalPending = null
@@ -1396,3 +1498,6 @@ window.editorPreview = function()
     return { key: editorPrev.key, done: editorPrev.done, points: editorPrev.points.map(p => [p.x, p.y]), slices: editorPrev.slices,
              teleports: editorPrev.portal.teleports.length }
 }
+
+// TASK-309: pristine clones of every level as loaded (revert target; editorExit's session write-back changes levels[])
+const EDITOR_ORIGINALS = new Map(levels.map(l => [l.srcId, editorCloneLevel(l)]))

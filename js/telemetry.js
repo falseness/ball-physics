@@ -47,10 +47,11 @@
 //   editor:actions:<ctx>             value = toolbar button clicks + object edits this session (before exit / abandon)
 //   editor:exit:<ctx>                value = seconds in the editor since open, play-test time excluded
 //   editor:abandon:<ctx>             pagehide while the editor is open (not during a play-test), value = seconds
+//   editor:draft_restore:<ctx>       TASK-309: the session started from the saved draft (bp.editorDrafts.v1), not an action
 // TASK-233: toolbar events (editorToolbar; each counts as one action):
 //   editor:tool:<ctx>:<select|line|portal|delete>, editor:snap:<ctx>:<on|off>,
 //   editor:rotate:<ctx>:<cw|ccw>:<flag|portal|line>, editor:portal_size:<ctx>:<bigger|smaller> (value = new h, 0 = refused),
-//   editor:linek:<ctx>:<inc|dec> (value = lineK after the click), editor:btn:<ctx>:<new|play|export|import|exit>,
+//   editor:linek:<ctx>:<inc|dec> (value = lineK after the click), editor:btn:<ctx>:<new|revert|play|export|import|exit>,
 //   editor:import:<ctx>:<ok|invalid|old_format> (editorImportText finished), editor:bar_move:<ctx> (toolbar dragged)
 // TASK-234: object edits (editorEdit; each counts as one action) and errors (editorError; not an action):
 //   editor:line:<ctx>:add (value = level lines after it) | editor:line:<ctx>:cancel (2nd click on the pending point),
@@ -538,6 +539,12 @@ const TELEMETRY = (function()
                 return
             ed = {ctx: from == 'map' ? 'new' : 'L' + srcId(), t0: now(), json0: editorLevelToJSON(editor.level), actions: 0, playAt: null, playMs: 0}
             editorEvent('open:' + ed.ctx + ':' + from)
+        },
+        // TASK-309: editorOpen started from a saved draft -> 'editor:draft_restore:<ctx>' (not an action)
+        editorDraftRestore()
+        {
+            if (ed && editorActive())
+                editorEvent('draft_restore:' + ed.ctx)
         },
         // TASK-233: toolbar event 'editor:<kind>:<ctx>[:<rest>]' (tool, snap, rotate, portal_size, linek, btn, import,
         // bar_move); each one is one editor action

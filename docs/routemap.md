@@ -102,7 +102,7 @@ local backend keeps values in memory). To reset progress with the local backend:
 
 The game never touches `localStorage` directly; every read and write goes through `PLATFORM.storage`
 (`platform.js` + one backend under `platform/backends/`, copied as-is from grapnelninja c61a049).
-Boot (`boot()` in index.html) awaits `PLATFORM.init()`, then reads all four keys in one
+Boot (`boot()` in index.html) awaits `PLATFORM.init()`, then reads all its keys in one
 `PLATFORM.storage.getMany([...])` call before the first frame and sets `bootComplete = true`.
 
 | key | owner | value |
@@ -110,10 +110,25 @@ Boot (`boot()` in index.html) awaits `PLATFORM.init()`, then reads all four keys
 | `bp.progress.v1` | js/levels.js (`PROGRESS_STORE`, `loadProgress` / `saveProgress`) | `{"solved": [srcId, ...]}` |
 | `bp.lines.v1` | js/linestore.js (`LINES_STORE`, `linesLoad` / `linesSaveDraft` / `linesSavePassed`) | `{[srcId]: {draft, passed, sha}}`, see Saved lines |
 | `bp.editorBar.v1` | js/editor.js (`EDITOR_BAR_STORE`, `editorBarLoad` / `editorBarSave`) | editor toolbar position |
+| `bp.editorDrafts.v1` | js/editor.js (`EDITOR_DRAFTS_STORE`, `editorDraftsLoad` / `editorDraftSave` / `editorRevert`) | `{"<srcId>" \| "new": {level, ts}}`, see Editor drafts |
 | `bp.speed.v1` | index.html (`SPEED_STORE`, `speedLoad` / `speedToggle`) | `'3'` = 3x, anything else 1x; see Speed button |
 
 Writes use `PLATFORM.storage.setMany`; a throwing or rejecting backend (blocked storage) is swallowed,
 so the game keeps playing with in-memory values and no console errors.
+
+### Editor drafts (TASK-309)
+
+The editor remembers its working copy per session key: the srcId of the level it was opened on (pause menu /
+completion window), or `new` for the route map's blank session. `bp.editorDrafts.v1` holds
+`{"<key>": {"level": editorLevelToJSON string, "ts": ms}}`. `editorDraftTick` (gameLoop, not during a drag) and
+the toolbar `play` / `exit` and `pagehide` call `editorDraftSave`, which writes only when the copy's JSON differs from
+the stored draft; a copy equal to the original level (or the blank level) has no draft. `editorOpen` starts from the
+draft when it parses (`editorLevelFromData`), and sends `editor:draft_restore:<ctx>`; otherwise from the level / blank
+level as before. The toolbar `revert` button deletes the session's draft and reloads the pristine level
+(`EDITOR_ORIGINALS`, cloned at load, so an earlier `exit` write-back does not count) or the blank level. Drafts never
+change `levels[]` after a reload, progress, saved player lines or stats; `exit` still writes the copy back to
+`levels[thisLevel]` for the session, and `import` replaces the copy (the draft follows). Blocked storage: drafts live in
+memory only. Regression: shoot scenario `editor_drafts`.
 
 Switching the backend: index.html loads `platform/backends/local.js` and then `platform.js`. For a
 portal build add the portal SDK tag (if any) and the portal backend tag right after `local.js`, e.g.
