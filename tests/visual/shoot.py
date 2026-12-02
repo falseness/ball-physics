@@ -3836,6 +3836,9 @@ FIT_HOOK_JS = r"""() => {
                 const L = menuLayout(drawMenu ? 'pause' : 'win'), b = L.buttons.find(b => b.id == r.text)
                 r.box = r.fn == 'menuButton' && b ? [b.rect[0], b.rect[1], b.rect[0] + b.rect[2], b.rect[1] + b.rect[3]]
                     : [L.panel[0], L.panel[1], L.panel[0] + L.panel[2], L.panel[1] + L.panel[3]]
+            } else if (r.fn == 'drawMenuTab') {  // TASK-306: the 'level N' tab, its narrow (top) width between the slants
+                const t = menuLayout(drawMenu ? 'pause' : 'win').tab
+                r.box = [t[0] + MENU_TAB_SLANT, t[1], t[0] + t[2] - MENU_TAB_SLANT, t[1] + t[3]]
             } else if (r.fn == 'drawSpeedIcon') {
                 const s = speedIconRect(); r.box = [s[0], s[1], s[0] + s[2], s[1] + s[3]]
             } else
@@ -3847,7 +3850,7 @@ FIT_HOOK_JS = r"""() => {
         return orig.apply(this, arguments)
     }
 }"""
-FIT_WHERE = {'menuButton': 'menu_button', 'logoTitle': 'logo_title', 'drawMenuLayout': 'menu_label', 'drawSpeedIcon': 'speed_box',
+FIT_WHERE = {'menuButton': 'menu_button', 'logoTitle': 'logo_title', 'drawMenuLayout': 'menu_label', 'drawMenuTab': 'menu_tab', 'drawSpeedIcon': 'speed_box',
              'guide': 'guide_hint', 'drawStartMarker': 'start_marker', 'drawPortal': 'portal_label', 'drawNewLine': 'newline_readout',
              'drawAngleCallout': 'angle_callout', 'drawTargetLeader': 'target_leader', 'drawDimension': 'dimension_label',
              'drawPlayerAngle': 'player_angle',
@@ -3857,7 +3860,7 @@ FIT_WHERE = {'menuButton': 'menu_button', 'logoTitle': 'logo_title', 'drawMenuLa
              'drawSelection': 'select_delete', 'drawDragHint': 'drag_hint', 'drawLockHint': 'lock_hint'}
 # sites whose text changes from frame to frame (numbers): one row per site and state, the worst label of that state
 FIT_NUMERIC = ('trail_arrow', 'trail_live', 'newline_readout', 'dimension_label', 'player_angle', 'angle_callout')
-FIT_SITES = ('menu_button', 'logo_title', 'menu_label', 'speed_box', 'guide_hint', 'start_marker', 'portal_label', 'newline_readout',
+FIT_SITES = ('menu_button', 'logo_title', 'menu_label', 'menu_tab', 'speed_box', 'guide_hint', 'start_marker', 'portal_label', 'newline_readout',
              'angle_callout', 'target_leader', 'dimension_label', 'player_angle', 'trail_arrow', 'trail_live',
              'select_delete', 'drag_hint', 'lock_hint',
              'map_flag_number', 'map_card_number', 'map_editor_button',
@@ -3916,7 +3919,7 @@ def fit_rows(recs):
 
 # static labels of one state whose boxes intersect (trail labels move with the ball every frame and the menus' own
 # labels are compared only with each other: the field behind the panel is dimmed and covered)
-FIT_MENU_SITES = ('menu_button', 'logo_title', 'menu_label')
+FIT_MENU_SITES = ('menu_button', 'logo_title', 'menu_label', 'menu_tab')
 
 
 def fit_overlaps(recs):
@@ -4382,6 +4385,84 @@ def sc_red_labels(page, info):
               ([] if out['map']['pass'] else ['map'])
         raise RuntimeError('red_labels failed: %s' % bad)
 
+# TASK-306 menu_tab: the 'level N' tab (concept levelmenu/02-tab) on the pause menu and the win window. For each case
+# (pause / win on level 1 and on the last level, pause in an editor play-test) record menuLayout's tab rect, label and
+# panel rect and check: tab centred on the panel (+-1 px), bottom edge 4 px below the panel top, y >= 0, label
+# 'level N' (N = thisLevel + 1) or 'test level', no overlap with hudRects() or the logo box, the tab outline drawn
+# (cyan pixel on its top edge). Writes tab.json, click.json (click at the tab centre in the level-1 pause menu changes
+# no state) and pause_l1.png, pause_last.png, win_l1.png, win_last.png, pause_playtest.png.
+MENU_TAB_CASES = [('pause_l1', 'pause', 'pause'), ('pause_last', 'pauseLast', 'pause'), ('win_l1', 'win', 'win'),
+                  ('win_last', 'winLast', 'win'), ('pause_playtest', 'pausePlaytest', 'pause')]
+
+
+def _rect_overlap(a, b):  # [x1, y1, x2, y2], open intervals (touching edges do not overlap)
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def sc_menu_tab(page, info):
+    from PIL import Image
+    import io
+    n = page.evaluate("levels.length")
+    want = {'pause_l1': 'level 1', 'pause_last': 'level %d' % n, 'win_l1': 'level 1', 'win_last': 'level %d' % n,
+            'pause_playtest': 'test level'}
+    out = {'levels': n, 'cases': {}}
+    for name, setup, kind in MENU_TAB_CASES:
+        errs = []
+        with telemetry_page(page, errs) as p:
+            menu_page_setup(p, setup)
+            frames(p, 3)
+            png = p.screenshot()
+            L = p.evaluate("menuLayout('%s')" % kind)
+            hud = p.evaluate("hudRects()")
+            st = p.evaluate(MENU_STATE_JS)
+            open_ok = p.evaluate("drawMenu" if kind == 'pause' else "levelCompletedWindow")
+        with open(os.path.join(OUT_DIR, name + '.png'), 'wb') as f:
+            f.write(png)
+        tx, ty, tw, th = L['tab']
+        px, py, pw, ph = L['panel']
+        tab = [tx, ty, tx + tw, ty + th]
+        lg = L['logo']
+        logo = [lg[0], lg[1], lg[0] + lg[2], lg[1] + lg[3]]
+        overlaps = [['hud', h] for h in hud if _rect_overlap(tab, h)] + ([['logo', logo]] if _rect_overlap(tab, logo) else [])
+        im = Image.open(io.BytesIO(png)).convert('RGB')
+        edge = max((im.getpixel((int(tx + tw / 2) + dx, int(round(ty)) + dy)) for dx in range(-3, 4) for dy in range(-1, 2)),
+                   key=lambda c: c[2])
+        centre_dev = abs((tx + tw / 2) - (px + pw / 2))
+        bottom_dev = (ty + th) - py
+        ok = (centre_dev <= 1 and abs(bottom_dev - 4) < 1e-6 and ty >= 0 and [tw, th] == [160, 38]
+              and L['tabLabel'] == want[name] and not overlaps and open_ok and edge[2] >= 150 and edge[2] > edge[0] + 40
+              and not errs)
+        out['cases'][name] = {'png': name + '.png', 'kind': kind, 'srcId': st['srcId'], 'thisLevel': st['thisLevel'],
+                              'playtest': st['playtest'], 'tab': L['tab'], 'label': L['tabLabel'], 'wantLabel': want[name],
+                              'panel': L['panel'], 'logo': L['logo'], 'hud': hud, 'centreDev': centre_dev,
+                              'bottomBelowPanelTop': bottom_dev, 'overlaps': overlaps, 'outlinePixel': list(edge),
+                              'consoleErrors': errs, 'pass': bool(ok)}
+    out['overlapCount'] = sum(len(c['overlaps']) for c in out['cases'].values())
+    out['pass'] = bool(all(c['pass'] for c in out['cases'].values()))
+    with open(os.path.join(OUT_DIR, 'tab.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'))
+    # click at the tab centre in the level-1 pause menu: decoration only, nothing changes
+    errs = []
+    with telemetry_page(page, errs) as p:
+        menu_page_setup(p, 'pause')
+        frames(p, 3)
+        t = p.evaluate("menuLayout('pause').tab")
+        cx, cy = t[0] + t[2] / 2, t[1] + t[3] / 2
+        before = p.evaluate(MENU_STATE_JS)
+        hit = p.evaluate("c => menuButtonAt('pause', c)", [cx, cy])
+        click(p, cx, cy)
+        frames(p, 5)
+        after = p.evaluate(MENU_STATE_JS)
+    ck = {'point': [cx, cy], 'buttonAt': hit, 'before': before, 'after': after, 'consoleErrors': errs,
+          'pass': bool(before == after and after['drawMenu'] and hit is None and not errs)}
+    with open(os.path.join(OUT_DIR, 'click.json'), 'w') as f:
+        json.dump(ck, f, separators=(',', ':'))
+    info['menuTab'] = {'pass': out['pass'], 'clickPass': ck['pass'], 'overlaps': out['overlapCount'],
+                       'labels': {k: c['label'] for k, c in out['cases'].items()}}
+    if not (out['pass'] and ck['pass']):
+        raise RuntimeError('menu_tab failed: %s click=%s' % ([k for k, c in out['cases'].items() if not c['pass']], ck['pass']))
+
+
 # TASK-303 guide_l1: level-1 hint layout. Text boxes come from ctx.measureText (actualBoundingBox*, the real font);
 # the arrow shaft is padded by half its widest pass (width * 1.15 / 2) + half the jitter, the head is its filled
 # triangle, a ring is its outer circle (ringR + ringW / 2). Every text box must keep >= 8 px from every arrow shaft,
@@ -4573,6 +4654,7 @@ SCENARIOS = {
     'hud_linesk': sc_hud_linesk,  # TASK-302
     'guide_l1': sc_guide_l1,  # TASK-303
     'red_labels': sc_red_labels,  # TASK-304
+    'menu_tab': sc_menu_tab,  # TASK-306
 }
 
 # Extra browser.new_page() options per scenario (the viewport stays the default/--viewport one).

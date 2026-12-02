@@ -11,7 +11,12 @@ const MENU_W = 400, MENU_BTN_W = 250, MENU_BTN_H = 50, MENU_BTN_STEP = 85, MENU_
 // In a play-test 'editor' is the way back to the editor (editorEndPlaytest).
 // TASK-304: in the 'Thanks for playing!' window (last level, not a play-test) the 'editor' label is red
 // (MENU_HIGHLIGHT) to point at the editor; every other button label keeps THEME.ink.
-// Returns {panel: [x, y, w, h], logo: [x, y, w, h], buttons: [{id, rect, color}], labels: [{text, x, y, size, color}]}.
+// TASK-306: tab = the 'level N' tab (concept levelmenu/02-tab) [x, y, MENU_TAB_W, MENU_TAB_H], centred on the panel,
+// its bottom edge MENU_TAB_OVERLAP px below the panel top; label 'level ' + (thisLevel + 1) or 'test level' in a
+// play-test. Decoration only: no button, no hit area.
+// Returns {panel: [x, y, w, h], tab: [x, y, w, h], tabLabel, logo: [x, y, w, h], buttons: [{id, rect, color}],
+// labels: [{text, x, y, size, color}]}.
+const MENU_TAB_W = 160, MENU_TAB_H = 38, MENU_TAB_OVERLAP = 4, MENU_TAB_SLANT = 12
 const MENU_HIGHLIGHT = THEME.coral  // TASK-304: red label colour of highlighted buttons (last-level 'editor', editor 'play')
 function menuLayout(kind)
 {
@@ -37,7 +42,8 @@ function menuLayout(kind)
     const h = MENU_LOGO_H + MENU_PAD / 2 + rows.length * MENU_BTN_STEP - (MENU_BTN_STEP - MENU_BTN_H) + MENU_PAD
     const x = Math.round((GAME_W - MENU_W) / 2), y = Math.round((GAME_H - h) / 2)
     const bx = x + (MENU_W - MENU_BTN_W) / 2
-    const out = {panel: [x, y, MENU_W, h], logo: [x + 10, y + 5, MENU_W - 20, MENU_LOGO_H - 5], buttons: [], labels: []}
+    const tab = [x + (MENU_W - MENU_TAB_W) / 2, y + MENU_TAB_OVERLAP - MENU_TAB_H, MENU_TAB_W, MENU_TAB_H]
+    const out = {panel: [x, y, MENU_W, h], tab, tabLabel: menuTabLabel(), logo: [x + 10, y + 5, MENU_W - 20, MENU_LOGO_H - 5], buttons: [], labels: []}
     rows.forEach((r, i) =>
     {
         const ry = y + MENU_LOGO_H + MENU_PAD / 2 + i * MENU_BTN_STEP
@@ -47,6 +53,11 @@ function menuLayout(kind)
             out.labels.push({text: r[1], x: x + MENU_W / 2, y: ry + MENU_BTN_H / 2, size: r[2], color: r[3]})
     })
     return out
+}
+// TASK-306: text of the menu tab: play-order number (thisLevel + 1, as on the route map) or 'test level'
+function menuTabLabel()
+{
+    return playtestLevel ? 'test level' : 'level ' + (thisLevel + 1)
 }
 // TASK-260: the pause menu's 'skip level' row: a next level in play order, not in a play-test
 function menuSkipVisible()
@@ -69,6 +80,7 @@ function drawMenuLayout(kind)
 {
     const L = menuLayout(kind)
     glassPanel(...L.panel)
+    drawMenuTab(L.tab, L.tabLabel)
     drawLogo(...L.logo)
     for (const t of L.labels)
         menuLabel(t.text, t.x, t.y, t.size, t.color)
@@ -96,6 +108,25 @@ function glassPanel(x, y, w, h)
     ctx.shadowColor = THEME.cyan; ctx.shadowBlur = 10
     ctx.strokeRect(x, y, w, h)
     ctx.restore()
+}
+// TASK-306: glass trapezoid tab (MENU_TAB_SLANT px slanted sides, cyan glowing outline) with a centred 24 px label
+function drawMenuTab(rect, label)
+{
+    const [x, y, w, h] = rect
+    ctx.save()
+    ctx.fillStyle = 'rgba(7,26,48,0.92)'
+    ctx.strokeStyle = THEME.cyan; ctx.lineWidth = 1.5
+    ctx.shadowColor = THEME.cyan; ctx.shadowBlur = 10
+    ctx.beginPath()
+    ctx.moveTo(x, y + h)
+    ctx.lineTo(x + MENU_TAB_SLANT, y)
+    ctx.lineTo(x + w - MENU_TAB_SLANT, y)
+    ctx.lineTo(x + w, y + h)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+    menuLabel(label, x + w / 2, y + h / 2 + 2, 24, THEME.ink)
 }
 // Cyan outlined button rect (same rect the click handler tests) with a handwritten label centred in it
 function menuButton(x, y, w, h, label, color = THEME.ink)
