@@ -222,7 +222,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 7, 9, 10]  # TASK-299 LEVEL_ORDER
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7)
 
 
 def sc_next_level_order(page, info):
@@ -261,7 +261,7 @@ def sc_next_level_order(page, info):
                               and last['srcId'] == 10)
     data['nextOnAllButLast'] = all('next level' in w['buttons'] and 'Thanks for playing!' not in w['labels'] for w in walk[:-1])
     data['pass'] = bool(data['walkEqualsOrder'] and data['thisLevelSequential'] and data['allWon'] and data['lastThanks']
-                        and data['nextOnAllButLast'] and n == 23)
+                        and data['nextOnAllButLast'] and n == len(NEXT_ORDER))
     info['after'] = {k: data[k] for k in ('walkSrcIds', 'lastLabels', 'pass')}
     progress_out(info, 'next_level_order', data)
     if not data['pass']:
@@ -371,24 +371,26 @@ def sc_progress_garbage(page, info):
     progress_out(info, 'progress_garbage', data)
 
 
-# TASK-247: srcId 8, 11, 14, 27 and 29 were removed; TASK-299: srcId 25, 28, 30 and 32 too. Saved data naming them
+# TASK-247: srcId 8, 11, 14, 27 and 29 were removed; TASK-299: srcId 25, 28, 30 and 32 too; TASK-308: srcId 7. Saved data naming them
 # (bp.progress.v1 solved ids, bp.lines.v1 and bp.stats.v1 entries) must load without errors, count as nothing and stay
 # stored as it was.
-REMOVED_SRC = [8, 11, 14, 27, 29, 25, 28, 30, 32]
+REMOVED_SRC = [8, 11, 14, 27, 29, 25, 28, 30, 32, 7]
 _LINE_SAVE = lambda: {'draft': [[100, 100, 300, 300]], 'passed': [[100, 100, 300, 300]], 'sha': '00000000'}
 _STAT_SAVE = lambda: {'attempts': 4, 'wins': 1, 'restarts': 2, 'offmap': 0, 'abandons': 0, 'seconds': 50}
 REMOVED_SAVED = {
-    'bp.progress.v1': json.dumps({'solved': [1, 8, 11, 12, 25, 28, 30, 32]}, separators=(',', ':')),
+    'bp.progress.v1': json.dumps({'solved': [1, 7, 8, 11, 12, 25, 28, 30, 32]}, separators=(',', ':')),
     'bp.lines.v1': json.dumps({'11': {'draft': [[100, 100, 300, 300]], 'passed': [[100, 100, 300, 300]], 'sha': '00000000'},
                                '27': {'draft': [[200, 200, 400, 200]], 'passed': None, 'sha': '00000000'},
-                               '25': _LINE_SAVE(), '28': _LINE_SAVE(), '30': _LINE_SAVE(), '32': _LINE_SAVE()},
+                               '25': _LINE_SAVE(), '28': _LINE_SAVE(), '30': _LINE_SAVE(), '32': _LINE_SAVE(),
+                               '7': _LINE_SAVE()},
                               separators=(',', ':')),
     'bp.stats.v1': json.dumps({'11': {'attempts': 4, 'wins': 1, 'restarts': 2, 'offmap': 0, 'abandons': 0, 'seconds': 50},
                                '27': {'attempts': 2, 'wins': 0, 'restarts': 1, 'offmap': 1, 'abandons': 1, 'seconds': 20},
-                               '25': _STAT_SAVE(), '28': _STAT_SAVE(), '30': _STAT_SAVE(), '32': _STAT_SAVE()},
+                               '25': _STAT_SAVE(), '28': _STAT_SAVE(), '30': _STAT_SAVE(), '32': _STAT_SAVE(),
+                               '7': _STAT_SAVE()},
                               separators=(',', ':')),
 }
-REMOVED_KEPT_IDS = ('11', '27', '25', '28', '30', '32')
+REMOVED_KEPT_IDS = ('11', '27', '25', '28', '30', '32', '7')
 REMOVED_SAVED_INIT = '(() => { const v = %s; for (const k in v) localStorage.setItem(k, v[k]) })()' % json.dumps(REMOVED_SAVED)
 
 
@@ -424,12 +426,12 @@ def sc_removed_levels_saved(page, info):
             'firstUnsolvedSrcId': boot['srcIds'][first_unsolved],
             'removedCountedSolved': sorted(set(REMOVED_SRC) & (set(boot['solved']) | set(boot['completedSrcIds'])
                                                                | set(m['solvedSrcIds'])))}
-    data['pass'] = bool(boot['nLevels'] == 23 and not data['removedCountedSolved'] and not set(REMOVED_SRC) & set(boot['srcIds'])
+    data['pass'] = bool(boot['nLevels'] == 22 and not data['removedCountedSolved'] and not set(REMOVED_SRC) & set(boot['srcIds'])
                         and all(v == -1 for v in boot['levelBySrc'].values())
                         and boot['solved'] == [1, 12] and boot['completedSrcIds'] == [1, 12] and m['solvedSrcIds'] == [1, 12]
                         and not boot['restoredLines'] and m['drawMap'] and m['next'] == first_unsolved + 1
                         and m['next'] == m['expectedNext'] and m['nextSrcId'] == data['firstUnsolvedSrcId']
-                        and m['lamps'] == 1 and m['ballSlot'] == m['nextSlot'] and m['platforms'] == 23
+                        and m['lamps'] == 1 and m['ballSlot'] == m['nextSlot'] and m['platforms'] == 22
                         and data['storedUnchanged'])
     progress_out(info, 'removed_levels_saved', data)
 
@@ -717,8 +719,7 @@ LEVEL5_MAX_FRAMES = 1500
 # same way as levels 1-5 (artifacts/TASK-203/search). Keep these exact integer coordinates.
 LEVEL6_LINES = [((100, 200), (700, 300)), ((414, 763), (983, 626)), ((83, 604), (495, 778))]
 LEVEL6_MAX_FRAMES = 1500
-LEVEL7_LINES = [((964, 269), (393, 350))]
-LEVEL7_MAX_FRAMES = 1500
+# TASK-308: the srcId 7 reference solution (and shoot scenario level7) was removed with the level.
 # TASK-248: the srcId 8 reference solution was removed with the level (TASK-247).
 # TASK-244: level 9 is back on its pre-TASK-203 layout (TASK-243) and the TASK-203 line (476,208)-(188,259) loses on it
 # (off the map); re-found by tools/level_search.py (sample 3000: 1 win, then a local scan around the old line and that
@@ -827,10 +828,6 @@ def sc_level5(page, info):
 
 def sc_level6(page, info):
     play_solution(page, info, 6, LEVEL6_LINES, LEVEL6_MAX_FRAMES, 'level6', via=None, portals=0)
-
-
-def sc_level7(page, info):
-    play_solution(page, info, 7, LEVEL7_LINES, LEVEL7_MAX_FRAMES, 'level7', via=None, portals=0)
 
 
 
@@ -4597,7 +4594,6 @@ SCENARIOS = {
     'level4': sc_level4,
     'level5': sc_level5,
     'level6': sc_level6,
-    'level7': sc_level7,
     'level9': sc_level9,
     'level10': sc_level10,
     'level12': sc_level12,

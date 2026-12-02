@@ -84,21 +84,7 @@ levels.push(
     ],
     unlock: 0
 },
-{
-    ballX: 645,
-    ballY: 100,
-    flagX: 190,
-    flagY: 260,
-    flagRotate: 0,
-    lineK: 1,
-    lines: [
-        new Line(250, 0, 420, 200, dotRadius, levelLineColor, 'line'),
-        new Line(630, 200, 630, 50, dotRadius, levelLineColor, 'line'),
-        new Line(280, 280, 310, 280, dotRadius, levelLineColor, 'line'),
-        new Line(170, 260, 200, 260, dotRadius, levelLineColor, 'line')
-    ],
-    unlock: 0
-},
+null, // srcId 7: removed (TASK-308)
 null, // srcId 8: removed (TASK-247)
 {
     ballX: 40,
@@ -561,14 +547,14 @@ null // srcId 32: removed (TASK-299)
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
 // renumbered). Tools and tests address a level by srcId through levelBySrc(n) (index into the reordered levels).
-// TASK-247: srcId 8, 11, 14, 27 and 29 were removed from the game; TASK-299: srcId 25, 28, 30 and 32 too. Their
+// TASK-247: srcId 8, 11, 14, 27 and 29 were removed from the game; TASK-299: srcId 25, 28, 30 and 32 too; TASK-308: srcId 7. Their
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 are the upper
-// route, the last 7 the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 7, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {

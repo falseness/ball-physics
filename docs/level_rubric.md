@@ -93,6 +93,8 @@ display numbers at 32 levels); 11 and 27 left the frozen set with them. Their de
 placeholders so the remaining 27 levels keep their srcId; saved data naming a removed srcId is ignored.
 TASK-299 removed srcId 25, 28, 30 and 32 the same way (23 levels left); 30 left the frozen set. The play order is
 now the explicit srcId list `LEVEL_ORDER` in `js/levels.js` (`node tests/levels/order_check.mjs`).
+TASK-308 removed srcId 7 (the non-portal level with the ball at (645, 100)) the same way (22 levels left; it was
+not frozen).
 
 `node tests/levels/frozen_check.mjs` (also in `tests/regression/run_checks.sh`, preview and full) compares a sha256 of
 each normalised definition with `tests/levels/frozen.json` and exits 1 naming the srcId on any change. Under the
