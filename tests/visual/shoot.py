@@ -4277,6 +4277,117 @@ def sc_hud_linesk(page, info):
         raise RuntimeError('hud_linesk failed: %s' % info['linesk']['failed'])
 
 
+# TASK-303 guide_l1: level-1 hint layout. Text boxes come from ctx.measureText (actualBoundingBox*, the real font);
+# the arrow shaft is padded by half its widest pass (width * 1.15 / 2) + half the jitter, the head is its filled
+# triangle, a ring is its outer circle (ringR + ringW / 2). Every text box must keep >= 8 px from every arrow shaft,
+# head and ring; the ring centres must be the click points (790, 206) and (300, 450); each arrow tip must be within
+# 20 px of its ring centre and the arrow direction within 30 deg of tip -> ring centre. The old (pre-TASK-303) layout
+# is measured the same way for comparison. guide.json + guide.png.
+GUIDE_RINGS = [[790, 206], [300, 450]]
+GUIDE_OLD = {'texts': [['Click here', 34, 800, 156], ['and here', 34, 262, 482], ['to draw a line', 30, 262, 514]],
+             'arrows': [[808, 168, 794, 192], [340, 478, 316, 462]], 'rings': GUIDE_RINGS}
+GUIDE_MEASURE_JS = """texts => { ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    const out = texts.map(([t, size, x, y]) => { ctx.font = size + 'px ' + THEME.fontStack; const m = ctx.measureText(t);
+        return {text: t, size, x, y, box: [x - m.actualBoundingBoxLeft, y - m.actualBoundingBoxAscent,
+            x + m.actualBoundingBoxRight, y + m.actualBoundingBoxDescent]} });
+    ctx.restore(); return {texts: out, fontLoaded: document.fonts.check('34px ' + THEME.fontStack), font: THEME.fontStack} }"""
+
+
+def _pt_box(px, py, b):
+    dx = max(b[0] - px, 0, px - b[2])
+    dy = max(b[1] - py, 0, py - b[3])
+    return (dx * dx + dy * dy) ** .5
+
+
+def _seg_box(x1, y1, x2, y2, b, step=.25):
+    n = max(1, int(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** .5 / step))
+    return min(_pt_box(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n, b) for i in range(n + 1))
+
+
+def _in_tri(px, py, t):
+    (ax, ay), (bx, by), (cx, cy) = t
+    d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by)
+    d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
+    d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
+    return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
+
+
+def guide_geometry(texts, layout, P):
+    import math
+    pad = P['arrowWidth'] * 1.15 / 2 + P['jitter'] / 2
+    ring_r = P['ringR'] + P['ringW'] / 2
+    s = P['arrowHead']
+    hints = []
+    for i, (a, r) in enumerate(zip(layout['arrows'], layout['rings'])):
+        x1, y1, x2, y2 = a
+        ang = math.atan2(y2 - y1, x2 - x1)
+        c, sn = math.cos(ang), math.sin(ang)
+        tri = [(x2, y2), (x2 - s * c + s * .5 * sn, y2 - s * sn - s * .5 * c), (x2 - s * c - s * .5 * sn, y2 - s * sn + s * .5 * c)]
+        tip_d = math.hypot(r[0] - x2, r[1] - y2)
+        to_ring = math.atan2(r[1] - y2, r[0] - x2)
+        dang = abs((math.degrees(to_ring - ang) + 180) % 360 - 180)
+        hints.append({'arrow': a, 'head': [[round(x, 2), round(y, 2)] for x, y in tri], 'ring': r, 'ringOuterR': ring_r,
+                      'tipToRingCentre': round(tip_d, 2), 'angleToRingDeg': round(dang, 2)})
+    dists = []
+    for t in texts:
+        b = t['box']
+        for i, h in enumerate(hints):
+            x1, y1, x2, y2 = h['arrow']
+            tri = h['head']
+            d_shaft = _seg_box(x1, y1, x2, y2, b) - pad
+            corners = [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])]
+            d_head = 0 if (any(_in_tri(px, py, tri) for px, py in corners) or any(_pt_box(px, py, b) == 0 for px, py in tri)) \
+                else min(_seg_box(*tri[k], *tri[(k + 1) % 3], b) for k in range(3))
+            d_ring = max(0, _pt_box(h['ring'][0], h['ring'][1], b) - ring_r)
+            dists.append({'text': t['text'], 'hint': i, 'shaft': round(d_shaft, 2), 'head': round(d_head, 2), 'ring': round(d_ring, 2)})
+    return hints, dists, pad
+
+
+def sc_guide_l1(page, info):
+    if page.evaluate("thisLevel") != 0:
+        raise RuntimeError('guide_l1 expects level 1 at start')
+    frames(page, 3)
+    L = page.evaluate("GUIDE_LAYOUT")
+    P = {k: L[k] for k in ('arrowWidth', 'arrowHead', 'jitter', 'ringR', 'ringW')}
+    out = {'params': P, 'minGap': 8, 'pass': True, 'fails': []}
+    for key, lay in (('new', L), ('old', GUIDE_OLD)):
+        m = page.evaluate(GUIDE_MEASURE_JS, lay['texts'])
+        hints, dists, pad = guide_geometry(m['texts'], lay, P)
+        mins = {'shaft': min(d['shaft'] for d in dists), 'head': min(d['head'] for d in dists),
+                'ring': min(d['ring'] for d in dists)}
+        out[key] = {'texts': m['texts'], 'hints': hints, 'distances': dists, 'min': mins, 'shaftPad': pad}
+        out['fontLoaded'], out['font'] = m['fontLoaded'], m['font']
+    n = out['new']
+    f = out['fails']
+    if not out['fontLoaded']:
+        f.append('font not loaded')
+    if L['rings'] != GUIDE_RINGS:
+        f.append('ring centres %s != %s' % (L['rings'], GUIDE_RINGS))
+    for k, v in n['min'].items():
+        if v < 8:
+            f.append('min text-%s gap %.2f < 8' % (k, v))
+    for i, h in enumerate(n['hints']):
+        if h['tipToRingCentre'] > 20:
+            f.append('arrow %d tip %.2f px from ring' % (i, h['tipToRingCentre']))
+        if h['angleToRingDeg'] > 30:
+            f.append('arrow %d points %.1f deg off its ring' % (i, h['angleToRingDeg']))
+    # arrow starts beside its text: the start point is the nearest arrow point to the hint's first text box
+    for i, (h, ti) in enumerate(zip(n['hints'], (0, 1))):
+        b = n['texts'][ti]['box']
+        ds, de = _pt_box(h['arrow'][0], h['arrow'][1], b), _pt_box(h['arrow'][2], h['arrow'][3], b)
+        h['startToText'], h['endToText'] = round(ds, 2), round(de, 2)
+        if not (ds < de and ds <= 30):
+            f.append('arrow %d does not start beside its text (start %.1f, end %.1f)' % (i, ds, de))
+    out['ringsUnchanged'] = L['rings'] == GUIDE_RINGS
+    out['pass'] = not f
+    page.screenshot(path=os.path.join(OUT_DIR, 'guide.png'))
+    with open(os.path.join(OUT_DIR, 'guide.json'), 'w') as fh:
+        json.dump(out, fh, separators=(',', ':'))
+    info['guide'] = {'pass': out['pass'], 'min': n['min'], 'oldMin': out['old']['min'], 'fails': f}
+    if f:
+        raise RuntimeError('guide_l1 failed: %s' % f)
+
+
 SCENARIOS = {
     'start': sc_start,
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
@@ -4355,6 +4466,7 @@ SCENARIOS = {
     'map_editor': sc_map_editor,  # TASK-258
     'font_fit': sc_font_fit,  # TASK-263
     'hud_linesk': sc_hud_linesk,  # TASK-302
+    'guide_l1': sc_guide_l1,  # TASK-303
 }
 
 # Extra browser.new_page() options per scenario (the viewport stays the default/--viewport one).

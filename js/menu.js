@@ -264,36 +264,43 @@ function drawLinesK()
     ctx.restore()
 }
 // drawLogo(x, y, w, h): js/logo.js (TASK-265, concept 129)
+// Level-1 hint layout (TASK-303): texts [text, size, x, y] (centred, alphabetic baseline), arrows [x1, y1, x2, y2]
+// and the target rings [x, y] the player must click. The texts are laid out with measured widths so every text box
+// stays >= 8 px from the arrows, arrow heads and rings (shoot scenario guide_l1 checks it).
+const GUIDE_LAYOUT = {
+    texts: [['Click here', 34, 800, 156], ['and here', 34, 222, 522], ['to draw a line', 30, 222, 554]],
+    arrows: [[812, 171, 797, 191], [316, 494, 303, 466]],
+    rings: [[790, 206], [300, 450]],
+    arrowWidth: 2.6, arrowHead: 10, jitter: 1.2, ringR: 18, ringW: 1.4
+}
 function guide()
 {
     // Level-1 tutorial hints: bright coral handwritten text with a glow pass, hand-drawn
     // arrows and target rings at the points to click. Seeded rng -> identical every frame.
     if (thisLevel == 0 && !playtestLevel)
     {
-        const R = sketchRng(1161), col = THEME.coral
+        const R = sketchRng(1161), col = THEME.coral, L = GUIDE_LAYOUT
         ctx.save()
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
         ctx.fillStyle = col; ctx.shadowColor = 'rgba(255,106,85,0.9)'
         for (const blur of [16, 0])
         {
             ctx.shadowBlur = blur
-            ctx.font = '34px ' + THEME.fontStack
-            ctx.fillText('Click here', 800, 156)
-            ctx.fillText('and here', 262, 482)
-            ctx.font = '30px ' + THEME.fontStack
-            ctx.fillText('to draw a line', 262, 514)
+            for (const [text, size, x, y] of L.texts)
+            {
+                ctx.font = size + 'px ' + THEME.fontStack
+                ctx.fillText(text, x, y)
+            }
         }
-        guideArrow(R, 808, 168, 794, 192, col, 2.6, 10)
-        guideArrow(R, 340, 478, 316, 462, col, 2.6, 10)
-        guideRing(790, 206, col)
-        guideRing(300, 450, col)
+        for (const a of L.arrows) guideArrow(R, a[0], a[1], a[2], a[3], col, L.arrowWidth, L.arrowHead)
+        for (const r of L.rings) guideRing(r[0], r[1], col)
         ctx.restore()
     }
 }
 function guideArrow(R, x1, y1, x2, y2, color, width, head)
 {
     ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = 10
-    handLine(ctx, R, x1, y1, x2, y2, color, width, 2, 1.2, 0)
+    handLine(ctx, R, x1, y1, x2, y2, color, width, 2, GUIDE_LAYOUT.jitter, 0)
     arrowHead(ctx, x2, y2, Math.atan2(y2 - y1, x2 - x1), head, color)
     ctx.restore()
 }
@@ -302,7 +309,7 @@ function guideRing(x, y, color)
     ctx.save(); ctx.strokeStyle = color; ctx.shadowColor = color
     ctx.lineWidth = 2.2; ctx.shadowBlur = 14
     ctx.beginPath(); ctx.arc(x, y, 9, 0, 2 * Math.PI); ctx.stroke()
-    ctx.globalAlpha = .45; ctx.lineWidth = 1.4
-    ctx.beginPath(); ctx.arc(x, y, 18, 0, 2 * Math.PI); ctx.stroke()
+    ctx.globalAlpha = .45; ctx.lineWidth = GUIDE_LAYOUT.ringW
+    ctx.beginPath(); ctx.arc(x, y, GUIDE_LAYOUT.ringR, 0, 2 * Math.PI); ctx.stroke()
     ctx.restore()
 }
