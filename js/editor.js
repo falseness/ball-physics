@@ -1093,7 +1093,8 @@ function editorDrawToolbar()
         ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = active ? 10 : 4
         ctx.strokeRect(b.x, b.y, b.w, b.h)
         ctx.restore()
-        const col = active ? THEME.coral : THEME.ink
+        // TASK-304: the 'play' label is red (MENU_HIGHLIGHT, js/menu.js) to point at play-testing
+        const col = active ? THEME.coral : b.id == 'play' ? MENU_HIGHLIGHT : THEME.ink
         if (b.id == 'flagCCW' || b.id == 'flagCW')
         {
             menuLabel(b.label, cx + EDITOR_FLAG_LABEL_DX, cy, EDITOR_LABEL_FONT, col)

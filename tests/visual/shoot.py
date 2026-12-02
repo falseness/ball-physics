@@ -4277,6 +4277,111 @@ def sc_hud_linesk(page, info):
         raise RuntimeError('hud_linesk failed: %s' % info['linesk']['failed'])
 
 
+
+# TASK-304 red_labels: the 'editor' label of the last-level ('Thanks for playing!') win window and the editor toolbar
+# 'play' label are drawn in MENU_HIGHLIGHT (THEME.coral); every other label keeps THEME.ink (pause menu, normal win,
+# play-test win, route-map 'editor', other toolbar labels). Dominant label colour = per-channel median of the pixels inside
+# the button (inset 4 px, clear of the outline) whose distance from the button's median (background) pixel is >= 60 % of
+# the largest distance there. Pass: within 30 per channel of the expected colour. Writes labels.json, win_last.png,
+# editor_toolbar.png (+ red_pause.png, red_win.png, red_win_playtest.png, red_map.png).
+RED_LABELS_TOL = 30
+RED_LABELS_TOOLBAR = ('play', 'export', 'import', 'new', 'exit', 'line', 'delete')
+
+
+def _label_colour(im, rect, inset=4):
+    x1, y1, x2, y2 = (int(round(v)) for v in (rect[0] + inset, rect[1] + inset, rect[2] - inset, rect[3] - inset))
+    px = list(im.crop((x1, y1, x2, y2)).getdata())
+    bg = [sorted(c[i] for c in px)[len(px) // 2] for i in range(3)]
+    dist = [sum((a - b) ** 2 for a, b in zip(c, bg)) ** 0.5 for c in px]
+    top = max(dist)
+    ink = [c for c, d in zip(px, dist) if d >= 0.6 * top]
+    med = [sorted(c[i] for c in ink)[len(ink) // 2] for i in range(3)]
+    return {'colour': med, 'background': bg, 'inkPixels': len(ink), 'maxDist': round(top, 1)}
+
+
+def _label_case(im, rect, want_name, want, prev=None):
+    c = _label_colour(im, rect)
+    dev = max(abs(a - b) for a, b in zip(c['colour'], want))
+    c.update({'rect': [round(v, 1) for v in rect], 'want': want_name, 'wantRgb': list(want), 'maxChannelDev': dev,
+              'pass': dev <= RED_LABELS_TOL and c['inkPixels'] >= 20})
+    if prev is not None:
+        c['previous'] = prev
+    return c
+
+
+def sc_red_labels(page, info):
+    from PIL import Image
+    import io
+    th = page.evaluate("({ink: THEME.ink, coral: THEME.coral, highlight: MENU_HIGHLIGHT})")
+    red, ink = _hex_rgb(th['highlight']), _hex_rgb(th['ink'])
+    out = {'theme': th, 'tolerance': RED_LABELS_TOL, 'menus': {}, 'toolbar': {}, 'map': {}}
+    if th['highlight'] != th['coral']:
+        raise RuntimeError('MENU_HIGHLIGHT is not THEME.coral')
+    pngs = {'pause': 'red_pause.png', 'win': 'red_win.png', 'winLast': 'win_last.png', 'winPlaytest': 'red_win_playtest.png'}
+    for kind in ('pause', 'win', 'winLast', 'winPlaytest'):
+        errs = []
+        with telemetry_page(page, errs) as p:
+            menu_page_setup(p, kind)
+            frames(p, 3)
+            png = p.screenshot()
+            L = p.evaluate("menuLayout('%s')" % ('pause' if kind == 'pause' else 'win'))
+            st = p.evaluate(MENU_STATE_JS)
+            last = p.evaluate("thisLevel == levels.length - 1")
+        with open(os.path.join(OUT_DIR, pngs[kind]), 'wb') as f:
+            f.write(png)
+        im = Image.open(io.BytesIO(png)).convert('RGB')
+        rows = {}
+        for b in L['buttons']:
+            r = b['rect']
+            hi = kind == 'winLast' and b['id'] == 'editor'
+            rows[b['id']] = _label_case(im, [r[0], r[1], r[0] + r[2], r[1] + r[3]], 'red' if hi else 'ink', red if hi else ink)
+            rows[b['id']]['layoutColor'] = b['color']
+        thanks = any(t['text'] == 'Thanks for playing!' for t in L['labels'])
+        ok = all(v['pass'] for v in rows.values()) and not errs and thanks == (kind == 'winLast') and 'editor' in rows
+        out['menus'][kind] = {'png': pngs[kind], 'srcId': st['srcId'], 'lastLevel': last, 'playtest': st['playtest'],
+                              'thanksForPlaying': thanks, 'buttons': rows, 'consoleErrors': errs, 'pass': bool(ok)}
+    # editor toolbar: pause menu 'editor' -> the editor (select tool active by default)
+    open_menu(page)
+    click(page, *page.evaluate(EDITOR_BUTTON_JS))
+    if not page.evaluate("editorMode"):
+        raise RuntimeError('pause menu editor button did not open the editor')
+    frames(page, 3)
+    png = page.screenshot()
+    with open(os.path.join(OUT_DIR, 'editor_toolbar.png'), 'wb') as f:
+        f.write(png)
+    im = Image.open(io.BytesIO(png)).convert('RGB')
+    B = {b['id']: b for b in page.evaluate("EDITOR_BUTTONS.map(b => ({id: b.id, x: b.x, y: b.y, w: b.w, h: b.h}))")}
+    tool = page.evaluate("editor.tool")
+    for bid in RED_LABELS_TOOLBAR:
+        b = B[bid]
+        hi = bid == 'play'
+        out['toolbar'][bid] = _label_case(im, [b['x'], b['y'], b['x'] + b['w'], b['y'] + b['h']], 'red' if hi else 'ink',
+                                          red if hi else ink)
+    out['toolbar']['_activeTool'] = tool
+    tb_ok = all(v['pass'] for k, v in out['toolbar'].items() if not k.startswith('_')) and tool not in RED_LABELS_TOOLBAR
+    # route-map 'editor' button keeps THEME.ink
+    errs = []
+    with telemetry_page(page, errs) as p:
+        open_map(p)
+        frames(p, 3)
+        png = p.screenshot()
+        b = p.evaluate("routeEditorButton(levels)")
+    with open(os.path.join(OUT_DIR, 'red_map.png'), 'wb') as f:
+        f.write(png)
+    out['map'] = _label_case(Image.open(io.BytesIO(png)).convert('RGB'), b['rect'], 'ink', ink)
+    out['map'].update({'png': 'red_map.png', 'consoleErrors': errs})
+    out['map']['pass'] = bool(out['map']['pass'] and not errs)
+    out['toolbarPass'] = bool(tb_ok)
+    out['pass'] = bool(all(m['pass'] for m in out['menus'].values()) and tb_ok and out['map']['pass'])
+    with open(os.path.join(OUT_DIR, 'labels.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'))
+    info['redLabels'] = {'pass': out['pass'], 'winLastEditor': out['menus']['winLast']['buttons']['editor']['colour'],
+                         'toolbarPlay': out['toolbar']['play']['colour']}
+    if not out['pass']:
+        bad = [k for k, m in out['menus'].items() if not m['pass']] + ([] if tb_ok else ['toolbar']) + \
+              ([] if out['map']['pass'] else ['map'])
+        raise RuntimeError('red_labels failed: %s' % bad)
+
 # TASK-303 guide_l1: level-1 hint layout. Text boxes come from ctx.measureText (actualBoundingBox*, the real font);
 # the arrow shaft is padded by half its widest pass (width * 1.15 / 2) + half the jitter, the head is its filled
 # triangle, a ring is its outer circle (ringR + ringW / 2). Every text box must keep >= 8 px from every arrow shaft,
@@ -4467,6 +4572,7 @@ SCENARIOS = {
     'font_fit': sc_font_fit,  # TASK-263
     'hud_linesk': sc_hud_linesk,  # TASK-302
     'guide_l1': sc_guide_l1,  # TASK-303
+    'red_labels': sc_red_labels,  # TASK-304
 }
 
 # Extra browser.new_page() options per scenario (the viewport stays the default/--viewport one).

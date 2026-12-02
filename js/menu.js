@@ -9,12 +9,16 @@ const MENU_W = 400, MENU_BTN_W = 250, MENU_BTN_H = 50, MENU_BTN_STEP = 85, MENU_
 // kind 'win': next level (not on the last level, not in a play-test) / restart / editor / Levels, under the
 // 'Level completed!' row; on the last level a 'Thanks for playing!' row takes the 'next level' slot.
 // In a play-test 'editor' is the way back to the editor (editorEndPlaytest).
-// Returns {panel: [x, y, w, h], logo: [x, y, w, h], buttons: [{id, rect}], labels: [{text, x, y, size, color}]}.
+// TASK-304: in the 'Thanks for playing!' window (last level, not a play-test) the 'editor' label is red
+// (MENU_HIGHLIGHT) to point at the editor; every other button label keeps THEME.ink.
+// Returns {panel: [x, y, w, h], logo: [x, y, w, h], buttons: [{id, rect, color}], labels: [{text, x, y, size, color}]}.
+const MENU_HIGHLIGHT = THEME.coral  // TASK-304: red label colour of highlighted buttons (last-level 'editor', editor 'play')
 function menuLayout(kind)
 {
     const ids = kind == 'win' ? ['restart', 'editor', 'Levels']
         : menuSkipVisible() ? ['resume', 'restart', 'skip level', 'Levels', 'editor'] : ['resume', 'restart', 'Levels', 'editor']
     const rows = []  // [type, value] top to bottom below the logo
+    let highlight = null  // id of the button drawn with a MENU_HIGHLIGHT label
     if (kind == 'win')
     {
         rows.push(['label', 'Level completed!', 38, THEME.coral])
@@ -23,7 +27,10 @@ function menuLayout(kind)
         else if (thisLevel + 1 < levels.length)
             rows.push(['button', 'next level'])
         else
+        {
             rows.push(['label', 'Thanks for playing!', 34, THEME.soft])
+            highlight = 'editor'
+        }
     }
     for (const id of ids)
         rows.push(['button', id])
@@ -35,7 +42,7 @@ function menuLayout(kind)
     {
         const ry = y + MENU_LOGO_H + MENU_PAD / 2 + i * MENU_BTN_STEP
         if (r[0] == 'button')
-            out.buttons.push({id: r[1], rect: [bx, ry, MENU_BTN_W, MENU_BTN_H]})
+            out.buttons.push({id: r[1], rect: [bx, ry, MENU_BTN_W, MENU_BTN_H], color: r[1] == highlight ? MENU_HIGHLIGHT : THEME.ink})
         else
             out.labels.push({text: r[1], x: x + MENU_W / 2, y: ry + MENU_BTN_H / 2, size: r[2], color: r[3]})
     })
@@ -66,7 +73,7 @@ function drawMenuLayout(kind)
     for (const t of L.labels)
         menuLabel(t.text, t.x, t.y, t.size, t.color)
     for (const b of L.buttons)
-        menuButton(...b.rect, b.id)
+        menuButton(...b.rect, b.id, b.color)
 }
 
 // Translucent navy overlay behind the pause menu / level-complete window.
@@ -91,7 +98,7 @@ function glassPanel(x, y, w, h)
     ctx.restore()
 }
 // Cyan outlined button rect (same rect the click handler tests) with a handwritten label centred in it
-function menuButton(x, y, w, h, label)
+function menuButton(x, y, w, h, label, color = THEME.ink)
 {
     ctx.save()
     ctx.fillStyle = 'rgba(130,210,255,0.06)'
@@ -100,7 +107,7 @@ function menuButton(x, y, w, h, label)
     ctx.shadowColor = THEME.cyan; ctx.shadowBlur = 6
     ctx.strokeRect(x, y, w, h)
     ctx.shadowBlur = 0
-    menuLabel(label, x + w / 2, y + h / 2)
+    menuLabel(label, x + w / 2, y + h / 2, 34, color)
     ctx.restore()
 }
 function menuLabel(text, x, y, size = 34, color = THEME.ink)
