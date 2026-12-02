@@ -222,36 +222,56 @@ def sc_complete_last(page, info):
     frames(page)
 
 
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 7, 9, 10]  # TASK-299 LEVEL_ORDER
+
+
 def sc_next_level_order(page, info):
-    # TASK-177 play order: win level 2 (srcId 2), then click 'next level' -> the first portal level (srcId 12 since
-    # TASK-247 removed srcId 11; TASK-248).
-    # Menu -> level square of srcId 2 (real click); the win is real game physics: the ball is put on the flag and
-    # physics is turned on, so gameMechanics' flagCollision opens the level-complete window. Then a real click
-    # on the 'next level' rect (menuLayout('win'), the click handler's rects).
+    # TASK-299 play order (explicit LEVEL_ORDER, js/levels.js): from the first level (open at boot), win every level and
+    # click 'next level'; the walk must visit NEXT_ORDER exactly, and the last level's win window shows 'Thanks for
+    # playing!' instead of the 'next level' button. Each win is real game physics: the ball is put on the flag's pennant
+    # edge and physics is turned on, so gameMechanics' flagCollision opens the level-complete window; each 'next level'
+    # is a real click on its menuLayout('win') rect (the click handler's rects). Writes next.json (PROGRESS_FILES).
     frames(page)
-    i2 = page.evaluate("levelBySrc(2)")
-    pick_level(page, i2)
-    info['level2'] = page.evaluate("({thisLevel, srcId: levels[thisLevel].srcId, drawMenu})")
-    if info['level2'] != {'thisLevel': i2, 'srcId': 2, 'drawMenu': False}:
-        raise RuntimeError('level 2 not loaded: %s' % info['level2'])
-    page.evaluate("() => { const L = curLevel(); ball.posX = L.flagX + (flag[2][0] + flag[3][0]) / 2; ball.posY = L.flagY + (flag[2][1] + flag[3][1]) / 2; physics = true }")
-    page.wait_for_function("levelCompletedWindow", timeout=30000, polling=50)
-    info['won'] = page.evaluate("({levelCompletedWindow, thisLevel, unlock: levels[thisLevel].unlock})")
-    frames(page)
-    x, y = page.evaluate(WIN_NEXT_JS)
-    info['click'] = [x, y]
-    click(page, x, y)
-    frames(page)
-    a = page.evaluate("""({thisLevel, srcId: levels[thisLevel].srcId, srcAt2: levels[2].srcId,
-        levelCompletedWindow, portals: (curLevel().portals || []).length})""")
-    info['after'] = a
-    if not (a['thisLevel'] == 2 and a['srcAt2'] == 12 and a['srcId'] == 12 and not a['levelCompletedWindow']):
-        raise RuntimeError('next level order wrong: %s' % a)
+    walk = []
+    n = page.evaluate("levels.length")
+    for step in range(n):
+        st = page.evaluate("({thisLevel, srcId: levels[thisLevel].srcId, levelCompletedWindow, drawMenu, drawMap})")
+        page.evaluate("() => { const L = curLevel(); ball.posX = L.flagX + (flag[2][0] + flag[3][0]) / 2; ball.posY = L.flagY + (flag[2][1] + flag[3][1]) / 2; physics = true }")
+        page.wait_for_function("levelCompletedWindow", timeout=30000, polling=50)
+        frames(page, 3)
+        win = page.evaluate("""() => { const m = menuLayout('win'); return {won: levelCompletedWindow, unlock: levels[thisLevel].unlock,
+            buttons: m.buttons.map(b => b.id), labels: m.labels.map(l => l.text)} }""")
+        rec = {'step': step, 'thisLevel': st['thisLevel'], 'srcId': st['srcId'], 'won': win['won'], 'unlock': win['unlock'],
+               'buttons': win['buttons'], 'labels': win['labels']}
+        walk.append(rec)
+        if 'next level' not in win['buttons']:
+            break
+        click(page, *page.evaluate(WIN_NEXT_JS))
+        frames(page)
+        if page.evaluate("levelCompletedWindow"):
+            raise RuntimeError("'next level' did not close the win window at step %d: %s" % (step, rec))
+    order = page.evaluate("levels.map(l => l.srcId)")
+    last = walk[-1]
+    data = {'expected': NEXT_ORDER, 'levelsOrder': order, 'nLevels': n, 'walkSrcIds': [w['srcId'] for w in walk],
+            'walk': walk, 'lastSrcId': last['srcId'], 'lastLabels': last['labels'], 'lastButtons': last['buttons']}
+    data['walkEqualsOrder'] = data['walkSrcIds'] == NEXT_ORDER and order == NEXT_ORDER
+    data['thisLevelSequential'] = [w['thisLevel'] for w in walk] == list(range(len(walk)))
+    data['allWon'] = all(w['won'] and w['unlock'] == 2 for w in walk)
+    data['lastThanks'] = bool('Thanks for playing!' in last['labels'] and 'next level' not in last['buttons']
+                              and last['srcId'] == 10)
+    data['nextOnAllButLast'] = all('next level' in w['buttons'] and 'Thanks for playing!' not in w['labels'] for w in walk[:-1])
+    data['pass'] = bool(data['walkEqualsOrder'] and data['thisLevelSequential'] and data['allWon'] and data['lastThanks']
+                        and data['nextOnAllButLast'] and n == 23)
+    info['after'] = {k: data[k] for k in ('walkSrcIds', 'lastLabels', 'pass')}
+    progress_out(info, 'next_level_order', data)
+    if not data['pass']:
+        raise RuntimeError('next level order wrong: %s' % info['after'])
 
 
 # TASK-178 saved progress. Each scenario also writes its own compact JSON (PROGRESS_FILES) into the task dir.
 PROGRESS_FILES = {'progress_reload': 'progress_reload.json', 'progress_storage_blocked': 'progress_blocked.json',
-                  'progress_garbage': 'progress_garbage.json', 'removed_levels_saved': 'saved.json'}
+                  'progress_garbage': 'progress_garbage.json', 'removed_levels_saved': 'saved.json',
+                  'next_level_order': 'next.json'}
 # TASK-184: 'stored' is read through the platform facade (PLATFORM.storage.getMany); 'raw' is the backend's
 # localStorage value ('THROWS' when blocked; the local backend then keeps the value in memory).
 PROGRESS_STATE_JS = """async () => { let raw = null; try { raw = localStorage.getItem(PROGRESS_STORE) } catch (e) { raw = 'THROWS' }
@@ -351,17 +371,24 @@ def sc_progress_garbage(page, info):
     progress_out(info, 'progress_garbage', data)
 
 
-# TASK-247: srcId 8, 11, 14, 27 and 29 were removed. Saved data naming them (bp.progress.v1 solved ids, bp.lines.v1 and
-# bp.stats.v1 entries) must load without errors, count as nothing and stay stored as it was.
-REMOVED_SRC = [8, 11, 14, 27, 29]
+# TASK-247: srcId 8, 11, 14, 27 and 29 were removed; TASK-299: srcId 25, 28, 30 and 32 too. Saved data naming them
+# (bp.progress.v1 solved ids, bp.lines.v1 and bp.stats.v1 entries) must load without errors, count as nothing and stay
+# stored as it was.
+REMOVED_SRC = [8, 11, 14, 27, 29, 25, 28, 30, 32]
+_LINE_SAVE = lambda: {'draft': [[100, 100, 300, 300]], 'passed': [[100, 100, 300, 300]], 'sha': '00000000'}
+_STAT_SAVE = lambda: {'attempts': 4, 'wins': 1, 'restarts': 2, 'offmap': 0, 'abandons': 0, 'seconds': 50}
 REMOVED_SAVED = {
-    'bp.progress.v1': json.dumps({'solved': [1, 8, 11, 12]}, separators=(',', ':')),
+    'bp.progress.v1': json.dumps({'solved': [1, 8, 11, 12, 25, 28, 30, 32]}, separators=(',', ':')),
     'bp.lines.v1': json.dumps({'11': {'draft': [[100, 100, 300, 300]], 'passed': [[100, 100, 300, 300]], 'sha': '00000000'},
-                               '27': {'draft': [[200, 200, 400, 200]], 'passed': None, 'sha': '00000000'}}, separators=(',', ':')),
+                               '27': {'draft': [[200, 200, 400, 200]], 'passed': None, 'sha': '00000000'},
+                               '25': _LINE_SAVE(), '28': _LINE_SAVE(), '30': _LINE_SAVE(), '32': _LINE_SAVE()},
+                              separators=(',', ':')),
     'bp.stats.v1': json.dumps({'11': {'attempts': 4, 'wins': 1, 'restarts': 2, 'offmap': 0, 'abandons': 0, 'seconds': 50},
-                               '27': {'attempts': 2, 'wins': 0, 'restarts': 1, 'offmap': 1, 'abandons': 1, 'seconds': 20}},
+                               '27': {'attempts': 2, 'wins': 0, 'restarts': 1, 'offmap': 1, 'abandons': 1, 'seconds': 20},
+                               '25': _STAT_SAVE(), '28': _STAT_SAVE(), '30': _STAT_SAVE(), '32': _STAT_SAVE()},
                               separators=(',', ':')),
 }
+REMOVED_KEPT_IDS = ('11', '27', '25', '28', '30', '32')
 REMOVED_SAVED_INIT = '(() => { const v = %s; for (const k in v) localStorage.setItem(k, v[k]) })()' % json.dumps(REMOVED_SAVED)
 
 
@@ -387,20 +414,22 @@ def sc_removed_levels_saved(page, info):
     # the removed levels' entries must stay as stored
     inj = {k: json.loads(v) for k, v in REMOVED_SAVED.items()}
     now = {k: json.loads(v) if v else None for k, v in stored.items()}
-    kept = {k: {i: now[k] is not None and now[k].get(i) == inj[k][i] for i in ('11', '27')} for k in ('bp.lines.v1', 'bp.stats.v1')}
+    kept = {k: {i: now[k] is not None and now[k].get(i) == inj[k][i] for i in REMOVED_KEPT_IDS} for k in ('bp.lines.v1', 'bp.stats.v1')}
     data = {'injected': REMOVED_SAVED, 'boot': boot, 'map': m, 'stored': stored,
             'progressUnchanged': stored['bp.progress.v1'] == REMOVED_SAVED['bp.progress.v1'],
             'linesUnchanged': stored['bp.lines.v1'] == REMOVED_SAVED['bp.lines.v1'], 'removedEntriesKept': kept,
             'storedUnchanged': bool(stored['bp.progress.v1'] == REMOVED_SAVED['bp.progress.v1']
                                     and stored['bp.lines.v1'] == REMOVED_SAVED['bp.lines.v1']
                                     and all(all(v.values()) for v in kept.values())),
-            'firstUnsolvedSrcId': boot['srcIds'][first_unsolved]}
-    data['pass'] = bool(boot['nLevels'] == 27 and not set(REMOVED_SRC) & set(boot['srcIds'])
+            'firstUnsolvedSrcId': boot['srcIds'][first_unsolved],
+            'removedCountedSolved': sorted(set(REMOVED_SRC) & (set(boot['solved']) | set(boot['completedSrcIds'])
+                                                               | set(m['solvedSrcIds'])))}
+    data['pass'] = bool(boot['nLevels'] == 23 and not data['removedCountedSolved'] and not set(REMOVED_SRC) & set(boot['srcIds'])
                         and all(v == -1 for v in boot['levelBySrc'].values())
                         and boot['solved'] == [1, 12] and boot['completedSrcIds'] == [1, 12] and m['solvedSrcIds'] == [1, 12]
                         and not boot['restoredLines'] and m['drawMap'] and m['next'] == first_unsolved + 1
                         and m['next'] == m['expectedNext'] and m['nextSrcId'] == data['firstUnsolvedSrcId']
-                        and m['lamps'] == 1 and m['ballSlot'] == m['nextSlot'] and m['platforms'] == 27
+                        and m['lamps'] == 1 and m['ballSlot'] == m['nextSlot'] and m['platforms'] == 23
                         and data['storedUnchanged'])
     progress_out(info, 'removed_levels_saved', data)
 

@@ -475,41 +475,7 @@ null, // srcId 14: removed (TASK-247)
     ],
     unlock: 0
 },
-{
-    // Level 25, 'skim, don't drop' (TASK-145, lineK 2): portal A lies in the floor of a pocket at the bottom right
-    // (facing up), portal B on a wall at the right edge (facing right), 240 px higher, at the foot of a narrow chimney
-    // whose top holds the flag, higher than the ball's start. A floor portal and a wall portal are a quarter turn
-    // apart, so the ball's speed ALONG A's floor comes out of B going straight up the wall, and only its speed INTO
-    // the floor comes out sideways. A ball dropped into A shoots out of B sideways, under the chimney and straight off
-    // the right edge; only a ball that skims into A fast and flat climbs the chimney to the flag. A tall crest wall
-    // (x = 840, top y = 450) closes A's pocket off from the well the ball drops into from its start slope: one line in
-    // the well has to lift the ball over the crest, and a second line inside the pocket has to turn its steep fall
-    // into a flat skim into A. Over the crest the ball is too slow and, on any line ridden over it, enters A too
-    // steeply, so one line cannot do both jobs.
-    ballX: 440,
-    ballY: 300,
-    flagX: 1225,
-    flagY: 140,
-    flagRotate: Math.PI,
-    lineK: 2,
-    lines: [
-        new Line(400, 250, 400, 310, dotRadius, levelLineColor, 'line'),
-        new Line(400, 310, 490, 335, dotRadius, levelLineColor, 'line'),
-        new Line(1180, 140, 1180, 600, dotRadius, levelLineColor, 'line'),
-        new Line(1270, 140, 1270, 380, dotRadius, levelLineColor, 'line'),
-        new Line(1180, 140, 1270, 140, dotRadius, levelLineColor, 'line'),
-        new Line(840, 760, 1240, 760, dotRadius, levelLineColor, 'line'),
-        new Line(840, 450, 840, 760, dotRadius, levelLineColor, 'line')
-    ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (1080, 760) in the pocket floor facing up
-    // (0, -1), B at (1180, 520) on the right-edge wall facing right (1, 0), below the chimney (x = 1180 wall + x = 1270
-    // wall under the y = 140 ceiling)
-    portals: [
-        { line: 5, u: 0.6, side: -1, h: 45, name: 'A' },
-        { line: 2, u: 0.82609, side: -1, h: 45, name: 'B' }
-    ],
-    unlock: 0
-},
+null, // srcId 25: removed (TASK-299)
 {
     // Level 26, 'one line, two jobs' (TASK-147, lineK 4): the ball bounces in place on a pad in the top-left
     // corner, under the flag's pocket (a ceiling, a wall x = 240 on the right and the pad as the floor, open only
@@ -550,72 +516,9 @@ null, // srcId 14: removed (TASK-247)
     unlock: 0
 },
 null, // srcId 27: removed (TASK-247)
-{
-    // Level 28, 'wrap-around' (TASK-151, lineK 2): the field wraps sideways. Portal A is cut into a wall at the
-    // LEFT edge (facing right) and portal B into a wall at the RIGHT edge (facing left), at the same height, so the
-    // pair maps velocity unchanged: a ball that flies out through the left edge comes back in through the right edge
-    // still moving left, on the same arc. A wall in the middle (x = 760, y 200..790) stands higher than the ball can
-    // ever reach (it starts bouncing in place on a pad at y 300, peak y 260), so the flag's half of the field is
-    // reachable only by sending the ball AWAY from it: off the left edge into A. The flag sits in a pocket at the
-    // top right that is open only on its left side, so the ball coming back in moving left has to be turned around
-    // by a second line and thrown up-right into the pocket.
-    ballX: 520,
-    ballY: 260,
-    flagX: 1190,
-    flagY: 450,
-    flagRotate: 0,
-    lineK: 2,
-    lines: [
-        new Line(20, 470, 20, 730, dotRadius, levelLineColor, 'line'),
-        new Line(1260, 470, 1260, 730, dotRadius, levelLineColor, 'line'),
-        new Line(460, 300, 580, 300, dotRadius, levelLineColor, 'line'),
-        new Line(760, 200, 760, 790, dotRadius, levelLineColor, 'line'),
-        new Line(1100, 330, 1270, 330, dotRadius, levelLineColor, 'line'),
-        new Line(1100, 450, 1270, 450, dotRadius, levelLineColor, 'line'),
-        new Line(1270, 330, 1270, 450, dotRadius, levelLineColor, 'line')
-    ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (20, 600) on the left-edge wall facing right
-    // (1, 0), B at (1260, 600) on the right-edge wall facing left (-1, 0); same height, so a teleport keeps the
-    // velocity as it is (a horizontal wrap-around)
-    portals: [
-        { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
-        { line: 1, u: 0.5, side: 1, h: 45, name: 'B' }
-    ],
-    unlock: 0
-},
+null, // srcId 28: removed (TASK-299)
 null, // srcId 29: removed (TASK-247)
-{
-    // Level 30, 'sky is lava' (TASK-155, lineK 2): the ball bounces in place on a pad at the left (peak y 420). Portal
-    // A lies in the floor of a shaft (y 780), portal B in a floating plate high up (y 260), both facing up: a ball that
-    // falls into A comes out of B rising at the same speed (the velocity is reversed), 520 px higher. That is more
-    // energy than the field holds: B's stream would climb to y = -100 and leave through the top edge, which ends the
-    // run. So line 1 knocks the ball off its pad into the shaft, and line 2 is a roof under the sky: the rising ball
-    // hits its underside and is turned down onto the flag tower (top y 300, 120 px above the ball's peak, so the flag
-    // needs the teleport).
-    ballX: 200,
-    ballY: 420,
-    flagX: 1150,
-    flagY: 300,
-    flagRotate: 0,
-    lineK: 2,
-    lines: [
-        new Line(140, 560, 260, 560, dotRadius, levelLineColor, 'line'),
-        new Line(500, 640, 500, 780, dotRadius, levelLineColor, 'line'),
-        new Line(700, 640, 700, 780, dotRadius, levelLineColor, 'line'),
-        new Line(500, 780, 700, 780, dotRadius, levelLineColor, 'line'),
-        new Line(840, 260, 960, 260, dotRadius, levelLineColor, 'line'),
-        new Line(1100, 300, 1200, 300, dotRadius, levelLineColor, 'line'),
-        new Line(1100, 300, 1100, 790, dotRadius, levelLineColor, 'line'),
-        new Line(1200, 300, 1200, 790, dotRadius, levelLineColor, 'line')
-    ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (600, 780) in the shaft floor facing up
-    // (0, -1), B at (900, 260) in the floating plate facing up (0, -1); same facing, so a teleport reverses the velocity
-    portals: [
-        { line: 3, u: 0.5, side: -1, h: 45, name: 'A' },
-        { line: 4, u: 0.5, side: -1, h: 45, name: 'B' }
-    ],
-    unlock: 0
-},
+null, // srcId 30: removed (TASK-299)
 {
     // Level 31, 'low door' (TASK-157, lineK 4): portal A is a tall door (h 120, y 520..760) facing right in the
     // divider wall x = 600, and a thick porch slab (y 680..700) splits it into an upper and a lower part. A
@@ -654,54 +557,27 @@ null, // srcId 29: removed (TASK-247)
     ],
     unlock: 0
 },
-{
-    // Level 32, 'under the wall' (TASK-159, lineK 3): a wall stands on floor portal A (centre (560, 720), h 50,
-    // facing up), so A's left half opens into the start side and its right half into a closed shaft that holds the
-    // flag. B is a wall portal (x 760, centre y 650, h 50) facing right over open ground. A teleport mirrors the
-    // offset along the opening, so a ball that goes down A's left half comes out of B's lower half, and a ball sent
-    // back in through B comes out of A on the side that matches the half of B it went in through: back through the
-    // lower half -> out of A's left half again (the start side); back through the UPPER half -> out of A's right half,
-    // under the wall, into the flag shaft. So the ball, which bounces in place on a pad at the top left, has to be
-    // (1) kicked off the pad, (2) turned flat into the low tunnel under the lid, so it drops into A's left half (the
-    // tunnel has no floor before A, a kick alone falls into the pit), and (3) after B, turned back up into B's upper
-    // half.
-    ballX: 160,
-    ballY: 300,
-    flagX: 630,
-    flagY: 400,
-    flagRotate: Math.PI,
-    lineK: 3,
-    lines: [
-        new Line(100, 440, 220, 440, dotRadius, levelLineColor, 'line'),
-        new Line(490, 720, 680, 720, dotRadius, levelLineColor, 'line'),
-        new Line(560, 240, 560, 720, dotRadius, levelLineColor, 'line'),
-        new Line(420, 620, 560, 620, dotRadius, levelLineColor, 'line'),
-        new Line(640, 240, 640, 720, dotRadius, levelLineColor, 'line'),
-        new Line(560, 400, 640, 400, dotRadius, levelLineColor, 'line'),
-        new Line(760, 240, 760, 720, dotRadius, levelLineColor, 'line')
-    ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (560, 720) in the floor facing up (0, -1),
-    // h 50, the wall x = 560 standing on its centre; B at (760, 650) on the wall x = 760 facing right (1, 0), h 50
-    portals: [
-        { line: 1, u: 0.368421, side: -1, h: 50, name: 'A' },
-        { line: 6, u: 0.854167, side: -1, h: 50, name: 'B' }
-    ],
-    unlock: 0
-}
+null // srcId 32: removed (TASK-299)
 )
-// TASK-177: stable source ids and play order. srcId = the level's definition number (1-based, the
-// order above, never renumbered). Play order: level 1, level 2, then every level with a non-empty
-// `portals` list, then every remaining level (both groups in definition order). Tools and tests
-// address a level by srcId through levelBySrc(n) (index into the reordered levels).
-// TASK-247: srcId 8, 11, 14, 27 and 29 were removed from the game; their definitions are null placeholders
-// above so every remaining level keeps its srcId. levelBySrc() returns -1 for them; saved data naming them
-// (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
+// TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
+// renumbered). Tools and tests address a level by srcId through levelBySrc(n) (index into the reordered levels).
+// TASK-247: srcId 8, 11, 14, 27 and 29 were removed from the game; TASK-299: srcId 25, 28, 30 and 32 too. Their
+// definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
+// them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
+// TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 are the upper
+// route, the last 7 the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
+// tests/levels/order_check.mjs).
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 7, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {
-    const hasPortals = l => !!(l.portals && l.portals.length)
-    const head = levels.slice(0, 2), rest = levels.slice(2)
-    levels = head.concat(rest.filter(hasPortals), rest.filter(l => !hasPortals(l)))
+    const defined = levels.map(l => l.srcId).sort((a, b) => a - b)
+    const ordered = LEVEL_ORDER.slice().sort((a, b) => a - b)
+    if (defined.join() !== ordered.join() || new Set(LEVEL_ORDER).size !== LEVEL_ORDER.length)
+        throw new Error('LEVEL_ORDER ' + LEVEL_ORDER.join() + ' does not name every defined srcId (' + defined.join() + ') exactly once')
+    const bySrc = new Map(levels.map(l => [l.srcId, l]))
+    levels = LEVEL_ORDER.map(n => bySrc.get(n))
 }
 function levelBySrc(n)
 {
