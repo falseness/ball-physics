@@ -50,11 +50,12 @@ side), the rest the **extra** branch (floor row). `routeAssign` gives each branc
 branch's slots (`ROUTEMAP.branches`) in play order. The number shown on a flag is the play-order
 position (index + 1), not the srcId.
 
-## Level table (23 levels)
+## Level table (22 levels)
 
 TASK-247 removed srcId 8, 11, 14, 27 and 29 (display 30, 3, 6, 19 and 21 of the earlier 32-level order; user:
 "lets remove completely levels: 3, 6, 19, 21, 30"). TASK-299 removed srcId 25, 28, 30 and 32 (display 15, 17, 18
-and 20 of the 27-level order) and set the play order. Removed entries in `js/levels.js` are `null` placeholders, so
+and 20 of the 27-level order) and set the play order. TASK-308 removed srcId 7 (display 25 of the 27-level order,
+display 21 / X5 of the 23-level order; user: "lets also remove \"current level 25\""). Removed entries in `js/levels.js` are `null` placeholders, so
 the remaining levels keep their srcId; display numbers and map slots close the gaps. Current play order
 (display = number on the flag; from `node tests/visual/map_check.mjs` `assignment`):
 
@@ -80,11 +81,14 @@ the remaining levels keep their srcId; display numbers and map slots close the g
 | 18 | 4 | extra | X2 |
 | 19 | 5 | extra | X3 |
 | 20 | 6 | extra | X4 |
-| 21 | 7 | extra | X5 |
-| 22 | 9 | extra | X6 |
-| 23 | 10 | extra | X7 |
+| 21 | 9 | extra | X5 |
+| 22 | 10 | extra | X6 |
 
-Spare slots: main M15-M27, extra X8.
+Spare slots: main M15-M27, extra X7-X8. The map editor button sits right of X6 (the last level).
+
+Editor drafts (TASK-309, see Editor drafts below) are keyed by these srcIds (or `new` for the blank map-editor
+level); a saved draft naming a removed srcId (7, 8, 11, 14, 25, 27-30, 32) stays in storage but is never opened (no
+level has that srcId).
 
 ## Saved progress
 

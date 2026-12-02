@@ -46,6 +46,16 @@ if mode == 'full':  # TASK-276: every shoot.py SCENARIOS key is in exactly the s
     dup = sorted({s for s in files if files.count(s) > 1}); not_run = [s for s in known if s not in ran]
     out.append(f'  SCENARIOS {len(known)} in shard files {len(files)} not_in_any_shard {miss} unknown {unk} duplicates {dup} not_run {not_run}')
     chk(not miss and not unk and not dup and not not_run, f'shoot coverage: {len(known)} SCENARIOS, not_in_any_shard {miss}, unknown {unk}, duplicates {dup}, not_run {not_run}')
+# TASK-310: editor drafts (shoot scenario editor_drafts, cases a-e in its drafts.json) wherever the plan runs it
+for i, sh in enumerate(shard_sc):
+    if 'editor_drafts' in sh:
+        p = f'{D}/shoot_s{i}/drafts.json'
+        try: dj = json.load(open(p))
+        except Exception: dj = {}
+        cs = dj.get('cases', {})
+        out.append('  editor_drafts cases: ' + ' '.join(f'{k}={c.get("pass")}' for k, c in sorted(cs.items())) + f' consoleErrors={dj.get("consoleErrors")}')
+        chk(dj.get('pass') is True and sorted(cs) == list('abcde') and all(c.get('pass') is True for c in cs.values()),
+            f'editor_drafts (shoot_s{i}/drafts.json) pass={dj.get("pass")} cases {len(cs)}/5')
 wins = sorted([k for k, v in lv.items() if v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
 out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins))
 chk(sorted(wins) == sorted(levels) and len(lv) == len(levels), f'every levelNN wins: {len(wins)}/{len(levels)} (scenarios seen {len(lv)})')
