@@ -659,21 +659,7 @@ LEVEL23_MAX_FRAMES = 1500
 LEVEL24_LINES = [((170, 476), (620, 513)), ((790, 610), (730, 714)), ((1000, 140), (1024, 278))]
 LEVEL24_MAX_FRAMES = 1500
 
-# Level 25 ('skim, don't drop', srcId 25, lineK 2): line 1, an almost flat kicker in the well under the start slope,
-# throws the falling ball up and over the crest wall (x = 840, top y = 450) into A's pocket; line 2, a ~42 deg
-# converter slope in the pocket, turns its steep (~75 deg) fall into a flat skim (0.041, 0.010 px/cycle) into floor
-# portal A, so B on the right-edge wall lets it out going straight up the chimney to the flag (won on physics frame
-# 153, one teleport A->B). Found with a hand-aimed scan (3 kickers x 60 converters at 38..50 deg around the kicker's
-# landing point; artifacts/TASK-145/search/cv21.json re-evaluated with tools/level_search.py's evaluate() on the
-# committed level 25 (srcId 25): 19 of 180 win, artifacts/TASK-145/search_ref.json); 13 of the 17 local +-2 px variants win.
-# Keep these exact integer coordinates.
-# TASK-209: under the contact physics the old kicker (535,597)-(635,603) loses (A->B, then off the map on frame 298,
-# artifacts/TASK-209/logs/trace_l25_oldref.jsonl; 2 of 16 +-2 px
-# variants win, artifacts/TASK-209/runs/oldref/); a single-coordinate shift of it, (495,597), wins on frame 155 (A->B)
-# with 12 of 16 +-2 px variants (artifacts/TASK-209/runs/g3_l25.json).
-# TASK-273: the old reference loses under the elastic contacts (TASK-270); re-found by tools/level_search.py local scans around it (win frame 155, 14/16 +-2 px variants win).
-LEVEL25_LINES = [((495, 597), (635, 603)), ((920, 693), (980, 751))]
-LEVEL25_MAX_FRAMES = 1500
+# TASK-300: the srcId 25 reference solution was removed with the level (TASK-299).
 
 # Level 26 ('one line, two jobs', srcId 26, lineK 4): line 1 tips the ball off its pad to the left; line 2, a long
 # ramp under the pad's open side, carries the falling ball right to the shaft; line 3, a near-vertical backboard at
@@ -691,29 +677,9 @@ LEVEL25_MAX_FRAMES = 1500
 LEVEL26_LINES = [((230, 286), (110, 300)), ((10, 450), (700, 620)), ((860, 550), (868, 765)), ((15, 240), (15, 390))]
 LEVEL26_MAX_FRAMES = 1500
 # TASK-248: the srcId 27 reference solution was removed with the level (TASK-247).
-# Level 28 ('wrap-around', TASK-151, lineK 2; reference solution): line 1 is a long ramp from the ball's pad down to
-# the left edge; the bouncing ball lands on it, rolls down-left and flies off the left edge into portal A. A and B
-# face each other across the whole field at the same height, so the ball comes back in through B on the right edge
-# still moving left. Line 2 in the right half turns it around and throws it up-right into the flag's pocket, which is
-# open only on its left side (won on physics frame 225, one teleport A->B). Found with a two-stage scan
-# (artifacts/TASK-151/search/probe.py: 2240 ramps, then line 2 on a 50 px lattice for 4 of the 146 ramps that reach A;
-# artifacts/TASK-151/search_ref.json); keep these exact integer coordinates.
-# TASK-211: under the contact physics the old line 2 (850,660)-(950,560) loses (the faster ball from B falls under
-# it and leaves the map); line 2 is now (950,640)-(1070,790), from a 30 px lattice scan with line 1 kept
-# (artifacts/TASK-211/runs/lat28_r.json): the ball from B bounces off it to the right wall, comes back and leaves its
-# upper end up-right into the pocket (win frame 145, A->B, 15/15 +-2 px variants win).
-# TASK-273: the old reference loses under the elastic contacts (TASK-270); re-found by tools/level_search.py local scans around it (win frame 322, 4/15 +-2 px variants win).
-LEVEL28_LINES = [((550, 255), (36, 570)), ((950, 640), (1070, 790))]
-LEVEL28_MAX_FRAMES = 1500
+# TASK-300: the srcId 28 reference solution was removed with the level (TASK-299).
 # TASK-248: the srcId 29 reference solution was removed with the level (TASK-247).
-# Level 30 ('sky is lava', TASK-155, lineK 2; reference solution): line 1 knocks the ball, which bounces in place on its
-# pad, right over the shaft wall so it drops into floor portal A. A -> B lifts it 520 px, more energy than the field
-# holds: B's exit stream would fly off the top edge, so line 2 is a roof under the sky that turns the rising ball down
-# to the flag tower. Found by a two-stage scan (artifacts/TASK-155/search/probe.py: 1020 kick lines, 8 reach A, all
-# leave through the top; then 8 kicks x 1944 roof lines, 365 wins, 53 for this kick; artifacts/TASK-155/search_ref.json);
-# keep these exact integer coordinates.
-LEVEL30_LINES = [((193, 463), (287, 497)), ((780, 174), (860, 36))]
-LEVEL30_MAX_FRAMES = 1500
+# TASK-300: the srcId 30 reference solution was removed with the level (TASK-299).
 # Level 31 ('low door', TASK-157, lineK 4; reference solution): line 1 kicks the ball, which bounces in place on its pad,
 # off to the left; line 2 is a low deflector right of the porch that turns the falling ball left into the tunnel, so
 # it goes into the tall door A under the porch (the lower part: B then throws it to an energy level of ~y 150, while
@@ -728,18 +694,7 @@ LEVEL30_MAX_FRAMES = 1500
 # (lines 1, 3, 4 kept; 4/1886 win, best local): (780,730)-(840,690), win frame 124 (A->B), 22/32 variants win.
 LEVEL31_LINES = [((1140, 430), (1220, 380)), ((780, 730), (840, 690)), ((96, 569), (144, 521)), ((521, 591), (561, 549))]
 LEVEL31_MAX_FRAMES = 1500
-# Level 32 ('under the wall', TASK-159, lineK 3; reference solution): line 1 kicks the ball, which bounces in place on its
-# pad, off to the right; line 2 turns the falling ball flat into the low tunnel under the lid, so it drops into the left
-# half of floor portal A (the wall x = 560 stands on A's centre). B (on the wall x = 760, facing right) throws it out of
-# its lower half, and line 3 turns it back up into B's UPPER half, so it comes out of A's right half, under the wall, into
-# the flag shaft (AB, BA). Found by a staged scan (artifacts/TASK-159/search/probe.py: 8 kicks x 1838 feed lines, 60
-# reach A; then line 3 right of B, 54/3459 wins; this one's +-2 px neighbourhood wins 24/24;
-# artifacts/TASK-159/search_ref.json); keep these exact integer coordinates.
-# TASK-212 (contact physics): the old line 3 (893,682)-(863,598) sent the ball back into B (AB, BA, AB) and off the
-# map on frame 143; line 3's lower end moved down 40 px (single-coordinate +-10..60 px shift search, 17/143 win, then
-# --mode local on the best 4): (893,722)-(863,598) wins on frame 93 (AB, BA), 21/24 +-2 px variants win.
-LEVEL32_LINES = [((154, 360), (217, 390)), ((326, 645), (420, 670)), ((893, 722), (863, 598))]
-LEVEL32_MAX_FRAMES = 1500
+# TASK-300: the srcId 32 reference solution was removed with the level (TASK-299).
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -937,30 +892,12 @@ def sc_level24(page, info):
     play_solution(page, info, 24, LEVEL24_LINES, LEVEL24_MAX_FRAMES, 'level24')
 
 
-def sc_level25(page, info):
-    play_solution(page, info, 25, LEVEL25_LINES, LEVEL25_MAX_FRAMES, 'level25')
-
-
 def sc_level26(page, info):
     play_solution(page, info, 26, LEVEL26_LINES, LEVEL26_MAX_FRAMES, 'level26')
 
 
-
-def sc_level28(page, info):
-    play_solution(page, info, 28, LEVEL28_LINES, LEVEL28_MAX_FRAMES, 'level28')
-
-
-
-def sc_level30(page, info):
-    play_solution(page, info, 30, LEVEL30_LINES, LEVEL30_MAX_FRAMES, 'level30')
-
-
 def sc_level31(page, info):
     play_solution(page, info, 31, LEVEL31_LINES, LEVEL31_MAX_FRAMES, 'level31')
-
-
-def sc_level32(page, info):
-    play_solution(page, info, 32, LEVEL32_LINES, LEVEL32_MAX_FRAMES, 'level32')
 
 
 # TASK-164 rim trap: the level 19 lines from the bug video (artifacts/ball-physics-bug.mp4). Before the fix the ball
@@ -1141,7 +1078,7 @@ INPUT_COUNTER_JS = """() => { window.__inputs = {click: 0, mousedown: 0, touchst
     for (const t in window.__inputs) document.addEventListener(t, () => ++window.__inputs[t], true) }"""
 # play-order index 7 = level 8 (srcId 16 at TASK-177's order; srcId 18 since TASK-247 removed srcId 11 and 14, TASK-248)
 MAP_PLAY_INDEX = 7
-MAP_PLAY_SRC = 18
+MAP_PLAY_SRC = 17  # TASK-300: index 7 of the TASK-299 LEVEL_ORDER is srcId 17
 
 
 def slot_info(page, i):
@@ -1416,7 +1353,7 @@ LINES_STATE_JS = """async () => { const L = levels[thisLevel];
         platformId: PLATFORM.getPlatformId()} }"""
 LINE_X = ((700, 600), (900, 640))   # level 1 (srcId 1): away from the ball's start (512, 125)
 LINE_Y = ((300, 700), (460, 730))
-LINE_L2 = ((700, 500), (900, 520))  # level 2 (srcId 2)
+LINE_L2 = ((700, 500), (900, 520))  # play-order level 2 (srcId 2; TASK-300: srcId 3 in the TASK-299 LEVEL_ORDER)
 PLAY_ICON_JS = "[menuIconRect[0][0] - 73 + 31, menuIconRect[0][1] + 31]"
 
 
@@ -1468,7 +1405,7 @@ def sc_lines_draft_restore(page, info):
     pick_level(page, 0)
     back = lines_state(page)
     d = {'drawn': drawn, 'level2': other, 'back': back}
-    d['pass'] = bool(drawn['srcId'] == 1 and other['srcId'] == 2 and other['player'] == [] and back['srcId'] == 1
+    d['pass'] = bool(drawn['srcId'] == 1 and other['srcId'] == 3 and other['player'] == [] and back['srcId'] == 1
                      and same_lines(back['player'], drawn['player']) and back['linesK'] == len(drawn['player']) == drawn['linesK']
                      and back['entry'] and same_lines(back['entry']['draft'], drawn['player']) and back['entry']['passed'] is None
                      and back['linesK'] <= back['lineK'])
@@ -1488,7 +1425,7 @@ def sc_lines_reload(page, info):
     back2 = lines_state(page)
     d = {'drawn': drawn, 'drawnLevel2': drawn2, 'afterReload': boot, 'afterReloadLevel2': back2}
     d['pass'] = bool(boot['srcId'] == 1 and same_lines(boot['player'], drawn['player']) and boot['linesK'] == len(drawn['player'])
-                     and back2['srcId'] == 2 and same_lines(back2['player'], drawn2['player'])
+                     and back2['srcId'] == 3 and same_lines(back2['player'], drawn2['player'])
                      and back2['linesK'] == len(drawn2['player']) and not boot['physics'] and not boot['levelStarted'])
     lines_out(info, 'lines_reload', d)
 
@@ -1570,7 +1507,7 @@ def sc_lines_sha_mismatch(page, info):
     d = {'drawn': drawn, 'drawnLevel2': drawn2, 'tamperedStore': tampered, 'level1': l1, 'level2': l2}
     d['pass'] = bool(tampered['1']['sha'] == 'deadbeef' and l1['srcId'] == 1 and l1['entry']['sha'] != l1['sha']
                      and l1['player'] == [] and l1['linesK'] == 0
-                     and l2['srcId'] == 2 and same_lines(l2['player'], drawn2['player']))
+                     and l2['srcId'] == 3 and same_lines(l2['player'], drawn2['player']))
     lines_out(info, 'lines_sha_mismatch', d)
 
 
@@ -2126,15 +2063,17 @@ def sc_telemetry_ui(page, info):
         move(p, play[0], play[1])
         frames(p)
         click(p, play[0], play[1])  # the card's play button
-        if p.evaluate("levels[thisLevel].srcId") != 2 or p.evaluate("drawMap"):
-            raise RuntimeError('preview play did not start level 2')
+        # TASK-300: play-order level 2 is srcId 3 in the TASK-299 LEVEL_ORDER (was srcId 2)
+        if p.evaluate("levels[thisLevel].srcId") != 3 or p.evaluate("drawMap"):
+            raise RuntimeError('preview play did not start level 2 (srcId 3)')
         step('map_level+preview_play')
         telemetry_run(p)  # play box, no lines
         p.evaluate("() => { const L = curLevel(); ball.posX = L.flagX + (flag[2][0] + flag[3][0]) / 2; ball.posY = L.flagY + (flag[2][1] + flag[3][1]) / 2; ball.speedX = ball.speedY = 0 }")
         p.wait_for_function("levelCompletedWindow", timeout=30000, polling=50)
         click(p, *p.evaluate(WIN_NEXT_JS))
-        if p.evaluate("thisLevel") != 2 or p.evaluate("levels[thisLevel].srcId") != 12:
-            raise RuntimeError('next level did not open play-order level 3 (srcId 12)')
+        # TASK-300: play-order level 3 is srcId 18 in the TASK-299 LEVEL_ORDER (was srcId 12)
+        if p.evaluate("thisLevel") != 2 or p.evaluate("levels[thisLevel].srcId") != 18:
+            raise RuntimeError('next level did not open play-order level 3 (srcId 18)')
         step('next_level')
         before = p.evaluate("TELEMETRY.playSeconds()")
         if before >= 25:
@@ -2148,7 +2087,7 @@ def sc_telemetry_ui(page, info):
                    " delete document.visibilityState; delete document.hidden;"
                    " document.dispatchEvent(new Event('visibilitychange')) }")
         step('hide')
-        open_menu(p)  # TASK-260: pause-menu 'skip level' (srcId 12 -> play-order level 4, no abandon)
+        open_menu(p)  # TASK-260: pause-menu 'skip level' (play-order level 3 -> 4, srcId 18 -> 21 since TASK-299, no abandon)
         skip_from = p.evaluate("thisLevel")
         click(p, *p.evaluate(menu_btn_js('pause', 'skip level')))
         if p.evaluate("thisLevel") != skip_from + 1 or p.evaluate("drawMenu"):
@@ -4274,12 +4213,8 @@ SCENARIOS = {
     'level22': sc_level22,
     'level23': sc_level23,
     'level24': sc_level24,
-    'level25': sc_level25,
     'level26': sc_level26,
-    'level28': sc_level28,
-    'level30': sc_level30,
     'level31': sc_level31,
-    'level32': sc_level32,
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

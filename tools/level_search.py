@@ -27,7 +27,7 @@ Level input: --level INDEX (0-based DEFINITION index = srcId - 1: --level 16 is 
 js/levels.js; TASK-177 reordered the play order, the page index is levelBySrc(INDEX + 1)), optionally with
 --level-json FILE, an editor export ({version 2, ballX, ballY, flagX, flagY, flagRotate, lineK, lines, portals})
 injected in-page in that level's place (test only, js/levels.js is not touched; an INDEX past the last srcId appends;
-TASK-248: a removed srcId, e.g. --level 10 = srcId 11, is an error).
+TASK-248: a removed srcId, e.g. --level 10 = srcId 11, is an error; TASK-300: also 25, 28, 30, 32).
 levelSha256 hashes JSON.stringify(level) without srcId, so it equals the hashes of runs before TASK-177.
 
 Modes (--lines k = player lines per candidate):
@@ -141,7 +141,9 @@ return out }"""
 
 # --level (definition index, srcId - 1) -> play-order index. TASK-248: an INDEX past the last srcId appends
 # (levels.length); a srcId removed from the game (TASK-247: 8, 11, 14, 27, 29) gives -1 (error). A tree without
-# levelBySrc is in definition order: INDEX itself.
+# levelBySrc is in definition order: INDEX itself. TASK-300: srcId 32 (removed by TASK-299 with 25, 28, 30) is now past
+# the last srcId 31, so REMOVED_SRC is checked in Python first and every removed srcId stays an error.
+REMOVED_SRC = {8, 11, 14, 25, 27, 28, 29, 30, 32}  # TASK-247 + TASK-299
 RESOLVE_JS = """(n) => { if (typeof levelBySrc !== 'function') return n
     const i = levelBySrc(n + 1); if (i >= 0) return i
     return n + 1 > Math.max(...levels.map(l => l.srcId)) ? levels.length : -1 }"""
@@ -174,9 +176,9 @@ def open_page(pw, args):
     pg.evaluate("() => { window.requestAnimationFrame = () => 0 }")  # stop the live loop; frames are stepped here
     install_trap(pg)  # window.__rimtrap (shared rim-trap detector, tests/portal/rimtrap.py)
     install_embed(pg)  # window.__embed (shared embedded-ball detector, tests/portal/embed.py)
-    idx = pg.evaluate(RESOLVE_JS, args['level'])
+    idx = -1 if args['level'] + 1 in REMOVED_SRC else pg.evaluate(RESOLVE_JS, args['level'])
     if idx < 0:
-        raise RuntimeError('--level %d: srcId %d was removed from the game (TASK-247)' % (args['level'], args['level'] + 1))
+        raise RuntimeError('--level %d: srcId %d was removed from the game (TASK-247/TASK-299)' % (args['level'], args['level'] + 1))
     if args['level_json']:
         res = pg.evaluate(INJECT_JS, [idx, args['level_json'], args['level'] + 1])
         if res != 'ok':
