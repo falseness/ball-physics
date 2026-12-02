@@ -8,7 +8,7 @@ second click/tap on the same level starts it. The HUD menu icon goes back to the
 
 TASK-258: a plain `editor` button (the menus' `menuButton` look, 150x50) sits after the last level, on the floor row:
 `routeEditorButton(levels)` (js/routemap.js) puts it 20 px right of the box of the last used extra-branch slot
-(`routeAssign`; X7 = play-order level 27 with 27 levels), its bottom 4 px above that platform's top, so it follows the
+(`routeAssign`; X7 = play-order level 23 with 23 levels), its bottom 4 px above that platform's top, so it follows the
 level count. A click or tap sends `ui:map_editor:map` and opens the editor on a blank level (`editorBlankLevel()`, the
 `new` content) with `editor.origin = 'map'` (`editor:open:new:map`); play-test / back, export and import work as
 usual, and `exit` returns to the map without writing anything into `levels[]` or changing `thisLevel`. Preview cards
@@ -34,57 +34,53 @@ Files:
 `srcId` = its 1-based position in that definition list. srcIds are never renumbered; tools, tests
 and saved progress address a level by srcId through `levelBySrc(n)` (index into the play order).
 
-The play order (the `levels` array the game uses) is built from the definitions:
+The play order (the `levels` array the game uses) is the explicit srcId list `LEVEL_ORDER` in
+`js/levels.js` (TASK-299, the user's order); loading throws if it does not name every defined srcId exactly
+once (`node tests/levels/order_check.mjs`). The first 16 entries are the upper route, the last 7 (srcId 2, 4,
+5, 6, 7, 9, 10, all non-portal) the lower layer. 'next level' follows this one sequence; 'Thanks for
+playing!' comes after srcId 10.
 
-1. level srcId 1,
-2. level srcId 2,
-3. every other level with a non-empty `portals` list, in definition order,
-4. every remaining (non-portal) level, in definition order.
-
-The map follows the same rule (`routeBranch`): play-order levels 0 and 1 are the **start** branch,
+The map (`routeBranch`): play-order levels 0 and 1 are the **start** branch,
 portal levels the **main** branch (left of the central wall, through portal A/B, up the right
 side), the rest the **extra** branch (floor row). `routeAssign` gives each branch's levels to that
 branch's slots (`ROUTEMAP.branches`) in play order. The number shown on a flag is the play-order
 position (index + 1), not the srcId.
 
-## Level table (27 levels)
+## Level table (23 levels)
 
 TASK-247 removed srcId 8, 11, 14, 27 and 29 (display 30, 3, 6, 19 and 21 of the earlier 32-level order; user:
-"lets remove completely levels: 3, 6, 19, 21, 30"). Their entries in `js/levels.js` are `null` placeholders, so the
-remaining levels keep their srcId; display numbers and map slots close the gaps. Current play order
+"lets remove completely levels: 3, 6, 19, 21, 30"). TASK-299 removed srcId 25, 28, 30 and 32 (display 15, 17, 18
+and 20 of the 27-level order) and set the play order. Removed entries in `js/levels.js` are `null` placeholders, so
+the remaining levels keep their srcId; display numbers and map slots close the gaps. Current play order
 (display = number on the flag; from `node tests/visual/map_check.mjs` `assignment`):
 
 | display | srcId | branch | slot |
 | --- | --- | --- | --- |
 | 1 | 1 | start | S1 |
-| 2 | 2 | start | S2 |
-| 3 | 12 | main | M1 |
-| 4 | 13 | main | M2 |
+| 2 | 3 | start | S2 |
+| 3 | 18 | main | M1 |
+| 4 | 21 | main | M2 |
 | 5 | 15 | main | M3 |
-| 6 | 16 | main | M4 |
-| 7 | 17 | main | M5 |
-| 8 | 18 | main | M6 |
-| 9 | 19 | main | M7 |
-| 10 | 20 | main | M8 |
-| 11 | 21 | main | M9 |
-| 12 | 22 | main | M10 |
-| 13 | 23 | main | M11 |
-| 14 | 24 | main | M12 |
-| 15 | 25 | main | M13 |
+| 6 | 12 | main | M4 |
+| 7 | 19 | main | M5 |
+| 8 | 17 | main | M6 |
+| 9 | 22 | main | M7 |
+| 10 | 31 | main | M8 |
+| 11 | 13 | main | M9 |
+| 12 | 16 | main | M10 |
+| 13 | 20 | main | M11 |
+| 14 | 23 | main | M12 |
+| 15 | 24 | main | M13 |
 | 16 | 26 | main | M14 |
-| 17 | 28 | main | M15 |
-| 18 | 30 | main | M16 |
-| 19 | 31 | main | M17 |
-| 20 | 32 | main | M18 |
-| 21 | 3 | extra | X1 |
-| 22 | 4 | extra | X2 |
-| 23 | 5 | extra | X3 |
-| 24 | 6 | extra | X4 |
-| 25 | 7 | extra | X5 |
-| 26 | 9 | extra | X6 |
-| 27 | 10 | extra | X7 |
+| 17 | 2 | extra | X1 |
+| 18 | 4 | extra | X2 |
+| 19 | 5 | extra | X3 |
+| 20 | 6 | extra | X4 |
+| 21 | 7 | extra | X5 |
+| 22 | 9 | extra | X6 |
+| 23 | 10 | extra | X7 |
 
-Spare slots: main M19-M27, extra X8.
+Spare slots: main M15-M27, extra X8.
 
 ## Saved progress
 
@@ -185,7 +181,7 @@ identical trails) and the `speed_*` scenarios of tests/visual/shoot.py.
 2. Decide its branch: portal level -> `main`, otherwise `extra`.
 3. Check whether the branch has a spare slot: `node tests/visual/map_check.mjs` prints
    `branchLevels`, `slotsUsed`, `spareSlots` and `assignment`. The main branch keeps spare slots
-   (M19-M27 at the time of writing, the validator requires at least 4); the extra branch
+   (M15-M27 at the time of writing, the validator requires at least 4); the extra branch
    (X1-X8) has one spare slot (X8); once it is used, a new non-portal level needs a new `X` slot.
    The map's `editor` button follows the last used `X` slot: with X8 used it would leave the field, so
    map_check fails until the floor row (or `ROUTE_EDITOR_BTN`) is rearranged.
