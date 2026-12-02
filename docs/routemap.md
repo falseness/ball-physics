@@ -6,6 +6,10 @@ the last level and in a play-test) and of the level-complete window (next level 
 hovering or the first click/tap on a level shows its preview card, the card's play button or a
 second click/tap on the same level starts it. The HUD menu icon goes back to the pause menu.
 
+Level tab (TASK-306/307): the pause menu and the level-complete window show a 'level N' tab on top of the panel (N = play-order index + 1 = `thisLevel + 1`, the route map's numbers; 'test level' in an editor play-test).
+`menuLayout(kind).tab` puts it centred on the panel rect (160x38, bottom 4 px over the panel top) and `drawMenuTab()` (js/menu.js) draws the glass trapezoid (concept `artifacts/concepts/levelmenu/02-tab.png`); it is not clickable.
+Checked by the shoot scenario `menu_tab` (shard3, also in the `run_checks.sh` preview).
+
 TASK-258: a plain `editor` button (the menus' `menuButton` look, 150x50) sits after the last level, on the floor row:
 `routeEditorButton(levels)` (js/routemap.js) puts it 20 px right of the box of the last used extra-branch slot
 (`routeAssign`; X7 = play-order level 23 with 23 levels), its bottom 4 px above that platform's top, so it follows the
