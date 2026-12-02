@@ -19,6 +19,7 @@ Exit code is non-zero if any scenario throws or logs a console error.
 import argparse
 import contextlib
 import json
+import math
 import os
 import re
 import sys
@@ -1929,7 +1930,9 @@ def telemetry_doc_ids():
                       # TASK-241: first-30 rows (load: / ctx: / f30:)
                       '<k>': '(new|ret)', '<step>': '(' + '|'.join(F30_STEPS + ['none']) + ')',
                       '<target>': '(' + '|'.join(F30_TARGETS) + ')', '<gx>': r'\d+', '<gy>': r'\d+',
-                      '<s>': '(5|10|15|20|25|30)', '<platformId>': r'[A-Za-z0-9_.\-]{1,64}'}
+                      '<s>': '(5|10|15|20|25|30)', '<platformId>': r'[A-Za-z0-9_.\-]{1,64}',
+                      # TASK-311: lines:<srcId>:geo:<idx>:<x1>_<y1>_<x2>_<y2>
+                      '<idx>': r'\d+', '<x1>': r'\d+', '<y1>': r'\d+', '<x2>': r'\d+', '<y2>': r'\d+'}
                 # TASK-233: '<a|b|c>' = one of the listed words
                 pat = ''.join(ph.get(x, '(' + x[1:-1] + ')' if x.startswith('<') and '|' in x else re.escape(x))
                               for x in re.split(r'(<[^>]+>)', toks[0]))
@@ -1942,12 +1945,20 @@ def first30_row(r):
     return r['row'].startswith(('`load:', '`ctx:', '`f30:'))
 
 
+def gaps_row(r):
+    # TASK-311: rows only the telemetry_gaps scenario hits (it injects the JS errors)
+    return r['row'].startswith('`error:js') or (r['kind'] == 'facade' and r['fn'] == 'addErrorEvent')
+
+
 def telemetry_coverage(logs, editor=False, first30=False):
     # TASK-232: editor: rows are covered by telemetry_editor's own log (editor=True), all other rows by levels + ui
     # TASK-236: editor=None = every catalogue row (editor:/edit: included) against all the logs given
     # TASK-241: first-30 rows only with first30=True (editor=None: every row incl. load:/ctx:/f30:; editor=True/False:
     # only those rows); without it they are left out, as before TASK-241
     rows = [r for r in telemetry_doc_ids() if first30_row(r) == bool(first30) or (first30 and editor is None)]
+    # TASK-311: JS-error rows only against a run with the telemetry_gaps log (injected errors)
+    if 'telemetry_gaps' not in logs:
+        rows = [r for r in rows if not gaps_row(r)]
     rows = [r for r in rows if first30_row(r) or editor is None or r['row'].startswith(('`editor:', '`edit:')) == editor]
     out = []
     for r in rows:
@@ -4775,6 +4786,382 @@ def sc_editor_drafts(page, info):
         raise RuntimeError('editor_drafts failed: %s telemetry=%s errors=%s' % (info['drafts'], tj['pass'], errors + errs_e))
 
 
+# TASK-311: telemetry gaps. Part 1 (one page, none backend, page.clock paused before navigation, F30Visitor steps it):
+# attempt durations (offmap from the physics, restart 4.00 s / skip 3.00 s / abandon 5.00 s scripted from the attempt's
+# start, win from the physics), line geometry (a placed line and an accepted drag, mouse), a 1300+ s session
+# (TELEMETRY.tick through the game loop, page.clock.fast_forward 900 ms frames, a 60 s pause-menu stretch that must not
+# count), injected JS errors (4 identical window errors: the 4th suppressed; 1 unhandled rejection), then a synthetic
+# pagehide (+ a second one: nothing more). A second page throws 105 distinct errors (100 sent, 5 suppressed).
+# Part 2 (real clock): session_end per facade session id across a reload, a navigation away + back (bfcache if the
+# browser keeps the page), a synthetic bfcache hide/show, a duplicate pagehide and a normal close (runBeforeUnload);
+# the none backend's startSession / endSession are recorded with ANALYTICS.sessionId() into localStorage by an init
+# script, read back with context.storage_state() after every page closed. Writes gaps.json and session_end.json.
+GAPS_LOG_JS = "() => ANALYTICS.debugLog.map(e => [e.t, e.sid, e.fn, ...e.args.map(a => a === undefined ? null : a)])"
+GAPS_ATTEMPT_START_JS = "Math.round(TELEMETRY.attempt().t0 - performance.now() + TELEMETRY.sinceT0())"
+GAPS_LINE_JS = "(() => { const l = lines.filter(l => l.type == 'player'); return l.map(l => [l.posX, l.posY, l.posX2, l.posY2, l.telemetryIdx ?? null]) })()"
+GAPS_SESSIONS_KEY = '__gaps_sessions'
+GAPS_SESSION_INIT = """(() => {
+    const KEY = '%s'
+    function rec(kind, extra) {
+        try {
+            const L = JSON.parse(localStorage.getItem(KEY) || '[]')
+            const nav = (performance.getEntriesByType('navigation')[0] || {}).type || null
+            L.push(Object.assign({kind, sid: typeof ANALYTICS == 'undefined' ? null : ANALYTICS.sessionId(), nav, t: Date.now()}, extra || {}))
+            localStorage.setItem(KEY, JSON.stringify(L))
+        } catch (e) {}
+    }
+    window.addEventListener('pageshow', e => rec('pageshow', {persisted: e.persisted}), true)
+    window.addEventListener('pagehide', e => rec('pagehide', {persisted: e.persisted}), true)
+    let backend
+    Object.defineProperty(window, 'ANALYTICS_BACKEND', {configurable: true, get: () => backend, set(b) {
+        backend = b
+        const s = b.startSession, e = b.endSession
+        b.startSession = function() { rec('startSession'); return s.apply(this, arguments) }
+        b.endSession = function() { rec('endSession'); return e.apply(this, arguments) }
+    }})
+})()""" % GAPS_SESSIONS_KEY
+
+
+def gaps_wait_log(p, js, limit=5.0):
+    t1 = time.time()
+    while not p.evaluate(js):
+        if time.time() - t1 > limit:
+            raise RuntimeError('gaps: %s not reached in %.0f s' % (js, limit))
+        p.clock.run_for(1)
+        time.sleep(0.02)
+
+
+def gaps_design(log, prefix):
+    return [e for e in log if e[2] == 'addDesignEvent' and str(e[3]).startswith(prefix)]
+
+
+def gaps_part1(page, errors):
+    out = {'timeline': None}
+    with telemetry_page(page, errors, init=F30_CLOCK_INIT, wait_boot=False, has_touch=True) as p:
+        v = F30Visitor(p)
+        if p.evaluate("levels[thisLevel].srcId") != 1:
+            raise RuntimeError('gaps: boot did not open srcId 1')
+        (x1, y1), (x2, y2) = LINE_X
+        a1 = p.evaluate(GAPS_ATTEMPT_START_JS)
+        v.at(1000, 'line point 1')
+        v.click(x1, y1)
+        v.at(1500, 'line point 2 (auto-run)')
+        v.move(x2, y2)
+        v.click(x2, y2)
+        placed = p.evaluate(GAPS_LINE_JS)
+        v.wait_for("TELEMETRY.attempt().n == 2 && !levelStarted", 30000, step=16, label='off-map')
+        a2 = p.evaluate(GAPS_ATTEMPT_START_JS)
+        v.at(a2 + 3500, 'play box (run)')
+        v.click(*p.evaluate(PLAY_ICON_JS))
+        v.at(a2 + 4000, 'HUD restart (4.00 s into attempt 2)')
+        if not p.evaluate("restartIconVisible()"):
+            raise RuntimeError('gaps: restart box hidden')
+        v.click(*box_centre(p, "restartIconRect()"))
+        a3 = p.evaluate(GAPS_ATTEMPT_START_JS)
+        if a3 != a2 + 4000:
+            raise RuntimeError('gaps: attempt 3 did not start at the restart click (%s)' % a3)
+        v.at(a3 + 1000, 'drag the line end')
+        v.down(x2, y2)
+        v.at(a3 + 1200)
+        p.mouse.move(*to_client(p, x2 - 60, y2 + 20), steps=4)
+        v.at(a3 + 1400, 'drop')
+        p.mouse.up()
+        dragged = p.evaluate(GAPS_LINE_JS)
+        v.at(a3 + 2000, 'menu icon')
+        v.click(*p.evaluate(MENU_ICON_JS))
+        v.at(a3 + 3000, "'skip level' (3.00 s into attempt 3)")
+        v.click(*p.evaluate(menu_btn_js('pause', 'skip level')))
+        if p.evaluate("levels[thisLevel].srcId") != 3 or p.evaluate("drawMenu"):
+            raise RuntimeError('gaps: skip level did not open srcId 3')
+        a4 = p.evaluate(GAPS_ATTEMPT_START_JS)
+        v.at(a4 + 4000, 'menu icon')
+        v.click(*p.evaluate(MENU_ICON_JS))
+        v.at(a4 + 5000, "'Levels' (abandon, 5.00 s into attempt 4)")
+        v.click(*p.evaluate(LEVELS_BUTTON_JS))
+        if not p.evaluate("drawMap"):
+            raise RuntimeError('gaps: map not open')
+        t = v.now()
+        v.at(t + 500, 'map slot level 1 (select)')
+        v.click(*p.evaluate(LEVEL_POINT_JS, 0))
+        play = p.evaluate("mapCardLayout(0).play")
+        v.at(t + 1000)
+        v.move(play[0], play[1])
+        v.at(t + 1500, 'card play (level 1)')
+        v.click(play[0], play[1])
+        if p.evaluate("drawMap") or p.evaluate("levels[thisLevel].srcId") != 1:
+            raise RuntimeError('gaps: card play did not open srcId 1')
+        a5 = p.evaluate(GAPS_ATTEMPT_START_JS)
+        v.at(a5 + 2000, 'play box (run), ball on the flag')
+        v.click(*p.evaluate(PLAY_ICON_JS))
+        p.evaluate("() => { const L = curLevel(); ball.posX = L.flagX + (flag[2][0] + flag[3][0]) / 2; ball.posY = L.flagY + (flag[2][1] + flag[3][1]) / 2; ball.speedX = ball.speedY = 0 }")
+        w = v.wait_for("levelCompletedWindow", a5 + 30000, step=16, label='win')
+        v.at(f30_next(w), 'completion window restart')
+        v.click(*p.evaluate(WIN_RESTART_JS))
+        if p.evaluate("levelCompletedWindow"):
+            raise RuntimeError('gaps: completion window restart did not close it')
+        # long session: 900 ms fast-forward frames (TELEMETRY.tick counts one frame up to 1 s)
+        ff = {'frames': 0, 'menuFrames': 0}
+        t_long = v.now()
+        v.timeline.append([t_long, 'long play: fast_forward 900 ms frames'])
+        while p.evaluate("TELEMETRY.playSeconds()") < 640:
+            p.clock.fast_forward(900)
+            ff['frames'] += 1
+        v.timeline.append([v.now(), 'menu icon (60 s in the pause menu)'])
+        v.click(*p.evaluate(MENU_ICON_JS))
+        if not p.evaluate("drawMenu"):
+            raise RuntimeError('gaps: pause menu not open')
+        play_in_menu = p.evaluate("TELEMETRY.playSeconds()")
+        for _ in range(67):
+            p.clock.fast_forward(900)
+            ff['menuFrames'] += 1
+        play_after_menu = p.evaluate("TELEMETRY.playSeconds()")
+        v.timeline.append([v.now(), "'resume'"])
+        v.click(*p.evaluate(PAUSE_RESUME_JS))
+        while p.evaluate("TELEMETRY.playSeconds()") < 1250:
+            p.clock.fast_forward(900)
+            ff['frames'] += 1
+        while v.now() < 1300000:
+            p.clock.fast_forward(900)
+            ff['frames'] += 1
+        v.timeline.append([v.now(), 'session past 1300 s'])
+        # injected errors: a served script gaps_inject.js throws at its line 2 (4 times: 3 sent, the 4th suppressed);
+        # gaps_reject.js leaves an unhandled rejection created at its line 2. Script tags run as real tasks (a throw
+        # from a fake-clock timer is rethrown by the clock instead of reaching window 'error').
+        p.route('**/gaps_inject.js*', lambda route: route.fulfill(content_type='text/javascript',
+                body="// TASK-311 injected error\nthrow new Error('gaps injected error')\n"))
+        p.route('**/gaps_reject.js*', lambda route: route.fulfill(content_type='text/javascript',
+                body="// TASK-311 injected rejection\nPromise.reject(new Error('gaps injected rejection'))\n"))
+        for i in range(4):
+            try:
+                p.add_script_tag(url='gaps_inject.js?n=%d' % i)
+            except Exception:
+                pass
+            gaps_wait_log(p, "() => TELEMETRY.jsErrors().sent + TELEMETRY.jsErrors().suppressed >= %d" % (i + 1))
+        p.add_script_tag(url='gaps_reject.js')
+        gaps_wait_log(p, "() => TELEMETRY.jsErrors().sent + TELEMETRY.jsErrors().suppressed >= 5")
+        play_before_hide = p.evaluate("TELEMETRY.playSeconds()")
+        v.timeline.append([v.now(), 'pagehide (synthetic)'])
+        # debugLog keeps 500 entries: count per fn in the page around each pagehide
+        count_js = "() => { const c = {}; for (const e of ANALYTICS.debugLog) c[e.fn] = (c[e.fn] || 0) + 1; return [ANALYTICS.debugLog.length, ANALYTICS.debugLog[ANALYTICS.debugLog.length - 1].t, c] }"
+        c0 = p.evaluate(count_js)
+        p.evaluate(F30_PAGEHIDE_JS)
+        c1 = p.evaluate(count_js)
+        p.evaluate(F30_PAGEHIDE_JS)
+        c2 = p.evaluate(count_js)
+        out.update({
+            'log': p.evaluate(GAPS_LOG_JS), 'hideCounts': [c0, c1, c2],
+            'attemptStarts': {'a1': a1, 'a2': a2, 'a3': a3, 'a4': a4, 'a5': a5}, 'win': w,
+            'linesPlaced': placed, 'linesDragged': dragged, 'drawn': {'place': [x1, y1, x2, y2], 'drag': [x1, y1, x2 - 60, y2 + 20]},
+            'playInMenu': play_in_menu, 'playAfterMenu': play_after_menu, 'playBeforeHide': play_before_hide,
+            'sinceT0End': v.now(), 'ff': ff, 'timeline': v.timeline, 'jsErrors': p.evaluate("TELEMETRY.jsErrors()"),
+            'longStart': t_long})
+    return out
+
+
+def gaps_cap(page, errors):
+    with telemetry_page(page, errors) as p:
+        p.add_script_tag(content="window.__gapsThrowN = function(i) { throw new Error('gaps distinct error ' + i) }")
+        for i in range(105):
+            try:
+                p.add_script_tag(content="__gapsThrowN(%d)" % i)
+            except Exception:
+                pass
+        p.wait_for_function("TELEMETRY.jsErrors().sent + TELEMETRY.jsErrors().suppressed >= 105", timeout=15000, polling=50)
+        p.evaluate(F30_PAGEHIDE_JS)
+        log = p.evaluate(GAPS_LOG_JS)
+        errs = p.evaluate("TELEMETRY.jsErrors()")
+    ev = gaps_design(log, 'error:js:')
+    sup = [e for e in log if e[2] == 'addDesignEvent' and e[3] == 'error:js:suppressed']
+    res = {'thrown': 105, 'sent': errs['sent'], 'suppressed': errs['suppressed'],
+           'errorJsEvents': len([e for e in ev if e[3] == 'error:js:error']),
+           'addErrorEvent': len([e for e in log if e[2] == 'addErrorEvent']),
+           'suppressedEvent': sup[0][4] if sup else None}
+    res['pass'] = res['sent'] == res['errorJsEvents'] == res['addErrorEvent'] == 100 and res['suppressed'] == 5 == res['suppressedEvent']
+    return res
+
+
+def gaps_check(r, cap):
+    log = r['log']
+    checks = {}
+    # play time
+    ms = [e[4] for e in log if e[2] == 'addDesignEvent' and e[3] == 'session:play_seconds']
+    total = [e[4] for e in log if e[2] == 'addDesignEvent' and e[3] == 'session:play_total']
+    # active time from the script: t0..pagehide minus the non-play stretches (pause menu, map, completion window),
+    # each measured at the script's own action times (sinceT0); frames quantize each edge by <= 16 ms
+    tl = {label: t for t, label in r['timeline']}
+    menu_stretch = r['playAfterMenu'] - r['playInMenu']
+    play = {'milestones': ms, 'milestonesExpected': [30, 60, 120, 300, 600, 1200], 'playTotal': total,
+            'playSecondsAtHide': r['playBeforeHide'], 'menuStretchCounted': menu_stretch,
+            'sessionSeconds': r['sinceT0End'] / 1000}
+    non_play = []
+    a3, a4, a5 = r['attemptStarts']['a3'], r['attemptStarts']['a4'], r['attemptStarts']['a5']
+    non_play.append(['pause menu before skip', a3 + 2000, a3 + 3000])
+    non_play.append(['pause menu + map before card play', a4 + 4000, a5])
+    non_play.append(['completion window', r['win'], f30_next(r['win'])])
+    t_menu = [t for t, l in r['timeline'] if l.startswith('menu icon (60 s')][0]
+    t_res = [t for t, l in r['timeline'] if l == "'resume'"][0]
+    non_play.append(['pause menu 60 s', t_menu, t_res])
+    t_hide = [t for t, l in r['timeline'] if l.startswith('pagehide')][0]
+    active = (t_hide - sum(b - a for _, a, b in non_play)) / 1000
+    play['nonPlay'] = non_play
+    play['activeExpected'] = round(active, 2)
+    play['tolerance'] = 0.02 * (2 * len(non_play) + 1)
+    checks['milestones'] = ms == play['milestonesExpected']
+    checks['playTotalOnce'] = len(total) == 1
+    checks['playTotalEqualsActive'] = bool(total) and abs(total[0] - active) <= play['tolerance'] and abs(total[0] - round(r['playBeforeHide'], 2)) < 0.006
+    checks['menuNotCounted'] = menu_stretch == 0
+    checks['session1300'] = r['sinceT0End'] >= 1300000
+    # end reasons
+    def first(id_, after=0):
+        for i, e in enumerate(log):
+            if i >= after and e[2] == 'addDesignEvent' and e[3] == id_:
+                return i, e
+        return None, None
+    starts = [i for i, e in enumerate(log) if e[2] == 'addProgressionEvent' and e[3] == 'Start']
+    st = r['attemptStarts']
+    want = {'offmap': ('level:1:fail:offmap', None), 'restart': ('level:1:restart', 4.0), 'skip': ('level:1:skip', 3.0),
+            'abandon': ('level:3:abandon', 5.0), 'win': ('level:1:win', None)}
+    ends = {}
+    for reason, (rid, scripted) in want.items():
+        i, e = first(rid)
+        sid = rid.split(':')[1]
+        j, es = first('level:%s:end_seconds:%s' % (sid, reason))
+        # the attempt's Start: the last progression Start of this srcId before the reason event
+        k = max([s for s in starts if s < (i if i is not None else 0) and log[s][4] == 'L' + sid] or [None], key=lambda x: -1 if x is None else x)
+        by_log = round((log[i][0] - log[k][0]) / 1000, 2) if None not in (i, k) else None
+        ends[reason] = {'event': e, 'endSeconds': es, 'scripted': scripted, 'fromLogTimes': by_log}
+        exp = scripted if scripted is not None else by_log
+        val_ok = es is not None and exp is not None and abs(es[4] - exp) < 0.011
+        if reason != 'win':
+            val_ok = val_ok and e is not None and e[4] == es[4]
+        if scripted is not None:
+            val_ok = val_ok and by_log is not None and abs(by_log - scripted) < 0.011
+        ends[reason]['pass'] = bool(val_ok)
+    checks['endReasons'] = all(x['pass'] for x in ends.values())
+    end_counts = {}
+    for e in log:
+        if e[2] == 'addDesignEvent' and ':end_seconds:' in str(e[3]):
+            end_counts[e[3]] = end_counts.get(e[3], 0) + 1
+    # geo
+    geo = [e for e in log if e[2] == 'addDesignEvent' and re.match(r'^lines:\d+:geo:', str(e[3]))]
+    pl, dr = r['drawn']['place'], r['drawn']['drag']
+    gw = [('lines:1:geo:1:%d_%d_%d_%d' % tuple(pl), round(math.hypot(pl[2] - pl[0], pl[3] - pl[1]), 2)),
+          ('lines:1:geo:1:%d_%d_%d_%d' % tuple(dr), round(math.hypot(dr[2] - dr[0], dr[3] - dr[1]), 2))]
+    game = [r['linesPlaced'][0][:4], r['linesDragged'][0][:4]]
+    checks['geo'] = [[e[3], e[4]] for e in geo[:2]] == [list(x) for x in gw] and [[round(c) for c in g] for g in game] == [pl, dr]
+    geo_res = {'events': geo, 'expectedFromDrawn': gw, 'gameLines': game}
+    # errors
+    errs = [e for e in log if e[2] == 'addErrorEvent']
+    js = [e for e in log if e[2] == 'addDesignEvent' and str(e[3]).startswith('error:js:')]
+    msgs = [e[4] for e in errs]
+    checks['errorReported'] = msgs.count('Error: gaps injected error @ gaps_inject.js:2') == 3
+    checks['rejectionReported'] = msgs.count('Error: gaps injected rejection @ gaps_reject.js:2') == 1
+    checks['errorJsEvents'] = [[e[3], e[4]] for e in js if e[3] != 'error:js:suppressed'] == [
+        ['error:js:error', 1], ['error:js:error', 2], ['error:js:error', 3], ['error:js:promise', 4]]
+    checks['fourthSuppressed'] = [[e[3], e[4]] for e in js if e[3] == 'error:js:suppressed'] == [['error:js:suppressed', 1]] and r['jsErrors']['suppressed'] == 1
+    checks['errorMessagesMax200'] = all(len(m) <= 200 for m in msgs)
+    checks['errorCap100'] = cap['pass']
+    # pagehide: once per session
+    c0, c1, c2 = r['hideCounts']
+    # the 1st pagehide ends the session once; the 2nd (same session) adds no endSession and no game event (only the
+    # facade flush, which ends nothing)
+    second = {k: c2[2].get(k, 0) - c1[2].get(k, 0) for k in set(c1[2]) | set(c2[2])}
+    checks['pagehideOnce'] = (c1[2].get('endSession', 0) - c0[2].get('endSession', 0) == 1
+                              and all(v == 0 for k, v in second.items() if k != 'flush'))
+    # ids GA-safe
+    bad = [e[3] for e in log if e[2] == 'addDesignEvent' and not (len(str(e[3]).split(':')) <= 5 and all(
+        re.match(r'^[A-Za-z0-9_.-]{1,64}$', s) for s in str(e[3]).split(':')) and (e[4] is None or isinstance(e[4], (int, float))))]
+    checks['idsGaSafe'] = not bad
+    return {'pass': all(checks.values()), 'checks': checks, 'play': play, 'ends': ends, 'endSecondsCounts': end_counts,
+            'geo': geo_res, 'errors': {'addErrorEvent': errs, 'errorJs': js, 'state': r['jsErrors'], 'cap': cap},
+            'badIds': bad, 'pagehideCounts': {'before': c0[2], 'afterFirst': c1[2], 'secondAdded': second}, 'timeline': r['timeline'], 'attemptStarts': r['attemptStarts'], 'ff': r['ff']}
+
+
+def gaps_sessions(page, errors):
+    res = {'steps': []}
+    with telemetry_page(page, errors) as p:
+        ctx = p.context
+        ctx.add_init_script(GAPS_SESSION_INIT)
+        p.evaluate("k => localStorage.removeItem(k)", GAPS_SESSIONS_KEY)
+        reload_page(p)  # the first load ran without the init script (records nothing): the next load has it
+        res['steps'].append(['reload (first instrumented load)', p.evaluate("ANALYTICS.sessionId()")])
+        reload_page(p)
+        res['steps'].append(['reload', p.evaluate("ANALYTICS.sessionId()")])
+        other = p.url.replace('index.html', 'README.md')
+        p.evaluate("() => { window.__gapsMark = 1 }")  # survives only a real back/forward-cache restore
+        p.goto(other)
+        p.go_back()
+        p.wait_for_function(BOOT_JS)
+        frames(p, 3)
+        res['realBfcacheRestore'] = p.evaluate("window.__gapsMark === 1")
+        res['steps'].append(['navigate away + back (%s)' % ('bfcache restore' if res['realBfcacheRestore'] else 'fresh load: the browser did not keep the page'),
+                             p.evaluate("ANALYTICS.sessionId()")])
+        p.evaluate("() => { window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));"
+                   " window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})) }")
+        res['steps'].append(['synthetic bfcache hide + restore', p.evaluate("ANALYTICS.sessionId()")])
+        p.evaluate(F30_PAGEHIDE_JS)
+        res['steps'].append(['synthetic pagehide', p.evaluate("ANALYTICS.sessionId()")])
+        p.evaluate(F30_PAGEHIDE_JS)
+        res['steps'].append(['second synthetic pagehide (same session)', p.evaluate("ANALYTICS.sessionId()")])
+        p.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+        res['steps'].append(['synthetic bfcache restore after the end', p.evaluate("ANALYTICS.sessionId()")])
+        ga_close.close_page(p)
+        res['steps'].append(['normal close (runBeforeUnload)', None])
+        state = ctx.storage_state()
+    rec = []
+    for o in state.get('origins', []):
+        for item in o.get('localStorage', []):
+            if item['name'] == GAPS_SESSIONS_KEY:
+                rec = json.loads(item['value'])
+    per = {}
+    for e in rec:
+        if e['kind'] in ('startSession', 'endSession'):
+            d = per.setdefault(e['sid'], {'startSession': 0, 'endSession': 0})
+            d[e['kind']] += 1
+    res['records'] = rec
+    res['perSession'] = per
+    res['persistedPageshows'] = len([e for e in rec if e['kind'] == 'pageshow' and e.get('persisted')])  # incl. synthetic
+    res['navTypes'] = sorted({e['nav'] for e in rec if e['nav']})
+    res['sessions'] = len(per)
+    res['pass'] = bool(per) and len(per) >= 5 and all(d == {'startSession': 1, 'endSession': 1} for d in per.values()) \
+        and None not in per
+    return res
+
+
+def sc_telemetry_gaps(page, info):
+    errors = []
+    t1 = time.time()
+    r = gaps_part1(page, errors)
+    injected = [e for e in errors if 'gaps injected' in e]
+    other = [e for e in errors if 'gaps injected' not in e]
+    cap_errors = []
+    cap = gaps_cap(page, cap_errors)
+    cap['pageErrors'] = len([e for e in cap_errors if 'gaps distinct error' in e])
+    cap_other = [e for e in cap_errors if 'gaps distinct error' not in e]
+    gaps = gaps_check(r, cap)
+    gaps['injectedPageErrors'] = injected
+    gaps['otherErrors'] = other + cap_other
+    gaps['checks']['noOtherErrors'] = not gaps['otherErrors']
+    gaps['pass'] = all(gaps['checks'].values())
+    gaps['fullLog'] = r['log']
+    gaps['seconds'] = round(time.time() - t1, 1)
+    TELEMETRY_LOGS['telemetry_gaps'] = [[e[2]] + e[3:] for e in r['log']]
+    s_errors = []
+    sess = gaps_sessions(page, s_errors)
+    sess['errors'] = s_errors
+    sess['pass'] = sess['pass'] and not s_errors
+    with open(os.path.join(OUT_DIR, 'gaps.json'), 'w') as f:
+        json.dump(gaps, f, separators=(',', ':'))
+    with open(os.path.join(OUT_DIR, 'session_end.json'), 'w') as f:
+        json.dump(sess, f, separators=(',', ':'))
+    info['telemetry'] = {'gapsPass': gaps['pass'], 'checks': gaps['checks'], 'sessionEndPass': sess['pass'],
+                         'sessions': sess['perSession']}
+    if not gaps['pass']:
+        raise RuntimeError('telemetry gaps failed: %s (gaps.json)' % [k for k, v in gaps['checks'].items() if not v])
+    if not sess['pass']:
+        raise RuntimeError('session_end failed (session_end.json): %s' % sess['perSession'])
+
+
 SCENARIOS = {
     'start': sc_start,
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
@@ -4848,6 +5235,7 @@ SCENARIOS = {
     'telemetry_first30': sc_telemetry_first30,
     'telemetry_bigclose': sc_telemetry_bigclose,  # TASK-286
     'telemetry_hidedrop': sc_telemetry_hidedrop,  # TASK-290
+    'telemetry_gaps': sc_telemetry_gaps,  # TASK-311
     'menu_layout': sc_menu_layout,
     'map_editor': sc_map_editor,  # TASK-258
     'font_fit': sc_font_fit,  # TASK-263

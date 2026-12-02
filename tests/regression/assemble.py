@@ -56,6 +56,18 @@ for i, sh in enumerate(shard_sc):
         out.append('  editor_drafts cases: ' + ' '.join(f'{k}={c.get("pass")}' for k, c in sorted(cs.items())) + f' consoleErrors={dj.get("consoleErrors")}')
         chk(dj.get('pass') is True and sorted(cs) == list('abcde') and all(c.get('pass') is True for c in cs.values()),
             f'editor_drafts (shoot_s{i}/drafts.json) pass={dj.get("pass")} cases {len(cs)}/5')
+# TASK-311: telemetry gaps (shoot scenario telemetry_gaps: gaps.json checks, session_end.json one end per session id)
+for i, sh in enumerate(shard_sc):
+    if 'telemetry_gaps' in sh:
+        gj, sj = {}, {}
+        try: gj = json.load(open(f'{D}/shoot_s{i}/gaps.json'))
+        except Exception: pass
+        try: sj = json.load(open(f'{D}/shoot_s{i}/session_end.json'))
+        except Exception: pass
+        ck = gj.get('checks', {})
+        out.append('  telemetry_gaps checks: ' + ' '.join(f'{k}={v}' for k, v in ck.items()) + f' sessions={sj.get("perSession")}')
+        chk(gj.get('pass') is True and ck and all(ck.values()) and sj.get('pass') is True,
+            f'telemetry_gaps (shoot_s{i}/gaps.json pass={gj.get("pass")} checks {sum(map(bool, ck.values()))}/{len(ck)}, session_end.json pass={sj.get("pass")})')
 wins = sorted([k for k, v in lv.items() if v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
 out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins))
 chk(sorted(wins) == sorted(levels) and len(lv) == len(levels), f'every levelNN wins: {len(wins)}/{len(levels)} (scenarios seen {len(lv)})')

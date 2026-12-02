@@ -281,7 +281,7 @@ function dragDrop(coords)
     }
     else
         endSet(l, d.end, c[0], c[1])
-    TELEMETRY.lineDragged(!err) // TASK-192: lines:<srcId>:drag, 1 accepted / 0 rejected
+    TELEMETRY.lineDragged(!err, l) // TASK-192: lines:<srcId>:drag, 1 accepted / 0 rejected (TASK-311: + geo)
     // the idle trail (js/bounce.js) is recomputed from the final lines (state signature changes)
     playerSel = d.li
     linesSaveDraft() // TASK-185 (js/linestore.js)

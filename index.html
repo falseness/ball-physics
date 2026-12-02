@@ -367,7 +367,7 @@
                     if (!addNewLine(coords))
                         return
                     line = false
-                    TELEMETRY.linePlaced() // TASK-192
+                    TELEMETRY.linePlaced(lines[lines.length - 1]) // TASK-192 (TASK-311: the Line, for lines:<srcId>:geo)
                     linesSaveDraft() // TASK-185: this level's draft lines (js/linestore.js)
                     bounce.cancel() // an unfinished preview job is dropped
                     if (linesK >= curLevel().lineK)
@@ -729,7 +729,7 @@
                 editorDraftSave() // TASK-309: the editor draft (also during a play-test)
                 TELEMETRY.editorAbandon() // TASK-232: editor:actions + editor:abandon while the editor is open
                 TELEMETRY.leave() // TASK-191: an unwon attempt is abandoned before the flush
-                TELEMETRY.pageHide() // TASK-192: session:levels_seen
+                TELEMETRY.pageHide() // TASK-192: session:levels_seen (TASK-311: + play_total, error:js:suppressed; once per session)
                 TELEMETRY.f30PageHide() // TASK-239: f30:<k>:leave + leave_step inside the first 30 s
                 ANALYTICS.flush()
                 ANALYTICS.sessionEnd()
@@ -766,10 +766,14 @@
                 document.addEventListener(type, function(e) { f30Pointer(e, false) }, {capture: true, passive: true})
             document.addEventListener('keydown', function() { TELEMETRY.f30Input() }, {capture: true, passive: true})
             // A page restored from the back/forward cache opens a new session
+            // TASK-311: ANALYTICS ends a session once and starts one only when none is open (one endSession per session id)
             window.addEventListener('pageshow', function(e)
             {
-                if (e.persisted)
+                if (e.persisted && !ANALYTICS.sessionOpen())
+                {
                     ANALYTICS.sessionStart()
+                    TELEMETRY.sessionRestarted() // TASK-311: play time, milestones and JS error counts per session
+                }
             })
             ANALYTICS.init({build: analyticsBuild()})
             ANALYTICS.sessionStart()

@@ -75,12 +75,14 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 | `level:<srcId>:win` | win, right after progression `Complete` | seconds from the attempt's first run to the win | TASK-191 |
 | `level:<srcId>:win_attempt` | win, after `win` | attempt number of the winning attempt | TASK-191 |
 | `level:<srcId>:first_win` | the user's first win of this level (once per user, from `bp.stats.v1`) | - | TASK-191 |
-| `level:<srcId>:fail:offmap` | the ball left the map (automatic restart follows) | - | TASK-191 |
-| `level:<srcId>:restart` | the player pressed a restart button (HUD, pause menu, completion window) | - | TASK-191 |
-| `level:<srcId>:abandon` | an unwon attempt was left: map opened, next level, page hide | - | TASK-191 |
-| `level:<srcId>:skip` | pause menu 'skip level' on an unwon attempt, sent in place of `abandon` (then progression `Fail`, then the next level's `Start` / `attempt` with reason `skip`); counts in `skips` of `bp.stats.v1`; the level stays unsolved | - | TASK-260 |
-| facade `startSession` | the page boots (`analyticsStart()`), and a page restored from the back/forward cache | - | TASK-190 |
-| facade `endSession` | `pagehide` (after `flush`) | - | TASK-190 |
+| `level:<srcId>:fail:offmap` | the ball left the map (automatic restart follows) | TASK-311: seconds since the attempt started (0.01; was -) | TASK-191 |
+| `level:<srcId>:restart` | the player pressed a restart button (HUD, pause menu, completion window) | TASK-311: seconds since the attempt started (the open attempt, or the last attempt of this level when it is already won; was -) | TASK-191 |
+| `level:<srcId>:abandon` | an unwon attempt was left: map opened, next level, page hide | TASK-311: seconds since the attempt started (was -) | TASK-191 |
+| `level:<srcId>:skip` | pause menu 'skip level' on an unwon attempt, sent in place of `abandon` (then progression `Fail`, then the next level's `Start` / `attempt` with reason `skip`); counts in `skips` of `bp.stats.v1`; the level stays unsolved | TASK-311: seconds since the attempt started (was -) | TASK-260 |
+| `level:<srcId>:end_seconds:<win\|offmap\|restart\|abandon\|skip>` | once when an attempt ends with that reason, right after the reason's own event (`win`: after `win_attempt` / `first_win`; the others: before `Fail`); an attempt that ends silently (editor opened, won attempt left) sends none | seconds since the attempt started (0.01; for `win` this is the whole attempt, while `level:<srcId>:win` keeps the time from the first run) | TASK-311 |
+| facade `startSession` | the page boots (`analyticsStart()`), and a page restored from the back/forward cache; TASK-311: only when no facade session is open (each start opens a new `ANALYTICS.sessionId()`) | - | TASK-190 |
+| facade `endSession` | `pagehide` (after `flush`); TASK-311: once per facade session: a second `pagehide` of the same session (or one after a reload's) delegates nothing | - | TASK-190 |
+| facade `addErrorEvent` | a JS error: window `error` or `unhandledrejection` (`ANALYTICS.error('error', message)`), at most 3 times per distinct message and 100 per session | `'<Error name>: <message> @ <file>:<line>'` cut to 200 chars | TASK-311 |
 | `ui:run:<ctx>` | the HUD play box starts or resumes the run | - | TASK-192 |
 | `ui:pause:<ctx>` | the HUD play box pauses the run | - | TASK-192 |
 | `ui:restart:<ctx>` | a restart button: HUD restart box, pause menu 'restart', completion window 'restart' (before the `level:` events) | - | TASK-192 |
@@ -103,9 +105,13 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 | `lines:<srcId>:drag` | a player line end is dragged and dropped | 1 = drop accepted, 0 = rejected (end put back) | TASK-192 |
 | `lines:<srcId>:reject_limit` | a click / tap on the field while the level's `lineK` limit is reached | - | TASK-192 |
 | `lines:<srcId>:used` | every run start (last line placed, play box run / resume) | player lines on the field | TASK-192 |
-| `session:play_seconds` | active play time reaches a milestone | 30, 60, 120, 300, 600 (each once per session) | TASK-192 |
+| `lines:<srcId>:geo:<idx>:<x1>_<y1>_<x2>_<y2>` | right after `lines:<srcId>:place` (`<idx>` = the place index) and after every accepted `lines:<srcId>:drag` (`<idx>` = the index the line was placed with, 0 = a line restored from storage); integer logical px of both ends after the action (negative clamped to 0) | line length in logical px (0.01) | TASK-311 |
+| `session:play_seconds` | active play time reaches a milestone | 30, 60, 120, 300, 600, TASK-311: then every further 600 (1200, 1800, ...); each once per session | TASK-192 |
+| `session:play_total` | `pagehide`, after `levels_seen`; once per facade session | active play seconds this session (0.01; 0 = none) | TASK-311 |
 | `session:hide` | `visibilitychange` to hidden | - | TASK-192 |
-| `session:levels_seen` | `pagehide` (before `flush` / `endSession`) | distinct srcIds with an attempt this session | TASK-192 |
+| `session:levels_seen` | `pagehide` (before `flush` / `endSession`); TASK-311: once per facade session | distinct srcIds with an attempt this session | TASK-192 |
+| `error:js:<error\|promise>` | right after the facade `addErrorEvent` of a reported JS error (`error` = window `error`, `promise` = `unhandledrejection`) | JS errors reported so far this session, this one included | TASK-311 |
+| `error:js:suppressed` | `pagehide`, after `play_total`, when this session had errors over the caps (a 4th+ copy of a message, or over 100 errors) | errors not reported this session | TASK-311 |
 | `editor:open:<ctx>:<from>` | the editor opens; `<from>` = `menu` (pause menu button), `win` (completion window button) or `map` (the route map's `editor` button, TASK-258: a blank level, so `<ctx>` = `new` for every `editor:` event of that session; its `exit` returns to the map and changes no level) | - | TASK-232 |
 | `editor:sum:<ctx>:<h>:lines` | level summary at `play`, `export` and `exit`, before the action | level lines | TASK-232 |
 | `editor:sum:<ctx>:<h>:portals` | same moment, after `lines` | portals (0 or 2) | TASK-232 |
@@ -143,8 +149,34 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 | `edit:<h>:<speed_on\|speed_off>` | play-test: the HUD speed box | - | TASK-235 |
 | `edit:<h>:back` | play-test: back to the editor (HUD `edit` box, completion window `editor`, pause menu `editor`) | - | TASK-235 |
 
-Order on a restart: `restart`, then `Fail` (only for an unwon attempt), then `Start` + `attempt`.
-Order on an off-map: `fail:offmap`, `Fail`, then `Start` + `attempt`.
+Order on a restart: `restart`, then `end_seconds:restart` + `Fail` (only for an unwon attempt), then `Start` + `attempt`.
+Order on an off-map: `fail:offmap`, `end_seconds:offmap`, `Fail`, then `Start` + `attempt`.
+
+### Gaps closed (TASK-311)
+
+Changes to existing events: `fail:offmap`, `restart`, `abandon` and `skip` now carry a value (seconds since the
+attempt started, rounded to 0.01; before: none); `session:play_seconds` goes on after 600 s every further 600 s;
+`session:levels_seen` and the facade `endSession` are sent once per facade session (a duplicate `pagehide` sent them
+again before); a page restored from the back/forward cache counts play time, milestones and JS errors from zero for
+its new session. New: `end_seconds`, `lines:<srcId>:geo`, `session:play_total`, `addErrorEvent` + `error:js:*`.
+
+Sessions: `analytics.js` keeps a facade session `{id, open}`. `sessionStart()` opens one with a new id
+(`ANALYTICS.sessionId()`, `<page token>-<n>`) only when none is open; `sessionEnd()` ends it once. `pagehide` ends
+it (normal close, reload, navigation, entering the back/forward cache), `pageshow` with `persisted` opens the next one
+(`TELEMETRY.sessionRestarted()`). So every session id gets exactly one `endSession`, whatever mix of reload, bfcache
+restore and repeated `pagehide` happens. `debugLog` entries carry `sid` (the session id at the call).
+
+JS errors: `js/telemetry.js` adds window `error` and `unhandledrejection` listeners when it loads. The message is
+`'<name>: <message> @ <file base name>:<line>'` (a rejection takes the first location of `reason.stack`), cut to
+200 chars. Each distinct message is reported at most 3 times and at most 100 errors per session; the rest are counted
+and sent at `pagehide` as `error:js:suppressed`. These caps are the only throttling of any event.
+
+Check: `python3 tests/visual/shoot.py --task TASK-NNN --scenarios telemetry_gaps` (page.clock, ~1 min) writes
+`gaps.json` (milestones up to 1200 in a 1300 s session, `play_total` = active time, the four valued reasons and
+`end_seconds` against scripted durations, geo against the drawn coordinates, injected errors and the caps) and
+`session_end.json` (start / end per session id across reload, back navigation, bfcache hide / restore, duplicate
+`pagehide` and a normal close). `tests/visual/telemetry_expected_311.py <run dir> --write` rewrote the levels / ui
+expected files from a run, changing only the events above.
 
 ## UI, line and session events (TASK-192)
 

@@ -24,8 +24,15 @@
 // are cut to 8000 characters. Calls never throw into the game: a throwing
 // backend is caught (one console.warn per method).
 //
-// debugLog keeps the last 500 sanitized calls as {t, fn, args} for tests;
-// dropped calls are not logged.
+// debugLog keeps the last 500 sanitized calls as {t, fn, args, sid} for tests
+// (sid = the facade session id at the call); dropped calls are not logged.
+//
+// Sessions (TASK-311): sessionStart() opens a session with a new id
+// (sessionId()) only when none is open, and sessionEnd() ends the open one
+// only once, so every session id gets exactly one endSession whatever mix of
+// pagehide, reload and back/forward-cache restore runs; a repeated start or
+// end is dropped (not logged, not delegated). sessionOpen() tells whether a
+// session is open.
 const ANALYTICS = (function()
 {
     const LOG_SIZE = 500
@@ -37,6 +44,10 @@ const ANALYTICS = (function()
     const SDK_NAME = 'ballphysics'
     const debugLog = []
     const warned = new Set()
+    // TASK-311: facade session {id, open}; id = '<page token>-<n>' (n = 1, 2, ... per page)
+    const PAGE_TOKEN = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+    let sessionN = 0
+    let session = {id: null, open: false}
 
     function segment(value)
     {
@@ -74,7 +85,7 @@ const ANALYTICS = (function()
     // a missing or throwing inner method is swallowed
     function delegate(fn, args)
     {
-        debugLog.push({t: Date.now(), fn, args})
+        debugLog.push({t: Date.now(), fn, args, sid: session.id})
         if (debugLog.length > LOG_SIZE)
             debugLog.splice(0, debugLog.length - LOG_SIZE)
         try
@@ -110,6 +121,8 @@ const ANALYTICS = (function()
     return {
         debugLog,
         sanitizeId: eventId,
+        sessionId() { return session.id },
+        sessionOpen() { return session.open },
 
         init: safe(function(config)
         {
@@ -117,14 +130,22 @@ const ANALYTICS = (function()
             delegate('initialize', [{build}])
         }),
 
+        // TASK-311: a new session id only when no session is open
         sessionStart: safe(function()
         {
+            if (session.open)
+                return
+            session = {id: PAGE_TOKEN + '-' + ++sessionN, open: true}
             delegate('startSession', [])
         }),
 
+        // TASK-311: once per session
         sessionEnd: safe(function()
         {
+            if (!session.open)
+                return
             delegate('endSession', [])
+            session.open = false
         }),
 
         // A hidden tab may be discarded without pagehide (TASK-908): deliver

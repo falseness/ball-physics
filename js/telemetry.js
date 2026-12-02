@@ -18,10 +18,14 @@
 //          level:<srcId>:win          value = seconds from the attempt's first run to the win
 //          level:<srcId>:win_attempt  value = attempt number of the winning attempt
 //          level:<srcId>:first_win    once per user (the first win in bp.stats.v1)
-//          level:<srcId>:fail:offmap
-//          level:<srcId>:restart      the player pressed a restart button
-//          level:<srcId>:abandon      left an unwon attempt (map, next level, page hide)
-//          level:<srcId>:skip         pause-menu 'skip level' on an unwon attempt (instead of abandon, TASK-260)
+//          level:<srcId>:fail:offmap  TASK-311: value = seconds since the attempt started (0.01)
+//          level:<srcId>:restart      the player pressed a restart button; TASK-311: value = seconds since the
+//                                     attempt (open, or the last one of this level, e.g. won) started
+//          level:<srcId>:abandon      left an unwon attempt (map, next level, page hide); TASK-311: value = seconds
+//          level:<srcId>:skip         pause-menu 'skip level' on an unwon attempt (instead of abandon, TASK-260);
+//                                     TASK-311: value = seconds
+//          level:<srcId>:end_seconds:<win|offmap|restart|abandon|skip>  TASK-311: once when an attempt ends with
+//                                     that reason (right after the reason's event), value = seconds since its start
 //
 // TASK-192: UI, line and session events (same facade, catalogue in docs/telemetry.md):
 //   ui:<name>:<ctx>            a button; ctx = 'L<srcId>' inside a level, 'map' on the route map; value: see ui()
@@ -30,9 +34,20 @@
 //   lines:<srcId>:drag         a player line end was dragged and dropped; value 1 = accepted, 0 = rejected
 //   lines:<srcId>:reject_limit a click on the field while the level's lineK limit is reached
 //   lines:<srcId>:used         value = player lines on the field, on every run start (run / resume)
-//   session:play_seconds       value = milestone (30, 60, 120, 300, 600) of active play time
+//   lines:<srcId>:geo:<idx>:<x1>_<y1>_<x2>_<y2>  TASK-311: every placed line (idx = its place index) and every accepted
+//                              drag (idx = the index it was placed with, 0 = a line restored from storage); integer
+//                              logical px of both ends after the action; value = line length (px, 0.01)
+//   session:play_seconds       value = milestone (30, 60, 120, 300, 600, then every further 600: 1200, 1800, ...)
+//   session:play_total         TASK-311: pagehide, value = active play seconds this session (0.01)
 //   session:hide               the page became hidden (visibilitychange)
 //   session:levels_seen        value = distinct srcIds that had an attempt this session (on pagehide)
+// TASK-311: session-end events (levels_seen, play_total, error:js:suppressed) go once per facade session
+// (ANALYTICS.sessionId); a page restored from the back/forward cache starts a new session with fresh play time,
+// milestones and error counts.
+// TASK-311: JS errors (window 'error' / 'unhandledrejection', installed when this file loads):
+//   ANALYTICS.error('error', '<message> @ <file>:<line>' cut to 200 chars), then
+//   error:js:<error|promise>   value = JS errors sent so far this session (this one included)
+//   error:js:suppressed        pagehide, value = errors not sent this session (> 3 of one message, or > 100 in all)
 // Nothing is sampled or rate-limited; touch input goes through the same handlers as the mouse.
 //
 // TASK-232: editor session and level summary events (catalogue in docs/telemetry.md), sent through editor(name, value)
@@ -123,8 +138,13 @@ const TELEMETRY = (function()
     let stats = {}
     let attempt = null // {srcId, n, t0, runAt, won, ended, placed}
     const PLAY_MILESTONES = [30, 60, 120, 300, 600]
+    const PLAY_EVERY = 600 // TASK-311: after the last milestone, one every further 600 s
     let playMs = 0        // active play time this session (tick)
-    let milestone = 0     // index of the next PLAY_MILESTONES entry
+    let milestone = 0     // index of the next milestone (playMilestone)
+    let sessionDone = null // TASK-311: ANALYTICS.sessionId whose session-end events were sent
+    // TASK-311: JS error caps
+    const ERR_PER_MESSAGE = 3, ERR_PER_SESSION = 100, ERR_MESSAGE = 200
+    let errs = {sent: 0, suppressed: 0, byMessage: {}}
     const seen = new Set() // srcIds with an attempt this session
 
     function now()
@@ -134,6 +154,12 @@ const TELEMETRY = (function()
     function secs(ms)
     {
         return Math.max(0.01, Math.round(ms / 10) / 100)
+    }
+    // TASK-311: milestone i in seconds: 30, 60, 120, 300, 600, 1200, 1800, ...
+    function playMilestone(i)
+    {
+        return i < PLAY_MILESTONES.length ? PLAY_MILESTONES[i]
+            : PLAY_MILESTONES[PLAY_MILESTONES.length - 1] + (i - PLAY_MILESTONES.length + 1) * PLAY_EVERY
     }
     function active()
     {
@@ -171,14 +197,22 @@ const TELEMETRY = (function()
     {
         return attempt && !attempt.ended ? attempt : null
     }
-    // end the open attempt: its time goes into seconds; status 'Fail' sends progression Fail, null sends nothing
-    function end(status)
+    // TASK-311: seconds since the attempt started (0.01)
+    function attemptSecs(a)
+    {
+        return secs(now() - a.t0)
+    }
+    // end the open attempt: its time goes into seconds; reason (win | offmap | restart | abandon | skip) sends
+    // level:<srcId>:end_seconds:<reason> (TASK-311); status 'Fail' sends progression Fail, null sends nothing
+    function end(status, reason)
     {
         const a = open()
         if (!a)
             return null
         a.ended = true
         entry(a.srcId).seconds = Math.round((entry(a.srcId).seconds + (now() - a.t0) / 1000) * 100) / 100
+        if (reason)
+            design(a.srcId, 'end_seconds:' + reason, attemptSecs(a))
         if (status)
             ANALYTICS.progression(status, 'L' + a.srcId)
         save()
@@ -192,9 +226,9 @@ const TELEMETRY = (function()
             return
         if (a.won)
             return void end(null)
-        design(a.srcId, 'abandon')
+        design(a.srcId, 'abandon', attemptSecs(a))
         ++entry(a.srcId).abandons
-        end('Fail')
+        end('Fail', 'abandon')
     }
     function start(reason)
     {
@@ -223,6 +257,14 @@ const TELEMETRY = (function()
     {
         if (active())
             ANALYTICS.design('lines:' + srcId() + ':' + name, value)
+    }
+    // TASK-311: lines:<srcId>:geo:<idx>:<x1>_<y1>_<x2>_<y2> (integer logical px), value = length
+    function lineGeo(l, idx)
+    {
+        if (!l || !active())
+            return
+        const c = [l.posX, l.posY, l.posX2, l.posY2].map(v => Math.max(0, Math.round(v)))
+        lineEvent('geo:' + idx + ':' + c.join('_'), Math.round(Math.hypot(l.posX2 - l.posX, l.posY2 - l.posY) * 100) / 100)
     }
     // active play: a level on screen (no map, menu, completion window, editor or play-test) in a visible page
     function playing()
@@ -629,7 +671,8 @@ const TELEMETRY = (function()
                 ANALYTICS.design('ui:' + name + ':' + ctxSegment(), value)
         },
         // line events (see the header); place() numbers the lines placed in the open attempt
-        linePlaced()
+        // l = the placed Line (TASK-311: geo; l.telemetryIdx = its place index for later drags)
+        linePlaced(l)
         {
             f30Step('point2') // TASK-239
             if (ptActive())
@@ -637,10 +680,25 @@ const TELEMETRY = (function()
             if (!active())
                 return
             const a = attempt && attempt.srcId === srcId() ? attempt : null
-            lineEvent('place', a ? ++a.placed : 1)
+            const idx = a ? ++a.placed : 1
+            lineEvent('place', idx)
+            if (l)
+            {
+                l.telemetryIdx = idx
+                lineGeo(l, idx)
+            }
         },
         lineDeleted() { f30Step('line_delete'); ptActive() ? ptEvent('line_delete') : lineEvent('delete') },
-        lineDragged(accepted) { f30Step('line_drag'); ptActive() ? ptEvent('line_drag', accepted ? 1 : 0) : lineEvent('drag', accepted ? 1 : 0) },
+        // l = the dragged Line after the drop (TASK-311: geo of an accepted drop)
+        lineDragged(accepted, l)
+        {
+            f30Step('line_drag')
+            if (ptActive())
+                return void ptEvent('line_drag', accepted ? 1 : 0)
+            lineEvent('drag', accepted ? 1 : 0)
+            if (accepted)
+                lineGeo(l, l && l.telemetryIdx || 0)
+        },
         lineRejectLimit() { f30Step('reject_limit'); lineEvent('reject_limit') },
         // frame time (ms, capped by the caller); counts only while playing(); sends every milestone crossed
         tick(ms)
@@ -648,14 +706,46 @@ const TELEMETRY = (function()
             if (!(ms > 0) || !playing())
                 return
             playMs += ms
-            while (milestone < PLAY_MILESTONES.length && playMs >= PLAY_MILESTONES[milestone] * 1000)
-                ANALYTICS.design('session:play_seconds', PLAY_MILESTONES[milestone++])
+            while (playMs >= playMilestone(milestone) * 1000)
+                ANALYTICS.design('session:play_seconds', playMilestone(milestone++))
         },
         playSeconds() { return playMs / 1000 },
         // visibilitychange to hidden
         hidden() { ANALYTICS.design('session:hide') },
-        // pagehide: distinct levels with an attempt this session
-        pageHide() { ANALYTICS.design('session:levels_seen', seen.size) },
+        // pagehide (before ANALYTICS.sessionEnd): distinct levels with an attempt, TASK-311: active play total and
+        // suppressed JS errors; once per facade session (a second pagehide of the same session sends nothing)
+        pageHide()
+        {
+            const sid = ANALYTICS.sessionId()
+            if (sid !== null && sid === sessionDone)
+                return
+            sessionDone = sid
+            ANALYTICS.design('session:levels_seen', seen.size)
+            ANALYTICS.design('session:play_total', Math.round(playMs / 10) / 100)
+            if (errs.suppressed > 0)
+                ANALYTICS.design('error:js:suppressed', errs.suppressed)
+        },
+        // TASK-311: a page restored from the back/forward cache (after ANALYTICS.sessionStart): a new session
+        // counts play time, milestones and JS errors from zero
+        sessionRestarted()
+        {
+            playMs = 0
+            milestone = 0
+            errs = {sent: 0, suppressed: 0, byMessage: {}}
+        },
+        // TASK-311: a JS error ('error' = window error, 'promise' = unhandled rejection); message already has file:line
+        jsError(kind, message)
+        {
+            const m = String(message).slice(0, ERR_MESSAGE)
+            const n = errs.byMessage[m] || 0
+            if (n >= ERR_PER_MESSAGE || errs.sent >= ERR_PER_SESSION)
+                return void ++errs.suppressed
+            errs.byMessage[m] = n + 1
+            ++errs.sent
+            ANALYTICS.error('error', m)
+            ANALYTICS.design('error:js:' + kind, errs.sent)
+        },
+        jsErrors() { return JSON.parse(JSON.stringify(errs)) },
         // the run starts (last line placed or the play box); an attempt without a run yet records the time.
         // players = player lines on the field -> lines:<srcId>:used
         run(players)
@@ -705,7 +795,7 @@ const TELEMETRY = (function()
             design(a.srcId, 'win_attempt', a.n)
             if (first)
                 design(a.srcId, 'first_win')
-            end(null)
+            end(null, 'win')
         },
         // after the automatic off-map restart: Fail + fail:offmap, then a new attempt (nothing behind a win window)
         offMap()
@@ -723,9 +813,9 @@ const TELEMETRY = (function()
             const a = open()
             if (!active() || !a || a.won)
                 return
-            design(a.srcId, 'fail:offmap')
+            design(a.srcId, 'fail:offmap', attemptSecs(a))
             ++entry(a.srcId).offmap
-            end('Fail')
+            end('Fail', 'offmap')
             start('offmap')
         },
         // after a restart button: 'restart' (+ Fail for an unwon attempt), then a new attempt
@@ -740,10 +830,11 @@ const TELEMETRY = (function()
             if (!active())
                 return
             const a = open(), id = a ? a.srcId : srcId()
-            design(id, 'restart')
+            const last = a || (attempt && attempt.srcId === id ? attempt : null) // TASK-311: a won attempt too
+            design(id, 'restart', last ? attemptSecs(last) : undefined)
             ++entry(id).restarts
             if (a && !a.won)
-                end('Fail')
+                end('Fail', 'restart')
             else
                 end(null)
             start('restart')
@@ -762,9 +853,9 @@ const TELEMETRY = (function()
             const a = open()
             if (!active() || !a || a.won)
                 return void end(null)
-            design(a.srcId, 'skip')
+            design(a.srcId, 'skip', attemptSecs(a))
             ++entry(a.srcId).skips
-            end('Fail')
+            end('Fail', 'skip')
         },
         // the editor opens: the attempt ends without an event
         close()
@@ -772,4 +863,45 @@ const TELEMETRY = (function()
             end(null)
         },
     }
+})()
+// TASK-311: JS errors -> ANALYTICS.error + error:js:<error|promise> (caps in TELEMETRY.jsError). The message gets
+// ' @ <file>:<line>' (file = the script's base name; for a rejection the first location of reason.stack, if any).
+const TELEMETRY_ERRORS = (function()
+{
+    function base(file)
+    {
+        return String(file || '').split(/[?#]/)[0].split('/').pop()
+    }
+    function stackPlace(stack)
+    {
+        const m = /([^\s()@]+):(\d+):\d+\)?\s*$/m.exec(String(stack || '').split('\n').slice(1).join('\n'))
+            || /([^\s()@]+):(\d+):\d+/.exec(String(stack || ''))
+        return m ? base(m[1]) + ':' + m[2] : ''
+    }
+    function report(kind, message, place)
+    {
+        try
+        {
+            TELEMETRY.jsError(kind, String(message || 'unknown') + (place ? ' @ ' + place : ''))
+        }
+        catch (e) {} // never throw from an error handler
+    }
+    function onError(e)
+    {
+        const err = e && e.error
+        // '<name>: <message>' from the Error object (browsers prefix e.message differently, e.g. 'Uncaught Error: ')
+        const message = err && typeof err == 'object' && err.message ? (err.name || 'Error') + ': ' + err.message
+            : e && e.message || 'unknown'
+        const place = e && e.filename ? base(e.filename) + ':' + (e.lineno || 0) : stackPlace(err && err.stack)
+        report('error', message, place)
+    }
+    function onRejection(e)
+    {
+        const r = e ? e.reason : undefined
+        const message = r && typeof r == 'object' && r.message ? (r.name || 'Error') + ': ' + r.message : String(r)
+        report('promise', message, stackPlace(r && r.stack))
+    }
+    window.addEventListener('error', onError)
+    window.addEventListener('unhandledrejection', onRejection)
+    return {onError, onRejection}
 })()
