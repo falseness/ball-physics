@@ -63,6 +63,9 @@ var ANALYTICS_BACKEND = (function()
     let listening = false
     // endSession ran: later calls are dropped until startSession()
     let ended = false
+    // TASK-316: endNow calls so far (pagehide); a hide-flush request sent
+    // before one is not restored when it fails (see sendStoreBatch)
+    let endCount = 0
     // Bytes a keepalive request may carry (browsers allow 64 KiB in flight)
     const KEEPALIVE_MAX = 60000
     // Bytes of keepalive bodies sent and not answered yet
@@ -373,6 +376,7 @@ var ANALYTICS_BACKEND = (function()
             return true
         }
         inFlight += size
+        const endsBefore = endCount
         const answered = request.then(r => r.text().then(text => [r.status, r.statusText, text]))
             .catch(() => [0, '', '']).then(a => { inFlight -= size; return a })
         answered.then(([status, statusText, text]) =>
@@ -380,8 +384,12 @@ var ANALYTICS_BACKEND = (function()
             // TASK-290: the hide flush (page still alive): a fetch that
             // rejected or an empty body is NoResponse to the SDK; the rows
             // go back as 'new' for its next timed send. pagehide (ending)
-            // keeps them out (no duplicates on the next visit)
-            if (!ending && !text)
+            // keeps them out (no duplicates on the next visit). TASK-316: so
+            // does a hide flush followed by pagehide (a reload or navigation
+            // hides the page first): the unloading page sees its keepalive
+            // fetch rejected (net::ERR_ABORTED) while the browser still
+            // delivers it, and a restore then re-sent those rows next visit
+            if (!ending && !text && endCount === endsBefore)
                 restore(picked)
             // the SDK's own answer handling (logs; its store has no row
             // marked with this batch id)
@@ -462,6 +470,7 @@ var ANALYTICS_BACKEND = (function()
 
     function endNow()
     {
+        endCount++
         if (ended)
             return
         if (!live)

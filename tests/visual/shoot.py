@@ -3353,7 +3353,7 @@ def sc_telemetry_first60(page, info):
            'valuesAfterReload': {k: vals_after.get(k) for k in FIRST30_ORDER}, 'orderOkAfterReload': order_ok_after,
            'consoleErrors': len(errors), 'errors': errors}
     seq['pass'] = bool(seq['matchExpected'] and seq['matchAfterReload'] and order_ok and order_ok_after
-                       and backend == 'none' and not errors)
+                       and backend == TELEMETRY_BACKEND and not errors)  # TASK-316: live_check runs it with gameanalytics
     # the new code reads / writes bp.first.v1 only through PLATFORM.storage: no localStorage in js/telemetry.js,
     # nor on the index.html lines that mention FIRST_STORE / loadMark / firstFrame
     src = open(os.path.join(ROOT, 'js', 'telemetry.js')).read()
@@ -5126,6 +5126,8 @@ def gaps_cap(page, errors):
             except Exception:
                 pass
         p.wait_for_function("TELEMETRY.jsErrors().sent + TELEMETRY.jsErrors().suppressed >= 105", timeout=15000, polling=50)
+        if TELEMETRY_STEP_HOOK:  # TASK-316: live_check lets the SDK's timer send the 200 error rows (over one keepalive batch)
+            TELEMETRY_STEP_HOOK(p, 'cap thrown')
         p.evaluate(F30_PAGEHIDE_JS)
         log = p.evaluate(GAPS_LOG_JS)
         errs = p.evaluate("TELEMETRY.jsErrors()")
@@ -5236,23 +5238,34 @@ def gaps_check(r, cap):
             'badIds': bad, 'pagehideCounts': {'before': c0[2], 'afterFirst': c1[2], 'secondAdded': second}, 'timeline': r['timeline'], 'attemptStarts': r['attemptStarts'], 'ff': r['ff']}
 
 
+def gaps_live_step(p):
+    # TASK-316: live_check (gameanalytics backend) waits here until the SDK's init answered: a page unloaded before
+    # that loses its queued events (they are kept in memory until the SDK is ready)
+    if TELEMETRY_STEP_HOOK:
+        TELEMETRY_STEP_HOOK(p, 'sessions load')
+
+
 def gaps_sessions(page, errors):
     res = {'steps': []}
     with telemetry_page(page, errors) as p:
         ctx = p.context
         ctx.add_init_script(GAPS_SESSION_INIT)
         p.evaluate("k => localStorage.removeItem(k)", GAPS_SESSIONS_KEY)
+        gaps_live_step(p)
         reload_page(p)  # the first load ran without the init script (records nothing): the next load has it
         res['steps'].append(['reload (first instrumented load)', p.evaluate("ANALYTICS.sessionId()")])
+        gaps_live_step(p)
         reload_page(p)
         res['steps'].append(['reload', p.evaluate("ANALYTICS.sessionId()")])
         other = p.url.replace('index.html', 'README.md')
         p.evaluate("() => { window.__gapsMark = 1 }")  # survives only a real back/forward-cache restore
+        gaps_live_step(p)
         p.goto(other)
         p.go_back()
         p.wait_for_function(BOOT_JS)
         frames(p, 3)
         res['realBfcacheRestore'] = p.evaluate("window.__gapsMark === 1")
+        gaps_live_step(p)
         res['steps'].append(['navigate away + back (%s)' % ('bfcache restore' if res['realBfcacheRestore'] else 'fresh load: the browser did not keep the page'),
                              p.evaluate("ANALYTICS.sessionId()")])
         p.evaluate("() => { window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));"

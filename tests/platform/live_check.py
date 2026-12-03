@@ -14,7 +14,15 @@ and stays past t0 + 60 s (TASK-312: f60 window) (heartbeats + end), then pagehid
 leaves at ~4 s (leave + leave_step). live.json 'first30' = the load:/ctx:/f60: design ids sent vs found in the tap
 (ids and counts, not values: the clock is real).
 
-Usage: python3 tests/platform/live_check.py --out DIR [--scenario telemetry_ui|telemetry_editor|telemetry_first30] [--build NAME] [--tap-dir DIR]
+With --scenario telemetry_gaps|telemetry_first60|telemetry_screens (TASK-316) shoot's own scenario runs (page.clock where it
+uses one) with the gameanalytics backend. These scenarios reload, open several pages and send more than debugLog's 500
+rows, so 'sent' is every addDesignEvent / addProgressionEvent the facade delegated on any page, captured as it happens
+(analytics.js served with a debugLog.push wrapper that calls the page binding __liveSent), not one page's final debugLog.
+A call made while the facade session is closed (after a pagehide's sessionEnd, e.g. the real close's session:hide
+after the scenario's synthetic pagehide) is not delivered by the gameanalytics backend (nothing is sent after
+endSession until startSession): such calls are listed in live.json 'sent.afterSessionEnd' and not counted as sent.
+
+Usage: python3 tests/platform/live_check.py --out DIR [--scenario telemetry_ui|telemetry_editor|telemetry_first30|telemetry_gaps|telemetry_first60|telemetry_screens] [--build NAME] [--tap-dir DIR]
   --build  stamped build (default 'live-<YYYYMMDD>' UTC); a preview uses e.g. 'livepre-<YYYYMMDD>' so its events
            stay out of the proof build's count
 Writes DIR/live.json and DIR/live_excerpt.jsonl (5 tap lines as recorded), DIR/sequence.json (telemetry_ui) or
@@ -26,6 +34,7 @@ pending ones logged) before the browser closes; live.json 'gaClose' has the coun
 Exit 0 only when every check passes.
 """
 import argparse
+import collections
 import datetime
 import json
 import os
@@ -44,7 +53,22 @@ GAME_CATEGORIES = ('design', 'progression')
 WAIT_STEPS = {'telemetry_ui': ('touch menu_open', 'map_close'),
               # editor open, nothing running: the SDK's timer sends the batch so far
               'telemetry_editor': ('export', 'import x3', 'portals'),
-              'telemetry_first30': ()}  # the first visitor's 60 s window already spans several SDK send timers
+              'telemetry_first30': (),  # the first visitor's 60 s window already spans several SDK send timers
+              # TASK-316: the cap page's 100 error:js + 100 error rows are more than one 60000-byte keepalive close batch
+              # can take (the rest would stay in that origin's store for a next visit that never comes): wait for the
+              # SDK's timed sends first
+              'telemetry_gaps': ('cap thrown',), 'telemetry_first60': (), 'telemetry_screens': ()}
+STEP_WAIT_MS = {'cap thrown': 30000}
+# TASK-316: telemetry_gaps reloads / navigates its sessions page right after boot: wait for the SDK to be ready first
+READY_STEPS = {'telemetry_gaps': ('sessions load',)}
+SDK_READY_JS = ("() => typeof gameanalytics === 'object' && !!gameanalytics.GameAnalytics"
+                " && !!gameanalytics.GameAnalytics.isRemoteConfigsReady()")
+# TASK-316: scenarios whose sent events are captured on every page by the __liveSent binding (CAPTURE_JS)
+CAPTURED = ('telemetry_gaps', 'telemetry_first60', 'telemetry_screens')
+CAPTURE_JS = ("\n;(function () { const L = ANALYTICS.debugLog, push = L.push;"
+              " L.push = function (...xs) { for (const x of xs) { if ((x.fn === 'addDesignEvent' || x.fn === 'addProgressionEvent')"
+              " && typeof window.__liveSent === 'function') window.__liveSent([ANALYTICS.sessionOpen(), x.fn, ...x.args.map(a => a === undefined ? null : a)]) }"
+              " return push.apply(this, xs) } })();\n")
 EDITOR_PREFIXES = ('editor:', 'edit:')
 FIRST30_PREFIXES = ('load:', 'ctx:', 'f60:')
 
@@ -111,9 +135,11 @@ def sc_first30_live(page, info):
 
 
 SCENARIOS = {'telemetry_ui': shoot.sc_telemetry_ui, 'telemetry_editor': shoot.sc_telemetry_editor,
-             'telemetry_first30': sc_first30_live}
+             'telemetry_first30': sc_first30_live, 'telemetry_gaps': shoot.sc_telemetry_gaps,
+             'telemetry_first60': shoot.sc_telemetry_first60, 'telemetry_screens': shoot.sc_telemetry_screens}
 SEQ_FILES = {'telemetry_ui': 'sequence.json', 'telemetry_editor': 'sequence_editor.json',
-             'telemetry_first30': 'sequence_first30_live.json'}
+             'telemetry_first30': 'sequence_first30_live.json', 'telemetry_gaps': 'gaps.json',
+             'telemetry_first60': 'sequence_first60.json', 'telemetry_screens': 'screens.json'}
 
 
 def tap_lines(tap_file, key, build):
@@ -161,15 +187,24 @@ def main():
     before_counts = {f: len(tap_lines(f, key, want_build)) for f in tap_files(args.tap_dir, key, day, day)}
     before = sum(before_counts.values())
 
-    requests, responses = [], []
+    requests, responses, captured = [], [], []
+
+    def analytics_js(route):
+        resp = route.fetch()
+        route.fulfill(response=resp, body=resp.text() + CAPTURE_JS)
 
     def opened(p):
+        if args.scenario in CAPTURED:
+            p.expose_function('__liveSent', lambda e: captured.append(e))
+            p.route('**/analytics.js', analytics_js)
         p.on('request', lambda r: RELAY in r.url and requests.append({'method': r.method, 'url': r.url}))
         p.on('response', lambda r: RELAY in r.url and responses.append({'url': r.url, 'status': r.status}))
         p.on('requestfailed', lambda r: RELAY in r.url and responses.append(
             {'url': r.url, 'status': 0, 'failure': r.failure}))
 
     def closing(p):
+        if p.is_closed():  # TASK-316: telemetry_gaps closes its session page itself (ga_close.close_page)
+            return
         # every relay request answered and quiet for 3 s (keepalive /e POSTs of the pagehide flush), 60 s at most
         t0 = time.time()
         last = (len(requests), len(responses))
@@ -186,7 +221,11 @@ def main():
         # menu / map open (no active play time): wait past the SDK's 8 s send timer so the events of the run
         # reach the relay in several batches, not only in the pagehide flush
         if name in WAIT_STEPS[args.scenario]:
-            p.wait_for_timeout(9000)
+            p.wait_for_timeout(STEP_WAIT_MS.get(name, 9000))
+        if name in READY_STEPS.get(args.scenario, ()):
+            # TASK-316: the SDK's init answered (events before it wait in memory and die with an unloading page)
+            p.wait_for_function(SDK_READY_JS, timeout=30000, polling=100)
+            p.wait_for_timeout(500)
 
     shoot.TELEMETRY_STEP_HOOK = step
     shoot.TELEMETRY_BACKEND = 'gameanalytics'
@@ -199,6 +238,7 @@ def main():
     with sync_playwright() as pw:
         browser = ga_close.launch(pw.chromium)
         page = browser.new_page(viewport=shoot.VIEWPORT)
+        netlog = ga_close._WATCH.get(id(browser))  # TASK-316: the network side of every relay request (keepalive too)
         try:
             SCENARIOS[args.scenario](page, info)
         except Exception as e:
@@ -207,8 +247,18 @@ def main():
         # browser's NetLog) answered or failed before the browser closes; pending ones at the 10 s cap are logged
         ga_close.close_browser(browser)
     run_seconds = round(time.time() - t0, 1)
+    if netlog:
+        netlog.poll()
+    net = [{'method': r['method'], 'status': r['status'], 'error': r['error'], 'url': r['url']}
+           for r in (netlog.done + list(netlog.alive.values()) if netlog else [])]
+    # posts only: a CORS preflight (OPTIONS) is answered 204
+    net_posts = [r for r in net if r['method'] != 'OPTIONS']
+    # CANCELLED after a status was read: the relay had answered, the unloading page stopped reading the body
+    net_ok = bool(net_posts) and all(r['status'] in (200, 201) and r['error'] in (None, 'CANCELLED') for r in net_posts) \
+        and not (netlog and netlog.alive)
 
-    full = shoot.TELEMETRY_LOGS.get(args.scenario, [])
+    after_end = [e[1:] for e in captured if not e[0]]
+    full = [e[1:] for e in captured if e[0]] if args.scenario in CAPTURED else shoot.TELEMETRY_LOGS.get(args.scenario, [])
     sent = [e for e in full if e[0] in ('addDesignEvent', 'addProgressionEvent')]
     sent_counts = {'design': sum(e[0] == 'addDesignEvent' for e in sent),
                    'progression': sum(e[0] == 'addProgressionEvent' for e in sent)}
@@ -235,8 +285,14 @@ def main():
         'scenarioOk': error is None,
         'committedKey': committed_key,
         'relayOnly': bool(requests) and all(RELAY in r['url'] for r in requests),
-        'responsesAll200or201': bool(responses) and all(r['status'] in (200, 201) for r in responses),
-        'requestsAnswered': len(requests) == len(responses),
+        # TASK-316: a keepalive POST of a page that reloads / navigates is reported to the page as net::ERR_ABORTED
+        # while the browser's network side still delivers it; accepted only when the NetLog shows every relay POST
+        # answered 200/201 (and the tap holds every sent event: tapCountEqualsSent)
+        'responsesAll200or201': bool(responses) and all(r['status'] in (200, 201) or (
+            r['status'] == 0 and r.get('failure') == 'net::ERR_ABORTED' and net_ok) for r in responses),
+        # a request of an unloading document may get no page-side response/failure event at all: then the NetLog decides
+        'requestsAnswered': len(requests) == len(responses) or net_ok,
+        'netlogAll200or201': net_ok,
         'tapLinesFound': len(new_lines) > 0,
         'tapStatusesAll200or201': bool(new_lines) and all(s in (200, 201) for s in tap_statuses),
         'tapCountEqualsSent': len(game) == len(sent) and tap_counts == sent_counts,
@@ -278,7 +334,8 @@ def main():
         seq_pass = None
     res = {
         'scenario': args.scenario, 'build': want_build, 'gameKey': key, 'tapFiles': files, 'runSeconds': run_seconds, 'error': error,
-        'sent': {'total': len(sent), **sent_counts, 'source': 'ANALYTICS.debugLog (%s)' % args.scenario},
+        'sent': {'total': len(sent), **sent_counts, 'afterSessionEnd': after_end, 'source': ('every page: debugLog.push -> __liveSent (%s)' if args.scenario in CAPTURED
+                                                               else 'ANALYTICS.debugLog (%s)') % args.scenario},
         'editor': editor,
         'first30': first30,
         'tap': {'linesBefore': before, 'lines': len(new_lines), 'events': len(events), 'gameEvents': len(game),
@@ -286,8 +343,15 @@ def main():
                 'testFlags': sorted({rec.get('test') for _, rec in new_lines}, key=str),
                 'categories': sorted({e.get('category') for e in events}), 'userIds': users,
                 'designIds': tap_design},
+        'netlog': {'requests': len(net), 'posts': len(net_posts),
+                   'statuses': dict(collections.Counter('%s %s%s' % (r['method'], r['status'], '' if r['error'] is None else ' ' + str(r['error']))
+                                                        for r in net)),
+                   'pageAborted': sum(1 for r in responses if r['status'] == 0)},
         'browser': {'requests': len(requests), 'responses': len(responses), 'statuses': statuses,
                     'responseList': responses},
+        # TASK-316: design ids sent but not in the tap, or in the tap but not sent (with multiplicity)
+        'designDiff': {'missingInTap': sorted((collections.Counter(sent_design) - collections.Counter(tap_design)).elements()),
+                       'extraInTap': sorted((collections.Counter(tap_design) - collections.Counter(sent_design)).elements())},
         'sequencePass': seq_pass,
         'gaClose': dict(ga_close.STATS),
         'checks': checks,

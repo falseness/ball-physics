@@ -404,6 +404,21 @@ blocked storage keeps them in memory only.
   `first30Sent`, `first30TapEqualsSent`). The regression runs the page.clock scenario (`telemetry_first60` since
   TASK-312) in shard 3 (preview and full); seq_check.py compares its `sequence_first60.json` with
   `telemetry_expected_first60.json` (+ the `detail` events).
+  `--scenario telemetry_gaps|telemetry_first60|telemetry_screens` (TASK-316) runs shoot's own scenario (page.clock
+  where it uses one, the scenario's own pass checks) with the gameanalytics backend. These reload, open several pages
+  and send more than debugLog's 500 rows, so `sent` is every design / progression call the facade delegated on any
+  page, captured as it happens (analytics.js served with a `debugLog.push` wrapper calling the page binding
+  `__liveSent`). A call made while the facade session is closed (the real close's `session:hide` after a scenario's
+  synthetic pagehide) is not delivered by the backend (nothing after endSession) and is listed in
+  `sent.afterSessionEnd`, not counted. `designDiff` lists ids sent but not in the tap and the reverse. A keepalive POST
+  of a reloading / navigating page is reported to the page as `net::ERR_ABORTED` while the browser still delivers it:
+  `responsesAll200or201` accepts that (and `requestsAnswered` a request the unloading page never saw answered) only
+  when `netlogAll200or201`: every relay POST in ga_close's NetLog got an HTTP 200/201 status line (a CANCELLED after
+  it = the page stopped reading the body; `live.json` `netlog`). telemetry_gaps waits 30 s after the 105 thrown errors (step `cap thrown`) so the
+  SDK's timed sends carry the 200 error rows (more than one 60 000-byte close batch takes), and before each reload /
+  navigation of its sessions page (step `sessions load`) until the SDK's init answered
+  (`isRemoteConfigsReady()`): a page unloaded before that loses the events the backend holds in memory until the SDK
+  is ready (a known start-up gap, seen as a whole missing first load in one run).
 - `python3 tests/platform/tap_split_check.py --out FILE` (TASK-194, on the relay host): the tap (`/usr/local/bin/ga_tap.py`)
   writes one file per game key, `events-<key>-<UTC day>.jsonl` (key from `/v2/<key>/...` or `?game_key=`; none ->
   `events-unknown-<day>.jsonl`); the old combined `events-<day>.jsonl` files are no longer written. Sends one signed
@@ -450,7 +465,12 @@ blocked storage keeps them in memory only.
   sending, TASK-287). On the `flush()` path (tab hidden, page still alive) a fetch that rejects (offline, a phone
   changing network) or an answer with an empty body is NoResponse to the SDK, which can only retry rows still marked
   with the batch id, so the backend puts the rows back as `new` and the SDK's next timed send (8 s) delivers them.
-  The pagehide (ending) path keeps them out (no duplicates on the next visit). Same change in grapnelninja. Check:
+  The pagehide (ending) path keeps them out (no duplicates on the next visit). Same change in grapnelninja.
+  TASK-316: a hide flush followed by pagehide (a reload or link navigation hides the page first) keeps its rows out
+  too: the unloading page sees its keepalive fetch rejected (`net::ERR_ABORTED`) while the browser still delivers
+  it, and the restore saved those rows back, so the next load sent them again (duplicate uuids, found by live_check
+  telemetry_first60 / telemetry_gaps). The backend counts endNow calls and restores only when none ran since the
+  request went out. Not yet mirrored in grapnelninja. Check:
   `--scenarios telemetry_hidedrop` (tests/visual/hidedrop.py, the bigclose.py stub cutting every keepalive /events
   connection while hidden; writes `hidedrop.json`: dropped rows back in the store, all received later, 0
   duplicates). It runs in shard 2.
