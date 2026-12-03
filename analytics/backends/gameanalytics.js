@@ -40,9 +40,16 @@
 // were never saved cannot come back on the next visit. The bulk batch (saved
 // first, as before) follows; flush() called from a pagehide handler sends
 // nothing (the session end that follows sends it all).
-// TASK-322: that kill timer starts after beforeunload has run, so where the
-// browser fires beforeunload the bulk batch goes then (a hide flush:
-// END_RESERVE left); pagehide only has the session_end batch left to build.
+// TASK-322: that kill timer starts after beforeunload has run, and under CPU
+// load pagehide itself can come so late (>= ~450 ms) that the page dies before
+// any pagehide JS runs. So where the browser fires beforeunload the game ends
+// the session then (index.html): the game's close rows, health and session_end
+// are stored and the store is saved with them (the end set), the bulk batch
+// goes (the rest of the store, newest first, room left for the end set), and
+// pagehide only sends the end set (same rows, same uuids: they leave the saved
+// store before that fetch). A page killed before pagehide leaves the end set in
+// the saved store for the next visit. Without beforeunload (mobile) the
+// TASK-318 pagehide path is unchanged.
 // TASK-291: the close batch is built straight from the SDK's event store
 // (no per-event saves, no processEvents), and the SDK's timed /events sends
 // go by keepalive too, so no /events XHR is in flight when the page closes.
@@ -89,6 +96,13 @@ var ANALYTICS_BACKEND = (function()
     // TASK-316: endNow calls so far (pagehide); a hide-flush request sent
     // before one is not restored when it fails (see sendStoreBatch)
     let endCount = 0
+    // TASK-322: the rows stored by a session end inside beforeunload (the
+    // game's close rows, health, session_end): in the saved store until the
+    // pagehide that follows sends them; null when there are none
+    let endSet = null
+    // TASK-322: at most this many bytes of the keepalive budget are kept for
+    // the end set while the bulk batch goes at beforeunload
+    const END_SET_MAX = 15000
     // Bytes a keepalive request may carry (browsers allow 64 KiB in flight)
     const KEEPALIVE_MAX = 60000
     // Bytes of keepalive bodies sent and not answered yet
@@ -367,6 +381,12 @@ var ANALYTICS_BACKEND = (function()
         return JSON.stringify(ev)
     }
 
+    // UTF-8 bytes of a string (an upper bound without TextEncoder)
+    function byteLength(text)
+    {
+        return typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length : String(text).length * 3
+    }
+
     function saveStore(store, state)
     {
         try
@@ -405,11 +425,13 @@ var ANALYTICS_BACKEND = (function()
     // marked a batch with (its timed sends, useKeepaliveSends; the rows not
     // picked go back to 'new'). ending: pagehide (rows of a request without
     // an answer stay out of the store). cap: at most that many body bytes.
-    // fresh (TASK-318): only these rows (stored since the last save, so not in
-    // the saved store), and no save before the fetch.
+    // opts.only: only these rows; opts.noSave (TASK-318: rows stored since the
+    // last save, so not in the saved store): no save before the fetch;
+    // opts.skip (TASK-322): rows left out (and left in the store).
     // false: no fetch/atob/HTTP API here
-    function sendStoreBatch(reserve, ending, status, cap, fresh)
+    function sendStoreBatch(reserve, ending, status, cap, opts)
     {
+        const only = opts && opts.only, skip = opts && opts.skip
         const store = internal('store.GAStore')
         const kinds = internal('store.EGAStore')
         const ops = internal('store.EGAStoreArgsOperator')
@@ -427,15 +449,16 @@ var ANALYTICS_BACKEND = (function()
             const enabled = typeof state.isEventSubmissionEnabled !== 'function' || state.isEventSubmissionEnabled()
             if (enabled)
                 rows = store.select(kinds.Events, [['status', ops.Equal, status]]) || []
-            if (fresh)
-                rows = rows.filter(r => fresh.has(r))
+            if (only)
+                rows = rows.filter(r => only.has(r))
+            if (skip)
+                rows = rows.filter(r => !skip.has(r))
         }
         catch (e)
         {
             warn('store', e)
         }
-        const bytes = text => typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length
-            : String(text).length * 3
+        const bytes = byteLength
         const validators = internal('validators.GAValidator')
         const budget = Math.min(cap || KEEPALIVE_MAX, KEEPALIVE_MAX - reserve - inFlight)
         const picked = [], jsons = []
@@ -491,7 +514,7 @@ var ANALYTICS_BACKEND = (function()
         {
             warn('store', e)
         }
-        if (!fresh)
+        if (!(opts && opts.noSave))
             saveStore(store, state)
         if (!auth)
             return true
@@ -578,16 +601,29 @@ var ANALYTICS_BACKEND = (function()
     // (the store saved first) with what is left of the budget
     function flushForUnload(reserve, ending)
     {
+        const added = runTasks()
+        if (added === null)
+            return
+        if (ending && added)
+            sendStoreBatch(0, true, 'new', END_RESERVE, {only: added, noSave: true})
+        sendStoreBatch(reserve || 0, !!ending)
+    }
+
+    // Runs the SDK's queued GA-thread tasks now, without their per-event
+    // store saves and without its processEvents; returns the set of rows they
+    // stored (null when the SDK internals are missing; nothing run)
+    function runTasks()
+    {
         const threading = internal('threading.GAThreading')
         const store = internal('store.GAStore')
         const events = internal('events.GAEvents')
         const state = internal('state.GAState')
         if (!threading || typeof threading.run !== 'function' || !store || typeof store.save !== 'function'
             || !events || typeof events.processEvents !== 'function' || !state)
-            return
+            return null
         const save = store.save, process = events.processEvents
         const stored = store.instance && store.instance.eventsStore
-        const before = ending && Array.isArray(stored) ? new Set(stored) : null
+        const before = Array.isArray(stored) ? new Set(stored) : null
         store.save = function() {}
         events.processEvents = function() {}
         try
@@ -604,16 +640,69 @@ var ANALYTICS_BACKEND = (function()
             events.processEvents = process
         }
         const now = store.instance && store.instance.eventsStore
-        if (before && Array.isArray(now))
-            sendStoreBatch(0, true, 'new', END_RESERVE, new Set(now.filter(r => !before.has(r))))
-        sendStoreBatch(reserve || 0, !!ending)
+        return before && Array.isArray(now) ? new Set(now.filter(r => !before.has(r))) : new Set()
+    }
+
+    // The event being dispatched is a `type` event (window.event: set while
+    // its listeners run, so also inside the game's handlers)
+    function inEvent(type)
+    {
+        const event = typeof window === 'object' && window.event
+        return !!(event && event.type === type)
+    }
+
+    // TASK-322: the session ended inside beforeunload: the queued tasks run
+    // (the game's close rows, then health and session_end); those rows are
+    // the end set. The bulk batch (the rest, newest first; the store is saved
+    // first, with the end set in it) leaves now with room kept for the end
+    // set; a failed answer restores its rows only if no pagehide came
+    // (TASK-316). Work done in beforeunload does not shorten the time the page
+    // gets after it (artifacts/TASK-322/bu_busy.txt)
+    function endAtUnload()
+    {
+        const added = runTasks()
+        if (added === null)
+            return
+        endSet = added.size ? added : null
+        let room = 2
+        if (endSet)
+        {
+            const utils = internal('utilities.GAUtilities')
+            const validators = internal('validators.GAValidator')
+            for (const row of endSet)
+            {
+                const json = utils ? rowJson(row, utils, validators) : null
+                room += json === null ? 0 : byteLength(json) + 1
+                if (room >= END_SET_MAX)
+                    break
+            }
+        }
+        sendStoreBatch(Math.min(END_SET_MAX, Math.max(END_RESERVE, room)), false, 'new', 0, {skip: endSet})
+    }
+
+    // TASK-322: pagehide after a session end in beforeunload: the end set
+    // leaves the saved store (saved first, TASK-287) and goes by keepalive,
+    // session_end first
+    function sendEndSet()
+    {
+        const rows = endSet
+        endSet = null
+        sendStoreBatch(0, true, 'new', 0, {only: rows})
     }
 
     function endNow()
     {
-        endCount++
+        // TASK-322: a session end inside beforeunload is not the pagehide
+        // that the TASK-316 restore rule counts
+        const atUnload = inEvent('beforeunload')
+        if (!atUnload)
+            endCount++
         if (ended)
+        {
+            if (!atUnload && endSet)
+                sendEndSet()
             return
+        }
         if (!live)
         {
             ended = ready
@@ -624,18 +713,20 @@ var ANALYTICS_BACKEND = (function()
         }
         deliver('endSession', [])
         ended = true
+        if (atUnload)
+            return endAtUnload()
         flushForUnload(0, true)
     }
 
-    // TASK-322: beforeunload (a close, reload or navigation on desktop): the
-    // bulk batch goes now, as a hide flush (store saved first, END_RESERVE
-    // left for the pagehide batch). Chrome starts the closing page's ~0.5 s
-    // kill timer after beforeunload has run, and under CPU load pagehide came
-    // up to ~340 ms after it, so the bulk build (~70-150 ms loaded) inside
-    // pagehide died before its fetch. pagehide then only sends session_end and
-    // its own rows (and whatever still fits). The SDK's own beforeunload
-    // handler (added at SDK load, so before this one) only tries to end the
-    // session, which holdUnloadSessionEnd skips
+    // TASK-322: beforeunload (a close, reload or navigation on desktop) when
+    // the game did not end the session in its own beforeunload handler (added
+    // before this one; index.html does): the bulk batch goes now, as a hide
+    // flush (store saved first, END_RESERVE left for the pagehide batch).
+    // Chrome starts the closing page's ~0.5 s kill timer after beforeunload
+    // has run, and under CPU load pagehide came up to ~340 ms after it, so the
+    // bulk build (~70-150 ms loaded) inside pagehide died before its fetch.
+    // The SDK's own beforeunload handler (added at SDK load, so before this
+    // one) only tries to end the session, which holdUnloadSessionEnd skips
     function beforeUnload()
     {
         if (live && !ended)
@@ -652,6 +743,9 @@ var ANALYTICS_BACKEND = (function()
     function restart()
     {
         ended = false
+        // TASK-322: an end set not sent (the page stayed after beforeunload)
+        // is in the store as 'new': the SDK's timer sends it
+        endSet = null
         if (!live)
         {
             loadCarried()
@@ -727,7 +821,9 @@ var ANALYTICS_BACKEND = (function()
         },
 
         // Once per session: runs the queued events, stores session_end and
-        // sends the batch at once (keepalive); later calls are dropped
+        // sends the batch at once (keepalive); later calls are dropped.
+        // TASK-322: inside beforeunload the session_end set is saved and only
+        // the bulk batch goes; the pagehide after it sends the set
         endSession()
         {
             endNow()
@@ -744,11 +840,11 @@ var ANALYTICS_BACKEND = (function()
         // to send.
         // TASK-318: called from a pagehide handler (index.html flushes, then
         // ends the session) it sends nothing: the session end right after it
-        // sends session_end first and then these rows, in one pass
+        // sends session_end first and then these rows, in one pass. TASK-322:
+        // the same from a beforeunload handler
         flush()
         {
-            const event = typeof window === 'object' && window.event
-            if (live && !ended && !(event && event.type === 'pagehide'))
+            if (live && !ended && !inEvent('pagehide') && !inEvent('beforeunload'))
                 flushForUnload(END_RESERVE)
         },
 

@@ -479,6 +479,24 @@ blocked storage keeps them in memory only.
   listener as a hide flush (`flush()` semantics: store saved first, `END_RESERVE` left); pagehide only builds the
   `session_end` batch (and whatever still fits). Browsers without beforeunload (mobile) keep the pagehide path.
   bigclose's close bodies are then `[bulk, afterPagehide false]` + `[session_end batch, afterPagehide true]`.
+  TASK-322 (second part): a pagehide that comes >= ~450 ms after beforeunload dies before any pagehide JS runs
+  (bigclose `BUSY_PH=500`, a busy-wait in a capture pagehide listener under 8 busy loops: `keepaliveBodies []` at
+  8250a1c, the TASK-321 failure, and only the bulk body at 2e8fbd6; artifacts/TASK-322/sweep_before.txt), so
+  `session_end` and the game's pagehide rows were lost. index.html now runs its close sequence
+  (`analyticsClose()`: editor draft, abandon/leave, `TELEMETRY.pageHide()`, f60 leave, flush, `ANALYTICS.sessionEnd()`)
+  on `beforeunload` too, and again on pagehide (where it sends nothing new: the facade session is closed, pageHide is
+  once per session). A session end inside beforeunload (`window.event.type`) runs the GA-thread tasks; the rows
+  they stored (the game's close rows, health, `session_end`) are the end set: the store is saved WITH them and the
+  bulk batch (the other rows, newest first; `endCount` not counted, so a failed answer is restored only if no
+  pagehide came, TASK-316) goes with room kept for the end set (its bytes, 4000..15000). The pagehide after it takes
+  the end set out of the store, saves (TASK-287) and sends it by keepalive, `session_end` first (same rows, same
+  uuids). A page killed before pagehide leaves the end set in the saved store; the next visit sends it (no SDK
+  regenerated `session_end`: the session row left the saved sessions table with it). No pagehide after beforeunload
+  (a canceled or download navigation): the next pointerdown/keydown opens a new session (as the bfcache pageshow).
+  bigclose: `keepaliveBytesAtCloseLe60000` (every close body, all in flight at once) replaces
+  `keepaliveBytesAfterPagehideLe60000`; `sessionEndSentAtCloseFirst` accepts, when page 1 sent no body after
+  pagehide, page 1's `session_end` left over in the saved store; new `pagehideRowsReceivedOnce` (page 1's
+  `session_end`, `session:levels_seen`, `session:play_total` each received once, at close or on the next visit).
 - Hide flush with no answer (TASK-290): the picked rows leave the saved store before the keepalive (persist before
   sending, TASK-287). On the `flush()` path (tab hidden, page still alive) a fetch that rejects (offline, a phone
   changing network) or an answer with an empty body is NoResponse to the SDK, which can only retry rows still marked

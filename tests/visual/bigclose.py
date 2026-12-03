@@ -13,11 +13,15 @@ the SDK's localStorage event store (GA::<game key>::ga_event) before any page sc
 Every stub request is recorded (phase, method, path, transport, keepalive, after pagehide, bytes, Authorization ==
 HMAC-SHA256(secret, raw body) base64 as the SDK signs, event uuids / categories / session ids). The secret is read
 from the backend file at run time and never written out. Writes OUT_DIR/bigclose.json (compact).
-Pass: after pagehide 0 XHR /events; keepalive bodies sent while page 1 closed sum to <= 60000 bytes; every /events
+BUSY_PH=<ms> (env, TASK-322): page 1's pagehide starts with a busy-wait of that length (a late pagehide under load).
+Pass: after pagehide 0 XHR /events; every /events
 request is signed with the HMAC of its own body; more than 200 events queued after the burst (sent at close + left
 over + TASK-318: the rows of an SDK timed send that left page 1 between the burst and the close, so a timer tick just
 before the close does not fail the run);
-session_end of page 1's session sent at close, first in its body; the rows left over are sent on page 2; every
+session_end of page 1's session sent at close, first in its body (TASK-322: or, when page 1 sent no body after pagehide
+because it was killed before its pagehide JS ran, left over in the saved store for page 2); keepalive bodies of the close
+sum to <= 60000 bytes (all in flight at once: the bulk batch may go at beforeunload); page 1's session_end and the game's
+pagehide-time rows (session:levels_seen, session:play_total) received exactly once; the rows left over are sent on page 2; every
 event uuid received once (no duplicates); queued set == (sent at close) + (left over), disjoint, and every queued
 uuid is received exactly once overall; all N_EVENTS design events received.
 """
@@ -44,6 +48,7 @@ QUIET = 1.5  # s without a stub request before a close counts as done
 CAP = 15.0
 WAIT_SENT = 40.0
 BOOT_JS = "typeof bootComplete !== 'undefined' && bootComplete"
+PAGEHIDE_IDS = ('session:levels_seen', 'session:play_total')
 HOST_RE = re.compile(r"var GA_COLLECTOR_HOST = '[^']*'")
 
 
@@ -121,6 +126,8 @@ class Stub:
             r['categories'] = [e.get('category') for e in ev] if isinstance(ev, list) else None
             r['sessions'] = sorted({str(e.get('session_id')) for e in ev}) if isinstance(ev, list) else None
             r['designIds'] = [e.get('event_id') for e in ev if e.get('category') == 'design'] if isinstance(ev, list) else None
+            # TASK-322: [category, event_id, session_id] per event (page 1's session_end and pagehide-time rows)
+            r['evs'] = [[e.get('category'), e.get('event_id'), str(e.get('session_id'))] for e in ev] if isinstance(ev, list) else None
         r['dropped'] = bool(self.drop and self.drop(r))
         with self.lock:
             self.records.append(r)
@@ -153,6 +160,11 @@ INIT_JS = r"""(() => {
   };
   try { window.__bcStore = localStorage.getItem('GA::%(key)s::ga_event') } catch (e) { window.__bcStore = 'THROWS' }
 })()"""
+
+BUSY_PH_JS = r"""// TASK-322: BUSY_PH (env, ms; page 1 only): a busy-wait in a capture pagehide listener that runs before the game's
+// pagehide handler, so a late pagehide under CPU load can be reproduced (Chrome kills the closing page ~0.5 s after
+// beforeunload; artifacts/TASK-322/sweep_before.txt)
+addEventListener('pagehide', () => { let first = false; try { first = %(ms)d > 0 && !localStorage.getItem('__bcPhDone'); if (first) localStorage.setItem('__bcPhDone', '1') } catch (e) {} if (first) { const t0 = performance.now(); while (performance.now() - t0 < %(ms)d) {} } }, true);"""
 
 PROTO_JS = "try { gameanalytics.http.GAHTTPApi.instance.protocol = 'http' } catch (e) {}\n"
 
@@ -188,6 +200,8 @@ def run(browser, viewport, out_dir, static_handler):
     ctx = browser.new_context(viewport=viewport)
     try:
         ctx.route('**/analytics/backends/gameanalytics.js', backend)
+        if int(os.environ.get('BUSY_PH', '0')) > 0:  # first: its listener runs before every other pagehide listener
+            ctx.add_init_script(BUSY_PH_JS % {'ms': int(os.environ['BUSY_PH'])})
         ctx.add_init_script(INIT_JS % {'port': stub.port, 'key': game_key})
 
         def page_errors(p, tag):
@@ -245,6 +259,7 @@ def run(browser, viewport, out_dir, static_handler):
         stub.server.shutdown()
 
     recs = stub.records
+    s1_end_left = any(r['category'] == 'session_end' and str(r['session']) == str(s1) for r in leftover)
     ev = [r for r in recs if r['events']]
     p1_after = [r for r in recs if r['phase'] == 'close' or (r['phase'] == 'page1' and r['afterPagehide'])]
     xhr_after = [r for r in p1_after if r['events'] and r['transport'] == 'xhr']
@@ -274,15 +289,29 @@ def run(browser, viewport, out_dir, static_handler):
     # rows left over
     newest_idx = sorted(close_idx + [int(d.split('e')[-1]) for r in burst_reqs for d in (r.get('designIds') or [])
                                      if d.startswith('bigclose:')])
+    # TASK-322: page 1's session_end and the game's pagehide-time rows (TELEMETRY.pageHide: session:levels_seen,
+    # session:play_total) each received exactly once, at close or on the next visit (a page killed before its pagehide
+    # handler ran must have stored them earlier)
+    p1_end = {}
+    for r in ev:
+        for cat, eid, sid in r.get('evs') or []:
+            if sid == str(s1) and (cat == 'session_end' or eid in PAGEHIDE_IDS):
+                p1_end.setdefault(eid if cat != 'session_end' else 'session_end', []).append(r['phase'])
     left_idx = sorted(int(r['id'].split('e')[-1]) for r in leftover if str(r['id']).startswith('bigclose:'))
     checks = {
         'xhrEventsAfterPagehide0': not xhr_after,
         'onlyKeepaliveEventsAtClose': not nonka_close and bool(ka_close),
-        'keepaliveBytesAfterPagehideLe60000': bool(ka_after) and ka_bytes <= KEEPALIVE_MAX,
+        # TASK-322: every keepalive body of page 1's close is in flight at once (the bulk batch may go at
+        # beforeunload, before pagehide), so their sum is what the 64 KiB browser limit applies to
+        'keepaliveBytesAtCloseLe60000': bool(ka_close) and sum(r['bytes'] for r in ka_close) <= KEEPALIVE_MAX,
         'everyEventsRequestHmacOk': not bad_sig and bool(ev),
         'noShortBody': not short,
         'queuedOver200': len(queued | burst_sent) > 200,
-        'sessionEndSentAtCloseFirst': bool(end_sent) and all(r['categories'][0] == 'session_end' for r in end_sent),
+        # TASK-322: a page killed before any of its pagehide JS ran (BUSY_PH, or a late pagehide under load) sends no
+        # body after pagehide: then page 1's session_end must be in the saved store (left over, sent on the next
+        # visit), not regenerated by the SDK there
+        'sessionEndSentAtCloseFirst': (bool(end_sent) and all(r['categories'][0] == 'session_end' for r in end_sent))
+                                      if ka_after else (not end_sent and s1_end_left),
         'newestRowsSentAtClose': bool(newest_idx) and (not left_idx or max(left_idx) < min(newest_idx)),
         'leftoverNonEmpty': bool(left_ids),
         'leftoverStatusNew': all(r['status'] == 'new' for r in leftover),
@@ -292,6 +321,7 @@ def run(browser, viewport, out_dir, static_handler):
         'queuedAllReceivedOnce': queued <= received and not (queued & before_close),
         'allDesignEventsReceivedOnce': sorted(design_ids) == want_ids,
         'noPageErrors': not errors,
+        'pagehideRowsReceivedOnce': all(len(p1_end.get(k, [])) == 1 for k in ('session_end',) + PAGEHIDE_IDS),
     }
     out = {
         'scenario': 'telemetry_bigclose', 'stubPort': stub.port, 'nEvents': N_EVENTS, 'keepaliveMax': KEEPALIVE_MAX,
@@ -306,9 +336,9 @@ def run(browser, viewport, out_dir, static_handler):
                    'receivedTotal': len(all_uuids), 'duplicates': len(dup), 'designReceived': len(design_ids),
                    'closeDesignIdx': [close_idx[0], close_idx[-1]] if close_idx else None,
                    'leftoverDesignIdx': [left_idx[0], left_idx[-1]] if left_idx else None,
-                   'hmacBad': len(bad_sig)},
+                   'hmacBad': len(bad_sig), 'page1EndRows': p1_end},
         'notes': notes, 'errors': errors,
-        'requests': [{k: v for k, v in r.items() if k not in ('uuids', 'designIds')} | ({'nEvents': len(r['uuids'])} if r.get('uuids') else {})
+        'requests': [{k: v for k, v in r.items() if k not in ('uuids', 'designIds', 'evs')} | ({'nEvents': len(r['uuids'])} if r.get('uuids') else {})
                      for r in recs],
         'leftover': [[r['uuid'], r['category'], r['status']] for r in leftover],
         'sentAtCloseUuids': sent_close, 'sentOnReopenUuids': sorted(sent_reopen), 'duplicateUuids': dup,

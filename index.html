@@ -725,8 +725,39 @@
         }
         function analyticsStart()
         {
-            // Added before ANALYTICS.init: the gameanalytics backend's own pagehide handler runs after this one
+            // Added before ANALYTICS.init: the gameanalytics backend's own pagehide (and beforeunload) handler runs
+            // after this one
+            // TASK-322: the session also ends at beforeunload (a desktop close, reload or navigation): Chrome kills a
+            // closing page ~0.5 s after beforeunload, and under CPU load pagehide can come too late for any of its
+            // JS to run. The backend saves the session_end set and sends it on pagehide. A second run (the pagehide
+            // after it) sends nothing new: the session is closed and pageHide() sends once per session
+            let endedAtUnload = false
+            window.addEventListener('beforeunload', function()
+            {
+                analyticsClose()
+                endedAtUnload = true
+            })
+            // TASK-322: no pagehide came after that beforeunload (a canceled or download navigation): the next input
+            // opens a new session, as a page restored from the back/forward cache does (pageshow below)
+            function reopenAfterUnload()
+            {
+                if (!endedAtUnload)
+                    return
+                endedAtUnload = false
+                if (!ANALYTICS.sessionOpen())
+                {
+                    ANALYTICS.sessionStart()
+                    TELEMETRY.sessionRestarted()
+                }
+            }
+            for (const type of ['pointerdown', 'keydown'])
+                document.addEventListener(type, reopenAfterUnload, {capture: true, passive: true})
             window.addEventListener('pagehide', function()
+            {
+                endedAtUnload = false
+                analyticsClose()
+            })
+            function analyticsClose()
             {
                 editorDraftSave() // TASK-309: the editor draft (also during a play-test)
                 TELEMETRY.editorAbandon() // TASK-232: editor:actions + editor:abandon while the editor is open
@@ -735,7 +766,7 @@
                 TELEMETRY.f60PageHide() // TASK-239: f60:<k>:leave + leave_step inside the first 60 s
                 ANALYTICS.flush()
                 ANALYTICS.sessionEnd()
-            })
+            }
             document.addEventListener('visibilitychange', function()
             {
                 TELEMETRY.screenVisibility() // TASK-313: the screen clock stops while hidden, restarts when visible
