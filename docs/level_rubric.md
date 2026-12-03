@@ -104,6 +104,11 @@ TASK-328 (user: "lets make 1 line less available in the level 10", display 10 = 
 31's `lineK` from 4 to 3 and nothing else (srcId 31 is not frozen). The old reference `LEVEL31_LINES` used 4 lines,
 which the game now refuses; see `tests/visual/shoot.py` (LEVEL31_LINES comment) for the 3-line outcome.
 
+TASK-329 (user: "also 2 lines in 15 level", display 15 = srcId 24 'pick the half') changed srcId 24's `lineK` from 3
+to 2 and nothing else (srcId 24 is not frozen). A bounded 2-line search found no win, so `LEVEL24_LINES` is the old
+reference minus its line 3 and `level24` is a limit check like `level31`. The old 3-line reference is now refused by
+`route_check.py` (valid 0, "invalid placement"), so its example below uses the 2-line `LEVEL24_LINES` (not won, end off).
+
 `node tests/levels/frozen_check.mjs` (also in `tests/regression/run_checks.sh`, preview and full) compares a sha256 of
 each normalised definition with `tests/levels/frozen.json` and exits 1 naming the srcId on any change. Under the
 current contact physics (TASK-199..201) some of these levels fail the hard gates above again. Such gate failures are
@@ -147,7 +152,7 @@ all lineK lines) finds wins and none of them is easy. Predicates test the route,
 
 Run it (`--level` is the srcId, not the play-order index):
 
-    python3 tools/route_check.py --level 24 --lines '170,476,620,513;790,610,730,714;1000,140,1024,278'
+    python3 tools/route_check.py --level 24 --lines '170,476,620,513;790,610,730,714'
     python3 tools/route_check.py --level 24 --lines-file wins.jsonl --out res.jsonl   # batch, rows with "lines" or "c"
 
 Output is compact JSON `{win, frame, proper, reasons, end, lines, teleports, runs}`; `--trace FILE` writes the

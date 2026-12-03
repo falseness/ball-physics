@@ -31,7 +31,8 @@ LEVELS = [
     {'srcId': 1, 'kind': 'plain', 'lines': [((640, 170), (330, 330))]},
     {'srcId': 12, 'kind': 'portal', 'lines': [((312, 214), (388, 240))]},  # shoot.LEVEL12_LINE
     {'srcId': 24, 'kind': 'portal+shelf',
-     'lines': [((170, 476), (620, 513)), ((790, 610), (730, 714)), ((1000, 140), (1024, 278))]},  # shoot.LEVEL24_LINES
+     # TASK-329: srcId 24 lineK 3 -> 2 (the old 3rd line is refused); 2-line shoot.LEVEL24_LINES, ends offmap
+     'lines': [((170, 476), (620, 513)), ((790, 610), (730, 714))]},  # shoot.LEVEL24_LINES
 ]
 
 RUN = """([src, segs, mul, max]) => {

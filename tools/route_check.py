@@ -27,7 +27,8 @@ Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end,
 with the ball's whole path (cyan polyline, teleports dashed) and the player lines.
 
 Examples:
-  python3 tools/route_check.py --level 24 --lines '170,476,620,513;790,610,730,714;1000,140,1024,278'
+  python3 tools/route_check.py --level 24 --lines '170,476,620,513;790,610,730,714'   (TASK-329: srcId 24 lineK 2;
+      the old 3-line reference is refused, valid 0; this 2-line set ends off, not won)
   python3 tools/route_check.py --level 24 --lines-file wins.jsonl --out res.jsonl   (batch: one result per row)
 """
 import argparse

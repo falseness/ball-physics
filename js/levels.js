@@ -441,7 +441,7 @@ null, // srcId 14: removed (TASK-247)
     flagX: 820,
     flagY: 110,
     flagRotate: Math.PI,
-    lineK: 3,
+    lineK: 2,
     lines: [
         new Line(60, 200, 60, 520, dotRadius, levelLineColor, 'line'),
         new Line(60, 360, 1240, 360, dotRadius, levelLineColor, 'line'),

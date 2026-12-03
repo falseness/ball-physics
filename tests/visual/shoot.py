@@ -647,7 +647,7 @@ LEVEL22_MAX_FRAMES = 1500
 LEVEL23_LINES = [((320, 435), (490, 395)), ((880, 760), (1060, 580))]
 LEVEL23_MAX_FRAMES = 1500
 
-# Level 24 (srcId 24, lineK 3) solution: line 1 is a long, almost flat line over the start pad that rolls the ball
+# Level 24 (srcId 24, lineK 3 until TASK-329, now 2; old 3-line reference solution): line 1 is a long, almost flat line over the start pad that rolls the ball
 # off the pad and carries it right, past portal A (rolled straight off the pad it would drop onto A's left half and,
 # mirrored, leave B in the lower lane, the tunnel); it falls onto line 2, a steep backboard right of A, which banks it
 # back left under the small roof into A's RIGHT half, so B (mirrored offset) lets it out in the upper lane, above the
@@ -659,7 +659,12 @@ LEVEL23_MAX_FRAMES = 1500
 # 15 of the 24 single-coordinate +-2 px variants win (artifacts/TASK-143/local_ref.json). Keep these exact
 # integer coordinates. TASK-251: unchanged on the new roof (478,630)-(560,690); still the 'proper' speed-panel route
 # of tools/route_check.py pred24 (artifacts/TASK-251/reference.json).
-LEVEL24_LINES = [((170, 476), (620, 513)), ((790, 610), (730, 714)), ((1000, 140), (1024, 278))]
+# TASK-329 (user: "also 2 lines in 15 level", display 15 = srcId 24): lineK 3 -> 2, so the 3-line reference above is
+# refused. A bounded 2-line search (tools/level_search.py --level 23, 983 candidates / 804 valid: drop-one-of-3
+# variants, perturbed, ref line 1 + random backboards, two random lines) found no win (artifacts/TASK-329); the user
+# chose 2 lines. LEVEL24_LINES is now the old reference without its line 3 (the ball goes A->B into the upper lane and
+# then off the field: nothing sends it back left into the pocket) and sc_level24 is a limit check.
+LEVEL24_LINES = [((170, 476), (620, 513)), ((790, 610), (730, 714))]
 LEVEL24_MAX_FRAMES = 1500
 
 # TASK-300: the srcId 25 reference solution was removed with the level (TASK-299).
@@ -891,7 +896,8 @@ def sc_level23(page, info):
 
 
 def sc_level24(page, info):
-    play_solution(page, info, 24, LEVEL24_LINES, LEVEL24_MAX_FRAMES, 'level24')
+    # TASK-329: srcId 24 allows 2 lines and no 2-line win was found: 2 accepted, a 3rd refused (limit_check)
+    limit_check(page, info, 24, LEVEL24_LINES, LEVEL24_EXTRA_LINE, LEVEL24_MAX_FRAMES, 'level24')
 
 
 def sc_level26(page, info):
@@ -900,26 +906,30 @@ def sc_level26(page, info):
 
 LEVEL31_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-328: the 4th line the limit check tries to draw
 LEVEL31_STILL_FRAMES = 60
+LEVEL24_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-329: the 3rd line the level24 limit check tries to draw
+LIMIT_STILL_FRAMES = LEVEL31_STILL_FRAMES
 
 
-def sc_level31(page, info):
-    # TASK-328: srcId 31 allows 3 lines and no 3-line win was found, so this is a limit check: the 3 lines of
-    # LEVEL31_LINES are accepted (the 3rd starts physics by itself), a 4th is refused, and the run ends win, off
-    # (the ball leaves the field: the game's off-map restart) or still (LEVEL31_STILL_FRAMES frames without moving)
-    # within LEVEL31_MAX_FRAMES physics frames; a page error fails the scenario through run_scenario.
+def limit_check(page, info, src, segments, extra_line, max_frames, key):
+    # TASK-328 (generalised in TASK-329): a level whose lineK was lowered with no known win at the new count. The
+    # lineK lines of `segments` are accepted (the last one starts physics by itself), one more (extra_line) is
+    # refused, and the run ends win, off (the ball leaves the field: the game's off-map restart) or still
+    # (LIMIT_STILL_FRAMES frames without moving) within max_frames physics frames; a page error fails the scenario
+    # through run_scenario. Prints LEVEL<src>_LIMIT {...} (tests/regression/assemble.py reads it).
     # still = the ball moved < 0.05 px per physics frame (ball.speedX/Y are per physics cycle, not per frame);
     # off = the game's own off-map restart (restartKeepLines: physics goes off, the ball is back at its start),
     # recorded with the last in-field position and the run's teleports (the reset clears them)
-    still_js = """() => { window.__l31Still = 0; window.__l31Off = null; window.__l31Tp = []; const g = gameMechanics;
+    k = len(segments)
+    still_js = """() => { window.__limStill = 0; window.__limOff = null; window.__limTp = []; const g = gameMechanics;
         gameMechanics = function() { const on = physics && !editorMode, x = ball.posX, y = ball.posY; const r = g();
-            if (on && physics) { window.__l31Still = Math.hypot(ball.posX - x, ball.posY - y) < 0.05 ? window.__l31Still + 1 : 0;
-                window.__l31Tp = portalState.teleports.map(t => ({from: t.from, to: t.to})) }
-            else if (on && !levelCompletedWindow && window.__l31Off === null)
-                window.__l31Off = {frame: window.__l11Frames, last: [x, y], resetTo: [ball.posX, ball.posY]};
+            if (on && physics) { window.__limStill = Math.hypot(ball.posX - x, ball.posY - y) < 0.05 ? window.__limStill + 1 : 0;
+                window.__limTp = portalState.teleports.map(t => ({from: t.from, to: t.to})) }
+            else if (on && !levelCompletedWindow && window.__limOff === null)
+                window.__limOff = {frame: window.__l11Frames, last: [x, y], resetTo: [ball.posX, ball.posY]};
             return r } }"""
-    place_and_start(page, info, 31, LEVEL31_LINES, 'level31', before_draw_js=still_js)
-    n0 = page.evaluate("lines.length") - len(LEVEL31_LINES)
-    (x1, y1), (x2, y2) = LEVEL31_EXTRA_LINE
+    place_and_start(page, info, src, segments, key, before_draw_js=still_js)
+    n0 = page.evaluate("lines.length") - k
+    (x1, y1), (x2, y2) = extra_line
     click(page, x1, y1)
     move(page, x2, y2)
     frames(page)
@@ -927,23 +937,28 @@ def sc_level31(page, info):
     frames(page)
     extra = page.evaluate("n0 => ({added: lines.length - n0, linesK, lineK: curLevel().lineK, pending: !!line})", n0)
     info['extraLine'] = extra
-    page.wait_for_function("levelCompletedWindow || window.__l31Off !== null || window.__l31Still >= %d || window.__l11Frames >= %d"
-                           % (LEVEL31_STILL_FRAMES, LEVEL31_MAX_FRAMES), timeout=180000, polling=100)
+    page.wait_for_function("levelCompletedWindow || window.__limOff !== null || window.__limStill >= %d || window.__l11Frames >= %d"
+                           % (LIMIT_STILL_FRAMES, max_frames), timeout=180000, polling=100)
     r = page.evaluate("""() => ({levelCompleted: levelCompletedWindow, winFrame: window.__l11Win, frames: window.__l11Frames,
-        still: window.__l31Still, off: window.__l31Off, ball: [ball.posX, ball.posY], physics, linesK,
-        teleports: window.__l31Tp})""")
-    r['end'] = ('win' if r['levelCompleted'] else 'off' if r['off'] else 'still' if r['still'] >= LEVEL31_STILL_FRAMES
+        still: window.__limStill, off: window.__limOff, ball: [ball.posX, ball.posY], physics, linesK,
+        teleports: window.__limTp})""")
+    r['end'] = ('win' if r['levelCompleted'] else 'off' if r['off'] else 'still' if r['still'] >= LIMIT_STILL_FRAMES
                 else 'max')
     info['play'] = r
-    lim = {'lineK': extra['lineK'], 'accepted3': info['drawn']['added'] == 3 and info['drawn']['linesK'] == 3,
-           'fourthRefused': extra['added'] == 3 and extra['linesK'] == 3 and not extra['pending'], 'end': r['end'],
+    lim = {'lineK': extra['lineK'], 'acceptedAll': info['drawn']['added'] == k and info['drawn']['linesK'] == k,
+           'extraRefused': extra['added'] == k and extra['linesK'] == k and not extra['pending'], 'end': r['end'],
            'frames': r['frames'], 'teleports': ','.join(t['from'] + t['to'] for t in r['teleports']) or '-'}
-    lim['pass'] = bool(lim['lineK'] == 3 and lim['accepted3'] and lim['fourthRefused'] and r['end'] in ('win', 'off', 'still'))
+    lim['pass'] = bool(lim['lineK'] == k and lim['acceptedAll'] and lim['extraRefused'] and r['end'] in ('win', 'off', 'still'))
     info['limit'] = lim
-    print('LEVEL31_LIMIT', json.dumps(lim, separators=(',', ':')))
+    print('LEVEL%d_LIMIT' % src, json.dumps(lim, separators=(',', ':')))
     if not lim['pass']:
-        raise RuntimeError('level31 limit check failed: %s' % lim)
+        raise RuntimeError('%s limit check failed: %s' % (key, lim))
     frames(page)
+
+
+def sc_level31(page, info):
+    # TASK-328: srcId 31 allows 3 lines and no 3-line win was found: 3 accepted, a 4th refused (limit_check)
+    limit_check(page, info, 31, LEVEL31_LINES, LEVEL31_EXTRA_LINE, LEVEL31_MAX_FRAMES, 'level31')
 
 
 # TASK-164 rim trap: the level 19 lines from the bug video (artifacts/ball-physics-bug.mp4). Before the fix the ball
