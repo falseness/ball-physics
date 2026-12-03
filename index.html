@@ -738,6 +738,7 @@
             })
             document.addEventListener('visibilitychange', function()
             {
+                TELEMETRY.screenVisibility() // TASK-313: the screen clock stops while hidden, restarts when visible
                 if (document.visibilityState === 'hidden')
                 {
                     TELEMETRY.hidden() // TASK-192: session:hide

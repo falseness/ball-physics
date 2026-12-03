@@ -110,6 +110,8 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 | `session:play_total` | `pagehide`, after `levels_seen`; once per facade session | active play seconds this session (0.01; 0 = none) | TASK-311 |
 | `session:hide` | `visibilitychange` to hidden | - | TASK-192 |
 | `session:levels_seen` | `pagehide` (before `flush` / `endSession`); TASK-311: once per facade session | distinct srcIds with an attempt this session | TASK-192 |
+| `screen:<pause\|map\|win\|editor>:<ctx>` | a visit to that screen ends (another screen is shown, or `pagehide` while on it, before `session:screen_total`); `<ctx>` = `L<srcId>` of the current level when the visit started, `new` in a blank route-map editor session (also its play-tests) | visible seconds of the visit (0.01) | TASK-313 |
+| `session:screen_total:<pause\|map\|win\|editor\|play>` | `pagehide`, after `play_total`, in this order; once per facade session | visible seconds on that screen this session (0.01; 0 = none) | TASK-313 |
 | `error:js:<error\|promise>` | right after the facade `addErrorEvent` of a reported JS error (`error` = window `error`, `promise` = `unhandledrejection`) | JS errors reported so far this session, this one included | TASK-311 |
 | `error:js:suppressed` | `pagehide`, after `play_total`, when this session had errors over the caps (a 4th+ copy of a message, or over 100 errors) | errors not reported this session | TASK-311 |
 | `editor:open:<ctx>:<from>` | the editor opens; `<from>` = `menu` (pause menu button), `win` (completion window button) or `map` (the route map's `editor` button, TASK-258: a blank level, so `<ctx>` = `new` for every `editor:` event of that session; its `exit` returns to the map and changes no level) | - | TASK-232 |
@@ -151,6 +153,20 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 
 Order on a restart: `restart`, then `end_seconds:restart` + `Fail` (only for an unwon attempt), then `Start` + `attempt`.
 Order on an off-map: `fail:offmap`, `end_seconds:offmap`, `Fail`, then `Start` + `attempt`.
+
+### Screen time (TASK-313)
+
+Screens (js/telemetry.js `screenName`, first match): `editor` = editor mode, not a play-test; `map` = the route map,
+preview card included; `win` = the completion window; `pause` = the pause menu; `play` = everything else (the level,
+play-tests and their menus count as their screens: a play-test's pause menu is `pause`). The screen is checked every
+game-loop frame (`TELEMETRY.tick`), at `visibilitychange` and at `pagehide`; a change ends the open visit. Time counts
+only while the page is visible: `visibilitychange` to hidden stops the visit's clock at once, visible restarts it (a
+hidden tab adds nothing to a visit or a total). `play` visits send no `screen:` event; their time is in
+`session:screen_total:play`. A page restored from the back/forward cache starts its new session's visits and totals
+from zero. Changed: `tests/visual/telemetry_expected_ui.json` gains the five `session:screen_total:*` rows ('time>0')
+after `session:play_total`, written by `tests/visual/telemetry_expected_313.py` from a telemetry_ui run; no existing
+event changed. Test: shoot.py scenario `telemetry_screens` (page.clock: pause 4 s + 0.5 s, map 7 s visible with 10 s
+hidden, win 3 s, editor 5 s, pause 2 s ended by pagehide; values within +-0.05 s, totals = sums) -> `screens.json`.
 
 ### Gaps closed (TASK-311)
 

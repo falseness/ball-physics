@@ -41,6 +41,11 @@
 //   session:play_total         TASK-311: pagehide, value = active play seconds this session (0.01)
 //   session:hide               the page became hidden (visibilitychange)
 //   session:levels_seen        value = distinct srcIds that had an attempt this session (on pagehide)
+//   screen:<pause|map|win|editor>:<ctx>  TASK-313: a visit to that screen ended (another screen, or pagehide while on
+//                              it); value = visible seconds of the visit (0.01); ctx = 'L<srcId>' of the current level
+//                              at the visit's start, 'new' in a blank map-editor session (its play-tests too)
+//   session:screen_total:<pause|map|win|editor|play>  TASK-313: pagehide, visible seconds per screen this session
+//                              (play = every other time, play-tests included; hidden-tab time never counts)
 // TASK-311: session-end events (levels_seen, play_total, error:js:suppressed) go once per facade session
 // (ANALYTICS.sessionId); a page restored from the back/forward cache starts a new session with fresh play time,
 // milestones and error counts.
@@ -161,6 +166,10 @@ const TELEMETRY = (function()
     let playMs = 0        // active play time this session (tick)
     let milestone = 0     // index of the next milestone (playMilestone)
     let sessionDone = null // TASK-311: ANALYTICS.sessionId whose session-end events were sent
+    // TASK-313: screen time. scr = the open visit {name, ctx, at, ms}: at = performance.now() when the clock last
+    // (re)started, null while the page is hidden; ms = visible time so far. scrTotals = visible ms per screen
+    let scr = null
+    let scrTotals = {pause: 0, map: 0, win: 0, editor: 0, play: 0}
     // TASK-311: JS error caps
     const ERR_PER_MESSAGE = 3, ERR_PER_SESSION = 100, ERR_MESSAGE = 200
     let errs = {sent: 0, suppressed: 0, byMessage: {}}
@@ -290,6 +299,68 @@ const TELEMETRY = (function()
     function playing()
     {
         return active() && !drawMap && !drawMenu && !levelCompletedWindow && !document.hidden
+    }
+
+    // TASK-313: the screen on view: editor (editor mode, not a play-test) > map (route map + preview card) > win
+    // (completion window) > pause (pause menu) > play (everything else, play-tests included)
+    function screenName()
+    {
+        if (typeof editorMode !== 'undefined' && editorMode && !playtestLevel)
+            return 'editor'
+        if (drawMap)
+            return 'map'
+        if (levelCompletedWindow)
+            return 'win'
+        if (drawMenu)
+            return 'pause'
+        return 'play'
+    }
+    // the visit's context: the open editor session's ctx ('new' for the blank map editor, also in its play-tests and
+    // menus), else 'L<srcId>' of the current level
+    function screenCtx()
+    {
+        if (ed)
+            return ed.ctx
+        return levels[thisLevel] !== undefined ? 'L' + srcId() : 'new'
+    }
+    // adds the visible time since scr.at to the visit and the session total
+    function screenAccrue()
+    {
+        if (!scr || scr.at === null)
+            return
+        const t = performance.now(), d = Math.max(0, t - scr.at)
+        scr.ms += d
+        scrTotals[scr.name] += d
+        scr.at = t
+    }
+    // ends the open visit: screen:<name>:<ctx> = its visible seconds (0.01) for every screen but play
+    function screenEnd()
+    {
+        if (!scr)
+            return
+        screenAccrue()
+        if (scr.name != 'play')
+            ANALYTICS.design('screen:' + scr.name + ':' + scr.ctx, Math.round(scr.ms / 10) / 100)
+        scr = null
+    }
+    // every frame, at visibilitychange and before pagehide: a new screen ends the visit and opens the next one; the
+    // clock stops while the page is hidden and restarts when it is visible again
+    function screenUpdate()
+    {
+        if (typeof levels === 'undefined')
+            return
+        const name = screenName(), hidden = !!document.hidden
+        if (scr && scr.name != name)
+            screenEnd()
+        if (!scr)
+            return void (scr = {name, ctx: screenCtx(), at: hidden ? null : performance.now(), ms: 0})
+        if (hidden)
+        {
+            screenAccrue()
+            scr.at = null
+        }
+        else if (scr.at === null)
+            scr.at = performance.now()
     }
 
     // TASK-232: editor session {ctx, t0, json0, actions, playAt, playMs}; null when the editor is closed
@@ -792,6 +863,7 @@ const TELEMETRY = (function()
         // frame time (ms, capped by the caller); counts only while playing(); sends every milestone crossed
         tick(ms)
         {
+            screenUpdate() // TASK-313
             if (!(ms > 0) || !playing())
                 return
             playMs += ms
@@ -801,6 +873,10 @@ const TELEMETRY = (function()
         playSeconds() { return playMs / 1000 },
         // visibilitychange to hidden
         hidden() { ANALYTICS.design('session:hide') },
+        // TASK-313: visibilitychange (both ways): the screen clock stops / restarts at once
+        screenVisibility() { screenUpdate() },
+        screenTotals() { screenAccrue(); return Object.assign({}, scrTotals) },
+        screenVisit() { return scr && {name: scr.name, ctx: scr.ctx, ms: scr.ms, paused: scr.at === null} },
         // pagehide (before ANALYTICS.sessionEnd): distinct levels with an attempt, TASK-311: active play total and
         // suppressed JS errors; once per facade session (a second pagehide of the same session sends nothing)
         pageHide()
@@ -811,6 +887,11 @@ const TELEMETRY = (function()
             sessionDone = sid
             ANALYTICS.design('session:levels_seen', seen.size)
             ANALYTICS.design('session:play_total', Math.round(playMs / 10) / 100)
+            // TASK-313: the open visit ends (screen:<name>:<ctx>), then the session's visible time per screen
+            screenUpdate()
+            screenEnd()
+            for (const k of ['pause', 'map', 'win', 'editor', 'play'])
+                ANALYTICS.design('session:screen_total:' + k, Math.round(scrTotals[k] / 10) / 100)
             if (errs.suppressed > 0)
                 ANALYTICS.design('error:js:suppressed', errs.suppressed)
         },
@@ -820,6 +901,8 @@ const TELEMETRY = (function()
         {
             playMs = 0
             milestone = 0
+            scr = null // TASK-313: screen visits and totals per session
+            scrTotals = {pause: 0, map: 0, win: 0, editor: 0, play: 0}
             errs = {sent: 0, suppressed: 0, byMessage: {}}
         },
         // TASK-311: a JS error ('error' = window error, 'promise' = unhandled rejection); message already has file:line

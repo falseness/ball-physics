@@ -1,4 +1,4 @@
-{"_doc":"TASK-192 telemetry_ui (tests/visual/shoot.py): ui:/lines:/session: design events of ANALYTICS.debugLog in order, as [fn, id, value] (null = no value). Script on level 1 (srcId 1, lineK 1): line X (auto run) -> play box pause -> speed box twice -> play box run -> HUD restart -> field click over the limit -> drag a line end -> bin -> line X again (auto run) -> TOUCH tap on the menu icon -> 'resume' -> menu icon + 'Levels' -> map menu icon (back) -> 'Levels' -> map 'editor' button + toolbar 'exit' (back on the map, TASK-258) -> level 2 slot (select; srcId 3 in the TASK-299 LEVEL_ORDER, srcId 2 before, TASK-300) -> card play -> play box (level 2, no lines) -> win -> 'next level' -> play-order level 3 (srcId 18 since TASK-299/TASK-300; srcId 12 before, srcId 11 until TASK-247 removed it, TASK-248): play-time milestones via TELEMETRY.tick -> visibilitychange hidden -> menu icon + 'skip level' (TASK-260: play-order level 4, srcId 21 since TASK-299/TASK-300, was srcId 13) -> menu icon + editor button -> pagehide. TASK-311: fail:offmap / restart / abandon / skip carry seconds since the attempt started ('time>0'), + level:<srcId>:end_seconds:<reason> ('time>0'), + lines:<srcId>:geo (exact) and session:play_total ('time>0'); written by tests/visual/telemetry_expected_311.py from a run.",
+{"_doc":"TASK-192 telemetry_ui (tests/visual/shoot.py): ui:/lines:/session: design events of ANALYTICS.debugLog in order, as [fn, id, value] (null = no value). Script on level 1 (srcId 1, lineK 1): line X (auto run) -> play box pause -> speed box twice -> play box run -> HUD restart -> field click over the limit -> drag a line end -> bin -> line X again (auto run) -> TOUCH tap on the menu icon -> 'resume' -> menu icon + 'Levels' -> map menu icon (back) -> 'Levels' -> map 'editor' button + toolbar 'exit' (back on the map, TASK-258) -> level 2 slot (select; srcId 3 in the TASK-299 LEVEL_ORDER, srcId 2 before, TASK-300) -> card play -> play box (level 2, no lines) -> win -> 'next level' -> play-order level 3 (srcId 18 since TASK-299/TASK-300; srcId 12 before, srcId 11 until TASK-247 removed it, TASK-248): play-time milestones via TELEMETRY.tick -> visibilitychange hidden -> menu icon + 'skip level' (TASK-260: play-order level 4, srcId 21 since TASK-299/TASK-300, was srcId 13) -> menu icon + editor button -> pagehide. TASK-311: fail:offmap / restart / abandon / skip carry seconds since the attempt started ('time>0'), + level:<srcId>:end_seconds:<reason> ('time>0'), + lines:<srcId>:geo (exact) and session:play_total ('time>0'); written by tests/visual/telemetry_expected_311.py from a run. TASK-313: + session:screen_total:<pause|map|win|editor|play> ('time>0') after session:play_total; written by tests/visual/telemetry_expected_313.py from a run.",
 "events":[
 ["addDesignEvent","lines:1:place",1],
 ["addDesignEvent","lines:1:geo:1:700_600_900_640",203.96],
@@ -46,5 +46,10 @@
 ["addDesignEvent","ui:editor_open:L21",null],
 ["addDesignEvent","ui:menu_close:L21",null],
 ["addDesignEvent","session:levels_seen",4],
-["addDesignEvent","session:play_total","time>0"]
+["addDesignEvent","session:play_total","time>0"],
+["addDesignEvent","session:screen_total:pause","time>0"],
+["addDesignEvent","session:screen_total:map","time>0"],
+["addDesignEvent","session:screen_total:win","time>0"],
+["addDesignEvent","session:screen_total:editor","time>0"],
+["addDesignEvent","session:screen_total:play","time>0"]
 ]}

@@ -68,6 +68,16 @@ for i, sh in enumerate(shard_sc):
         out.append('  telemetry_gaps checks: ' + ' '.join(f'{k}={v}' for k, v in ck.items()) + f' sessions={sj.get("perSession")}')
         chk(gj.get('pass') is True and ck and all(ck.values()) and sj.get('pass') is True,
             f'telemetry_gaps (shoot_s{i}/gaps.json pass={gj.get("pass")} checks {sum(map(bool, ck.values()))}/{len(ck)}, session_end.json pass={sj.get("pass")})')
+# TASK-313: screen time (shoot scenario telemetry_screens: screens.json visits = scripted durations, totals = sums)
+for i, sh in enumerate(shard_sc):
+    if 'telemetry_screens' in sh:
+        sj = {}
+        try: sj = json.load(open(f'{D}/shoot_s{i}/screens.json'))
+        except Exception: pass
+        ck = sj.get('checks', {})
+        out.append('  telemetry_screens checks: ' + ' '.join(f'{k}={v}' for k, v in ck.items()))
+        chk(sj.get('pass') is True and ck and all(ck.values()),
+            f'telemetry_screens (shoot_s{i}/screens.json pass={sj.get("pass")} checks {sum(map(bool, ck.values()))}/{len(ck)})')
 wins = sorted([k for k, v in lv.items() if v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
 out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins))
 chk(sorted(wins) == sorted(levels) and len(lv) == len(levels), f'every levelNN wins: {len(wins)}/{len(levels)} (scenarios seen {len(lv)})')

@@ -5314,6 +5314,129 @@ def sc_telemetry_gaps(page, info):
         raise RuntimeError('session_end failed (session_end.json): %s' % sess['perSession'])
 
 
+# TASK-313: screen time (js/telemetry.js screenUpdate). none backend, own context, page.clock installed and paused before
+# navigation (F30Visitor steps it to t0); every action at an exact fake time T (ms since t0). Script: pause menu 4 s
+# (resume), pause menu 0.5 s ('Levels'), route map 7 s visible (a level selected: preview card; the tab hidden 10 s in
+# between, not counted), the map starts the selected level, play box + ball on the flag -> completion window 3 s,
+# 'editor' -> editor 5 s, 'exit' -> play, pause menu 2 s, then pagehide while on it. Every screen:<name>:<ctx> value
+# must equal its scripted duration (+-0.05 s), the session:screen_total:<k> values the sums (play = the rest of the
+# visible time since the first tracked frame). Writes screens.json.
+SCREENS_LOG_JS = """() => ANALYTICS.debugLog.filter(e => e.fn == 'addDesignEvent' && /^(screen:|session:screen_total:)/.test(String(e.args[0])))
+    .map(e => [e.args[0], e.args[1] ?? null])"""
+SCREEN_TOL = 0.05
+
+
+def sc_telemetry_screens(page, info):
+    errors = []
+    with telemetry_page(page, errors, init=F30_CLOCK_INIT, wait_boot=False) as p:
+        v = F30Visitor(p)
+        visits = []  # [name, ctx, start ms, end ms, hidden ms]
+
+        def visit(name, start, end, hidden=0):
+            visits.append({'name': name, 'ctx': 'L%d' % p.evaluate("levels[thisLevel].srcId") if name != 'map' else ctx_map,
+                           'start': start, 'end': end, 'hiddenMs': hidden, 'scripted': round((end - start - hidden) / 1000, 2)})
+
+        def screen():
+            return p.evaluate("TELEMETRY.screenVisit() && TELEMETRY.screenVisit().name")
+        v.at(500)
+        if screen() != 'play':
+            raise RuntimeError('screens: no play visit at 0.5 s (%r)' % screen())
+        start_play = 16  # the first tracked frame (TELEMETRY.tick from the 2nd game-loop frame)
+        v.at(1000, 'menu icon (pause opens)')
+        v.click(*p.evaluate(MENU_ICON_JS))
+        v.at(1100)
+        if screen() != 'pause':
+            raise RuntimeError('screens: pause menu not tracked')
+        v.at(5000, 'resume')
+        v.click(*p.evaluate(PAUSE_RESUME_JS))
+        visit('pause', 1000, 5000)
+        v.at(6000, 'menu icon')
+        v.click(*p.evaluate(MENU_ICON_JS))
+        v.at(6500, "'Levels' (map opens)")
+        v.click(*p.evaluate(LEVELS_BUTTON_JS))
+        visit('pause', 6000, 6500)
+        ctx_map = 'L%d' % p.evaluate("levels[thisLevel].srcId")
+        pt = p.evaluate(LEVEL_POINT_JS, 1)
+        v.at(8000, 'map: select level 2 (preview card)')
+        v.click(*pt)
+        v.at(8100)
+        card = p.evaluate("!!window.mapCard")
+        if screen() != 'map' or not p.evaluate("drawMap"):
+            raise RuntimeError('screens: map not tracked')
+        v.at(9500, 'tab hidden')
+        p.evaluate(F30_HIDE_ON_JS)
+        v.at(14500)
+        paused_mid = p.evaluate("TELEMETRY.screenVisit()")
+        v.at(19500, 'tab visible')
+        p.evaluate(F30_HIDE_OFF_JS)
+        v.at(23500, 'map: start level 2')
+        v.click(*pt)
+        if p.evaluate("drawMap"):
+            raise RuntimeError('screens: level 2 not started from the map')
+        visit('map', 6500, 23500, 10000)
+        v.at(24500, 'play box (run)')
+        v.click(*p.evaluate(PLAY_ICON_JS))
+        p.evaluate("() => { const L = curLevel(); ball.posX = L.flagX + (flag[2][0] + flag[3][0]) / 2; ball.posY = L.flagY + (flag[2][1] + flag[3][1]) / 2; ball.speedX = ball.speedY = 0 }")
+        w = v.wait_for("levelCompletedWindow", 30000, step=16, label='win')
+        v.at(w + 3000, "completion window 'editor'")
+        v.click(*p.evaluate(WIN_EDITOR_JS))
+        if not p.evaluate("editorMode"):
+            raise RuntimeError('screens: editor not opened from the completion window')
+        visit('win', w, w + 3000)
+        v.at(w + 8000, "editor 'exit'")
+        v.click(*p.evaluate(EDITOR_BTN_CENTRE_JS, 'exit'))
+        if p.evaluate("editorMode"):
+            raise RuntimeError('screens: editor did not exit')
+        visit('editor', w + 3000, w + 8000)
+        v.at(w + 10000, 'menu icon')
+        v.click(*p.evaluate(MENU_ICON_JS))
+        v.at(w + 12000, 'pagehide on the pause menu')
+        p.evaluate(F30_PAGEHIDE_JS)
+        visit('pause', w + 10000, w + 12000)
+        end = w + 12000
+        log = p.evaluate(SCREENS_LOG_JS)
+        full = p.evaluate(FULL_LOG_JS)
+    TELEMETRY_LOGS['telemetry_screens'] = full
+    hidden_total = 10000
+    sent = [e for e in log if e[0].startswith('screen:')]
+    totals = {e[0].split(':')[2]: e[1] for e in log if e[0].startswith('session:screen_total:')}
+    checks = {}
+    rows = []
+    for i, x in enumerate(visits):
+        e = sent[i] if i < len(sent) else None
+        want_id = 'screen:%s:%s' % (x['name'], x['ctx'])
+        ok = e is not None and e[0] == want_id and isinstance(e[1], (int, float)) and abs(e[1] - x['scripted']) <= SCREEN_TOL
+        rows.append(dict(x, id=want_id, event=e, diff=None if e is None or e[1] is None else round(e[1] - x['scripted'], 3), pass_=ok))
+    checks['visits'] = len(sent) == len(visits) and all(r['pass_'] for r in rows)
+    m = [r for r in rows if r['name'] == 'map'][0]
+    checks['hiddenExcluded'] = bool(m['event'] and abs(m['event'][1] - 7.0) <= SCREEN_TOL and paused_mid and paused_mid['paused']
+                                    and paused_mid['name'] == 'map')
+    checks['previewCard'] = card
+    sums = {k: round(sum(e[1] for e in sent if e[0].split(':')[1] == k), 2) for k in ('pause', 'map', 'win', 'editor')}
+    visible = (end - start_play - hidden_total) / 1000
+    scripted_play = round(visible - sum(x['scripted'] for x in visits), 2)
+    tot_rows = {}
+    for k in ('pause', 'map', 'win', 'editor', 'play'):
+        want = sums[k] if k != 'play' else scripted_play
+        tot_rows[k] = {'value': totals.get(k), 'expected': want,
+                       'pass': isinstance(totals.get(k), (int, float)) and abs(totals[k] - want) <= SCREEN_TOL}
+    checks['totals'] = list(totals) == ['pause', 'map', 'win', 'editor', 'play'] and all(t['pass'] for t in tot_rows.values())
+    checks['totalsEqualSums'] = all(abs(totals.get(k, -1) - sums[k]) <= 0.011 for k in sums)
+    bad = [e[0] for e in full if e[0] == 'addDesignEvent' and not (len(str(e[1]).split(':')) <= 5 and all(
+        re.match(r'^[A-Za-z0-9_.-]{1,64}$', s) for s in str(e[1]).split(':')) and (e[2] is None or isinstance(e[2], (int, float))))]
+    checks['idsGaSafe'] = not bad
+    checks['noPageErrors'] = not errors
+    res = {'pass': all(checks.values()), 'checks': checks, 'visits': rows, 'totals': tot_rows, 'sumsOfVisits': sums,
+           'visibleSeconds': visible, 'hiddenMs': hidden_total, 'tolerance': SCREEN_TOL, 'mapPausedWhileHidden': paused_mid,
+           'log': log, 'timeline': v.timeline, 'errors': errors, 'badIds': bad,
+           'clock': 'page.clock.install() + pause before navigation, run_for steps (F30Visitor)'}
+    with open(os.path.join(OUT_DIR, 'screens.json'), 'w') as f:
+        json.dump(res, f, separators=(',', ':'))
+    info['telemetry'] = {'screensPass': res['pass'], 'checks': checks}
+    if not res['pass']:
+        raise RuntimeError('telemetry screens failed: %s (screens.json)' % [k for k, v in checks.items() if not v])
+
+
 SCENARIOS = {
     'start': sc_start,
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
@@ -5388,6 +5511,7 @@ SCENARIOS = {
     'telemetry_bigclose': sc_telemetry_bigclose,  # TASK-286
     'telemetry_hidedrop': sc_telemetry_hidedrop,  # TASK-290
     'telemetry_gaps': sc_telemetry_gaps,  # TASK-311
+    'telemetry_screens': sc_telemetry_screens,  # TASK-313
     'menu_layout': sc_menu_layout,
     'map_editor': sc_map_editor,  # TASK-258
     'font_fit': sc_font_fit,  # TASK-263
