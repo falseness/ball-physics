@@ -195,7 +195,7 @@ handling). The frame ends after a chunk with an off-map restart, physics turned 
 Trail rule: one `trailRecord` sample per chunk (a teleport during the chunk starts a new segment),
 so a 3x run draws the same trail points as 1x, only faster.
 
-Checks: `tests/visual/speed_check.py` (srcId 1, 12, 24 win at 1x and 3x, 0 state mismatches,
+Checks: `tests/visual/speed_check.py` (srcId 1, 12 win and srcId 24 ends off-map (2-line set since TASK-329, lineK 2) at 1x and 3x, 0 state mismatches,
 identical trails) and the `speed_*` scenarios of tests/visual/shoot.py.
 
 ## Adding a slot for a new level

@@ -161,5 +161,5 @@ add a level by writing `predN(row) -> (ok, reasons, runs)`.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
-merge never forms a 30-frame run and `pred24` reports the reference (win frame 283) as easy. (srcId 32, removed by
+merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused and no 2-line win is known. (srcId 32, removed by
 TASK-299, was unaffected.) Until `pred24` is adapted to bouncing contact, treat its 'easy' verdicts as unreliable.
