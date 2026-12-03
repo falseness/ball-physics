@@ -96,6 +96,10 @@ now the explicit srcId list `LEVEL_ORDER` in `js/levels.js` (`node tests/levels/
 TASK-308 removed srcId 7 (the non-portal level with the ball at (645, 100)) the same way (22 levels left; it was
 not frozen).
 
+TASK-327 (user: "2 lines less in level 11", display 11 = srcId 13 'accelerator') changed srcId 13's `lineK` from 4
+to 2 and nothing else; its frozen hash in `tests/levels/frozen.json` was refreshed (only key "13"). Its reference
+solution already has 2 lines, so placing the 2nd line starts physics by itself.
+
 `node tests/levels/frozen_check.mjs` (also in `tests/regression/run_checks.sh`, preview and full) compares a sha256 of
 each normalised definition with `tests/levels/frozen.json` and exits 1 naming the srcId on any change. Under the
 current contact physics (TASK-199..201) some of these levels fail the hard gates above again. Such gate failures are
@@ -113,7 +117,7 @@ Gate status of the frozen layouts (TASK-245, informational, preview budget: dens
 | 3 | 2 | FAIL: 370/13854 one-line wins | FAIL: line 2 alone wins | 15/16 | n/a | 0/0 |
 | 9 | 1 | PASS | PASS | 6/8 | n/a | 0/0 |
 | 11 | 2 | FAIL: 586/13893 one-line wins (reference is 1 line) | PASS | 8/8 | 17/1000 | 0/0 |
-| 13 | 4 | FAIL: 594 one-line, 5 two-line, 6 three-line wins (reference is 2 lines) | FAIL | 12/16 | 4/1000 | 0/0 |
+| 13 | 2 (4 until TASK-327) | FAIL: 594 one-line, 5 two-line, 6 three-line wins (reference is 2 lines; measured at lineK 4) | FAIL | 12/16 | 4/1000 | 0/0 |
 | 15 | 1 | PASS | PASS | 8/8 | 6/1000 | FAIL: 0/7 (G4 sample) |
 | 19 | 2 | FAIL: 1/13756 | PASS | 15/16 | 0/1000 | 0/0 |
 | 21 | 2 | FAIL: 1/13648 | PASS | 16/16 | 1/1000 | 0/0 |
