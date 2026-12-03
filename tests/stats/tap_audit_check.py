@@ -7,6 +7,8 @@ Builds a temp tap dir with one per-key file per day over 2 days and checks:
   - a repeat inside a test record (flag or 'test-' build) is not in the real count
   - a uuid twice inside one record is not a repeat
   - --after splits the repeats: one before, one after
+  - TASK-323: audit.md line 3 names the cut-off 'TASK-285 relay deploy' only for the default --after (a second run
+    without --after); with a custom --after that line has no 'TASK-285'; --after-label TEXT is printed instead
 Exits 0 on pass, 1 on any failed assertion.
 """
 import json, os, subprocess, sys, tempfile
@@ -75,6 +77,25 @@ with tempfile.TemporaryDirectory() as tmp:
     check("audit.md has the 'dup real' column", '| dup real |' in md, True)
     check("audit.md After line has 'real duplicates = **1**'", 'real duplicates = **1**' in md, True)
     check('audit.md lists the day-2 example', f'`bbbbbbbb` first events-{KEY}-2026-11-01.jsonl:1' in md, True)
+    # TASK-323: the cut-off label in the header (audit.md line 3)
+    hdr = md.split('\n')[2]
+    check(f"custom --after: audit.md line 3 has 'ts >= {AFTER}.' and no 'TASK-285'",
+          (f'ts >= {AFTER}.' in hdr, 'TASK-285' in hdr), (True, False))
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    from tap_audit import TASK285_DEPLOY
+    runs = {}
+    for name, extra in (('default', []), ('label', ['--after', AFTER, '--after-label', 'TASK-999 fix commit'])):
+        o = os.path.join(tmp, 'out_' + name)
+        q = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'tap_audit.py'), '--dir', tap, *extra, '--out', o],
+                           capture_output=True, text=True)
+        runs[name] = (q.returncode, open(os.path.join(o, 'audit.md')).read().split('\n')[2] if q.returncode == 0 else '', q.stdout)
+    rc, h, so = runs['default']
+    check("default --after: audit.md line 3 has 'ts >= <TASK-285 deploy> (TASK-285 relay deploy).', exit 0",
+          (rc, f'ts >= {TASK285_DEPLOY} (TASK-285 relay deploy).' in h), (0, True))
+    check('default --after: printed summary names the TASK-285 relay deploy', f'after {TASK285_DEPLOY} (TASK-285 relay deploy):' in so, True)
+    rc, h, so = runs['label']
+    check("--after-label: audit.md line 3 has 'ts >= <after> (TASK-999 fix commit).' and no 'TASK-285', exit 0",
+          (rc, f'ts >= {AFTER} (TASK-999 fix commit).' in h, 'TASK-285' in h), (0, True, False))
 
 print(f"{sum(checks)}/{len(checks)} assertions passed")
 print('PASS' if all(checks) else 'FAIL')

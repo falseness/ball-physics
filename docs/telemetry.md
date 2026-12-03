@@ -580,14 +580,16 @@ one the client signed (cut short, empty) is rejected. The rules that keep real u
 - **Tests** close browsers through `tests/platform/ga_close.py` so test uploads finish before Chromium exits
   (TASK-284).
 
-Audit: `python3 tools/tap_audit.py --out DIR [--dir /var/lib/ga-tap] [--after ISO_TS] [--key KEY ...]` (on the
+Audit: `python3 tools/tap_audit.py --out DIR [--dir /var/lib/ga-tap] [--after ISO_TS [--after-label TEXT]] [--key KEY ...]` (on the
 relay host, reads the tap files only, ~2 min for 3.5 GB). For each game key and UTC day it counts
 `POST /v2/<key>/events` records as `200`, `401`, `truncated` (also the old TASK-284 records with a `truncated`
 {got, want} field) or `other` (counted per code), each split into real / test traffic (record `test` flag or a
 `test-` build, as stats_report). Every record is counted in exactly one class: nothing is filtered out. It lists the
 first 3 examples of each non-200 class per day and traffic (ts, masked IP, UA, status, body shape and its last 60
 characters, so cut-off JSON shows). It also gives the same counts for records at or after `--after` (default
-2026-11-27T18:14:31Z, the TASK-285 relay deploy) so a fix can be judged on the traffic it saw. Writes `DIR/audit.json`
+2026-11-27T18:14:31Z, the TASK-285 relay deploy) so a fix can be judged on the traffic it saw. The header line
+(audit.md line 3) and the printed summary name the cut-off "TASK-285 relay deploy" only for the default `--after`; a
+custom time is printed alone, or followed by `(TEXT)` with `--after-label TEXT` (TASK-323; asserted by the self-test). Writes `DIR/audit.json`
 (compact) and `DIR/audit.md` (tables, cells are `real / test`). Expected: 0 real 401 and 0 real truncated after the
 deploy. Test-traffic non-200 lines are listed, not hidden. Old combined `events-<day>.jsonl` files are split by the
 key in each record's path. First run (artifacts/TASK-287): ball-physics 71 341 /events, 17 test 401s before

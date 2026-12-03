@@ -19,12 +19,13 @@ set and are checked: 401 / truncated / other records never count, and test dupli
 records are not fully parsed, for speed; parsing every test body would mean reading ~3 GB of JSON).
 
 The same counts are also given for records at or after --after (default: the TASK-285 relay deploy,
-2026-11-27T18:14:31Z), so a fix can be judged on the traffic it saw.
+2026-11-27T18:14:31Z), so a fix can be judged on the traffic it saw. TASK-323: the report names the cut-off as the
+TASK-285 relay deploy only for the default --after; a custom time is printed alone, or with --after-label TEXT.
 
 Files: events-<key>-<day>.jsonl (one key per file) and the older combined events-<day>.jsonl (the key is taken from
 each record's path). Old tap files are only read.
 
-Usage: python3 tools/tap_audit.py [--dir /var/lib/ga-tap] [--after ISO_TS] [--key KEY ...] --out DIR
+Usage: python3 tools/tap_audit.py [--dir /var/lib/ga-tap] [--after ISO_TS [--after-label TEXT]] [--key KEY ...] --out DIR
 Writes DIR/audit.json (compact) and DIR/audit.md; prints the markdown summary table.
 """
 import argparse, json, os, re, sys, time
@@ -190,10 +191,23 @@ def fmt_cell(b, cls):
     return f'{r} / {t}'
 
 
+def after_label(after, label=None):
+    """TASK-323: the name of the --after cut-off: --after-label if given, the TASK-285 relay deploy only for the
+    default time, else nothing (a custom time is printed alone)."""
+    if label:
+        return label
+    return 'TASK-285 relay deploy' if after == TASK285_DEPLOY else ''
+
+
+def after_desc(rep):
+    lab = rep.get('after_label') or ''
+    return f"{rep['after']} ({lab})" if lab else rep['after']
+
+
 def markdown(rep):
     out = ['# GA tap audit: /events records by status', '',
            f"Source `{rep['dir']}`, generated {rep['generated']}, {rep['files_scanned']} files, {rep['seconds']} s. "
-           f"Cells are **real / test** counts. 'after' = records with ts >= {rep['after']} (TASK-285 relay deploy).", '']
+           f"Cells are **real / test** counts. 'after' = records with ts >= {after_desc(rep)}.", '']
     for key, g in sorted(rep['keys'].items(), key=lambda kv: kv[1]['game']):
         out += [f"## {g['game']} (`{key}`)", '',
                 '| day | /events | 200 | 401 | truncated | other | dup real | other codes |',
@@ -232,11 +246,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--dir', default=TAP_DIR)
     ap.add_argument('--after', default=TASK285_DEPLOY, help='also count records with ts >= this (ISO, UTC, Z)')
+    ap.add_argument('--after-label', default=None,
+                    help="name of the --after cut-off in the report (default: 'TASK-285 relay deploy' for the default "
+                         "--after, none for any other time)")
     ap.add_argument('--key', action='append', default=[], help='only these game keys (default: all)')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     t0 = time.time()
-    rep = {'dir': a.dir, 'after': a.after, 'generated': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+    rep = {'dir': a.dir, 'after': a.after, 'after_label': after_label(a.after, a.after_label), 'generated': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
            'classes': list(CLASSES), 'keys': {}, 'files': []}
     keys = set(a.key)
     seen_by_key = {}
@@ -262,7 +279,7 @@ def main():
     for key, g in rep['keys'].items():
         b, aft = g['total'], g['after']
         print(f"{g['game']} {key[:6]}: events {b['total']} 200 {b['200']} 401 {b['401']} truncated {b['truncated']} "
-              f"other {b['other']} | after {a.after}: events {aft['total']} real401 {aft['401']['real']} "
+              f"other {b['other']} | after {after_desc(rep)}: events {aft['total']} real401 {aft['401']['real']} "
               f"realtrunc {aft['truncated']['real']} | dup real {b['dup']['real']} after {aft['dup']['real']} test_non200 {sum(aft[c]['test'] for c in ('401', 'truncated', 'other'))}")
     print(f"wrote {a.out}/audit.json, audit.md ({rep['seconds']} s, unparsed {rep['unparsed']})")
 
