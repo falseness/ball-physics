@@ -683,7 +683,7 @@ LEVEL26_MAX_FRAMES = 1500
 # TASK-300: the srcId 28 reference solution was removed with the level (TASK-299).
 # TASK-248: the srcId 29 reference solution was removed with the level (TASK-247).
 # TASK-300: the srcId 30 reference solution was removed with the level (TASK-299).
-# Level 31 ('low door', TASK-157, lineK 4; reference solution): line 1 kicks the ball, which bounces in place on its pad,
+# Level 31 ('low door', TASK-157, lineK 4 until TASK-328, now 3; old 4-line reference solution): line 1 kicks the ball, which bounces in place on its pad,
 # off to the left; line 2 is a low deflector right of the porch that turns the falling ball left into the tunnel, so
 # it goes into the tall door A under the porch (the lower part: B then throws it to an energy level of ~y 150, while
 # the upper part only gives y >= 240, short of the flag). Line 3 throws the ball, which rises out of B into the roof,
@@ -695,7 +695,11 @@ LEVEL26_MAX_FRAMES = 1500
 # TASK-212 (contact physics): the old reference still won (frame 122) but entered door A at y ~757, on the opening's
 # lower edge, so only 12/32 +-2 px variants won (no line-2 or line-3 shift did). Line 2 moved to a lattice winner
 # (lines 1, 3, 4 kept; 4/1886 win, best local): (780,730)-(840,690), win frame 124 (A->B), 22/32 variants win.
-LEVEL31_LINES = [((1140, 430), (1220, 380)), ((780, 730), (840, 690)), ((96, 569), (144, 521)), ((521, 591), (561, 549))]
+# TASK-328 (user: "1 line less in level 10", display 10 = srcId 31): lineK 4 -> 3, so the 4-line reference above is
+# refused. A bounded 3-line search (tools/level_search.py --level 30, 260 candidates: drop-one-of-4 variants, perturbed
+# +-20 px, and lines 1-2 + one random line) found no win; the user chose to set 3 anyway. LEVEL31_LINES is now the old
+# reference without its line 4 (the ball goes A->B and then off the field) and sc_level31 is a limit check.
+LEVEL31_LINES = [((1140, 430), (1220, 380)), ((780, 730), (840, 690)), ((96, 569), (144, 521))]
 LEVEL31_MAX_FRAMES = 1500
 # TASK-300: the srcId 32 reference solution was removed with the level (TASK-299).
 
@@ -894,8 +898,52 @@ def sc_level26(page, info):
     play_solution(page, info, 26, LEVEL26_LINES, LEVEL26_MAX_FRAMES, 'level26')
 
 
+LEVEL31_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-328: the 4th line the limit check tries to draw
+LEVEL31_STILL_FRAMES = 60
+
+
 def sc_level31(page, info):
-    play_solution(page, info, 31, LEVEL31_LINES, LEVEL31_MAX_FRAMES, 'level31')
+    # TASK-328: srcId 31 allows 3 lines and no 3-line win was found, so this is a limit check: the 3 lines of
+    # LEVEL31_LINES are accepted (the 3rd starts physics by itself), a 4th is refused, and the run ends win, off
+    # (the ball leaves the field: the game's off-map restart) or still (LEVEL31_STILL_FRAMES frames without moving)
+    # within LEVEL31_MAX_FRAMES physics frames; a page error fails the scenario through run_scenario.
+    # still = the ball moved < 0.05 px per physics frame (ball.speedX/Y are per physics cycle, not per frame);
+    # off = the game's own off-map restart (restartKeepLines: physics goes off, the ball is back at its start),
+    # recorded with the last in-field position and the run's teleports (the reset clears them)
+    still_js = """() => { window.__l31Still = 0; window.__l31Off = null; window.__l31Tp = []; const g = gameMechanics;
+        gameMechanics = function() { const on = physics && !editorMode, x = ball.posX, y = ball.posY; const r = g();
+            if (on && physics) { window.__l31Still = Math.hypot(ball.posX - x, ball.posY - y) < 0.05 ? window.__l31Still + 1 : 0;
+                window.__l31Tp = portalState.teleports.map(t => ({from: t.from, to: t.to})) }
+            else if (on && !levelCompletedWindow && window.__l31Off === null)
+                window.__l31Off = {frame: window.__l11Frames, last: [x, y], resetTo: [ball.posX, ball.posY]};
+            return r } }"""
+    place_and_start(page, info, 31, LEVEL31_LINES, 'level31', before_draw_js=still_js)
+    n0 = page.evaluate("lines.length") - len(LEVEL31_LINES)
+    (x1, y1), (x2, y2) = LEVEL31_EXTRA_LINE
+    click(page, x1, y1)
+    move(page, x2, y2)
+    frames(page)
+    click(page, x2, y2)
+    frames(page)
+    extra = page.evaluate("n0 => ({added: lines.length - n0, linesK, lineK: curLevel().lineK, pending: !!line})", n0)
+    info['extraLine'] = extra
+    page.wait_for_function("levelCompletedWindow || window.__l31Off !== null || window.__l31Still >= %d || window.__l11Frames >= %d"
+                           % (LEVEL31_STILL_FRAMES, LEVEL31_MAX_FRAMES), timeout=180000, polling=100)
+    r = page.evaluate("""() => ({levelCompleted: levelCompletedWindow, winFrame: window.__l11Win, frames: window.__l11Frames,
+        still: window.__l31Still, off: window.__l31Off, ball: [ball.posX, ball.posY], physics, linesK,
+        teleports: window.__l31Tp})""")
+    r['end'] = ('win' if r['levelCompleted'] else 'off' if r['off'] else 'still' if r['still'] >= LEVEL31_STILL_FRAMES
+                else 'max')
+    info['play'] = r
+    lim = {'lineK': extra['lineK'], 'accepted3': info['drawn']['added'] == 3 and info['drawn']['linesK'] == 3,
+           'fourthRefused': extra['added'] == 3 and extra['linesK'] == 3 and not extra['pending'], 'end': r['end'],
+           'frames': r['frames'], 'teleports': ','.join(t['from'] + t['to'] for t in r['teleports']) or '-'}
+    lim['pass'] = bool(lim['lineK'] == 3 and lim['accepted3'] and lim['fourthRefused'] and r['end'] in ('win', 'off', 'still'))
+    info['limit'] = lim
+    print('LEVEL31_LIMIT', json.dumps(lim, separators=(',', ':')))
+    if not lim['pass']:
+        raise RuntimeError('level31 limit check failed: %s' % lim)
+    frames(page)
 
 
 # TASK-164 rim trap: the level 19 lines from the bug video (artifacts/ball-physics-bug.mp4). Before the fix the ball

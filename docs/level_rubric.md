@@ -100,6 +100,10 @@ TASK-327 (user: "2 lines less in level 11", display 11 = srcId 13 'accelerator')
 to 2 and nothing else; its frozen hash in `tests/levels/frozen.json` was refreshed (only key "13"). Its reference
 solution already has 2 lines, so placing the 2nd line starts physics by itself.
 
+TASK-328 (user: "lets make 1 line less available in the level 10", display 10 = srcId 31 'low door') changed srcId
+31's `lineK` from 4 to 3 and nothing else (srcId 31 is not frozen). The old reference `LEVEL31_LINES` used 4 lines,
+which the game now refuses; see `tests/visual/shoot.py` (LEVEL31_LINES comment) for the 3-line outcome.
+
 `node tests/levels/frozen_check.mjs` (also in `tests/regression/run_checks.sh`, preview and full) compares a sha256 of
 each normalised definition with `tests/levels/frozen.json` and exits 1 naming the srcId on any change. Under the
 current contact physics (TASK-199..201) some of these levels fail the hard gates above again. Such gate failures are

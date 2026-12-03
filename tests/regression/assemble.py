@@ -24,11 +24,16 @@ out.append(f'physics/visual regression (tests/regression/run_checks.sh {mode})')
 out.append(open(f'{L}/head.txt').read().strip())
 out.append(open(f'{L}/run_checks.done').read().strip() if os.path.exists(f'{L}/run_checks.done') else 'run_checks.done MISSING')
 sec('shoot.py, %d scenarios in 4 shards (%s)' % (sum(map(len, shard_sc)), 'tests/regression/shard0..3.txt' if mode == 'full' else 'preview subset'))
-lv = {}
+# TASK-328: srcId 31 lineK 4 -> 3, no 3-line win known: level31 is a limit check (3 lines accepted, a 4th refused,
+# the run ends win/off/still) and passes on its LEVEL31_LIMIT pass=true row with 0 errors instead of a win
+LIMIT_LEVELS = {'level31'}
+lv, lim = {}, {}
 for i in range(4):
     ls = lines(f'shoot_s{i}')
     for l in ls:
         if l.startswith(('OK:', 'FAILED', 'exit=')): out.append(f'  shoot_s{i}: ' + l)
+        m = re.match(r'^LEVEL(\d+)_LIMIT (\{.*\})', l)  # TASK-328: limit-check levelNN (printed before its errors= row)
+        if m: lim[f'level{m.group(1)}'] = json.loads(m.group(2))
         m = re.match(r'^(level\d+)\s+errors=(\d+)', l)
         if m: lv[m.group(1)] = {'errors': int(m.group(2))}
         m = re.search(r'levelCompleted=(\w+) winFrame=(\w+)', l)
@@ -78,9 +83,12 @@ for i, sh in enumerate(shard_sc):
         out.append('  telemetry_screens checks: ' + ' '.join(f'{k}={v}' for k, v in ck.items()))
         chk(sj.get('pass') is True and ck and all(ck.values()),
             f'telemetry_screens (shoot_s{i}/screens.json pass={sj.get("pass")} checks {sum(map(bool, ck.values()))}/{len(ck)})')
-wins = sorted([k for k, v in lv.items() if v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
-out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins))
-chk(sorted(wins) == sorted(levels) and len(lv) == len(levels), f'every levelNN wins: {len(wins)}/{len(levels)} (scenarios seen {len(lv)})')
+wins = sorted([k for k, v in lv.items() if k not in LIMIT_LEVELS and v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
+lims = sorted([k for k, v in lv.items() if k in LIMIT_LEVELS and v['errors'] == 0 and lim.get(k, {}).get('pass') is True])
+out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins)
+           + ''.join(f' {k}:limit(end={lim[k].get("end")},frames={lim[k].get("frames")})' for k in lims))
+chk(sorted(wins + lims) == sorted(levels) and len(lv) == len(levels),
+    f'every levelNN wins: {len(wins)}/{len(levels) - len(set(levels) & LIMIT_LEVELS)} + limit checks {len(lims)}/{len(set(levels) & LIMIT_LEVELS)} (scenarios seen {len(lv)})')
 sec(f'tests/portal/sim.py, {len(sims)} scenarios ({plan["sim"]})')
 s = lines('sim'); out += ['  ' + l for l in s if l.startswith('OK') or ' FAIL' in l]
 np_ = sum(1 for l in s if re.match(r'^[SW]\d+ PASS', l)); nf = sum(1 for l in s if re.match(r'^[SW]\d+ FAIL', l))
