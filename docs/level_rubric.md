@@ -102,11 +102,14 @@ solution already has 2 lines, so placing the 2nd line starts physics by itself.
 
 TASK-328 (user: "lets make 1 line less available in the level 10", display 10 = srcId 31 'low door') changed srcId
 31's `lineK` from 4 to 3 and nothing else (srcId 31 is not frozen). The old reference `LEVEL31_LINES` used 4 lines,
-which the game now refuses; see `tests/visual/shoot.py` (LEVEL31_LINES comment) for the 3-line outcome.
+which the game now refuses. A bounded 3-line search found no win, so `level31` was briefly a limit check; TASK-332
+replaced it with a real player's 3-line win from telemetry (TASK-331 audit: (1228,324)-(873,610), (165,538)-(306,524),
+(356,664)-(524,596), win frame ~118 via A->B), so `level31` is a win scenario again (see `tests/visual/shoot.py`,
+LEVEL31_LINES comment).
 
 TASK-329 (user: "also 2 lines in 15 level", display 15 = srcId 24 'pick the half') changed srcId 24's `lineK` from 3
 to 2 and nothing else (srcId 24 is not frozen). A bounded 2-line search found no win, so `LEVEL24_LINES` is the old
-reference minus its line 3 and `level24` is a limit check like `level31`. The old 3-line reference is now refused by
+reference minus its line 3 and `level24` is a limit check (as `level31` was until TASK-332). The old 3-line reference is now refused by
 `route_check.py` (valid 0, "invalid placement"), so its example below uses the 2-line `LEVEL24_LINES` (not won, end off).
 
 `node tests/levels/frozen_check.mjs` (also in `tests/regression/run_checks.sh`, preview and full) compares a sha256 of

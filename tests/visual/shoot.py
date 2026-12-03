@@ -703,8 +703,12 @@ LEVEL26_MAX_FRAMES = 1500
 # TASK-328 (user: "1 line less in level 10", display 10 = srcId 31): lineK 4 -> 3, so the 4-line reference above is
 # refused. A bounded 3-line search (tools/level_search.py --level 30, 260 candidates: drop-one-of-4 variants, perturbed
 # +-20 px, and lines 1-2 + one random line) found no win; the user chose to set 3 anyway. LEVEL31_LINES is now the old
-# reference without its line 4 (the ball goes A->B and then off the field) and sc_level31 is a limit check.
-LEVEL31_LINES = [((1140, 430), (1220, 380)), ((780, 730), (840, 690)), ((96, 569), (144, 521))]
+# reference without its line 4 (the ball goes A->B and then off the field) and sc_level31 was a limit check.
+# TASK-332: source is real player telemetry (TASK-331 audit: GA tap events, user 996d7c38, build dev-20261203,
+# lines:31:used 3 then Complete:L31; artifacts/TASK-331/real_geo_24_31.txt). Replayed at lineK 3 it wins at frame
+# ~118 via one A->B teleport and 22/24 single-coordinate +-2 px variants win (artifacts/TASK-331/replay/). The 3rd
+# line starts physics by itself; sc_level31 plays it with play_solution again. Keep these exact integer coordinates.
+LEVEL31_LINES = [((1228, 324), (873, 610)), ((165, 538), (306, 524)), ((356, 664), (524, 596))]
 LEVEL31_MAX_FRAMES = 1500
 # TASK-300: the srcId 32 reference solution was removed with the level (TASK-299).
 
@@ -904,7 +908,7 @@ def sc_level26(page, info):
     play_solution(page, info, 26, LEVEL26_LINES, LEVEL26_MAX_FRAMES, 'level26')
 
 
-LEVEL31_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-328: the 4th line the limit check tries to draw
+LEVEL31_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-328: the 4th line its limit check drew (unused since TASK-332)
 LEVEL31_STILL_FRAMES = 60
 LEVEL24_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-329: the 3rd line the level24 limit check tries to draw
 LIMIT_STILL_FRAMES = LEVEL31_STILL_FRAMES
@@ -957,8 +961,8 @@ def limit_check(page, info, src, segments, extra_line, max_frames, key):
 
 
 def sc_level31(page, info):
-    # TASK-328: srcId 31 allows 3 lines and no 3-line win was found: 3 accepted, a 4th refused (limit_check)
-    limit_check(page, info, 31, LEVEL31_LINES, LEVEL31_EXTRA_LINE, LEVEL31_MAX_FRAMES, 'level31')
+    # TASK-332: srcId 31 allows 3 lines; the real-player 3-line win (TASK-331) replaces TASK-328's limit check
+    play_solution(page, info, 31, LEVEL31_LINES, LEVEL31_MAX_FRAMES, 'level31')
 
 
 # TASK-164 rim trap: the level 19 lines from the bug video (artifacts/ball-physics-bug.mp4). Before the fix the ball

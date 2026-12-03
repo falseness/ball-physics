@@ -27,7 +27,8 @@ sec('shoot.py, %d scenarios in 4 shards (%s)' % (sum(map(len, shard_sc)), 'tests
 # TASK-328: srcId 31 lineK 4 -> 3, no 3-line win known: level31 is a limit check (3 lines accepted, a 4th refused,
 # the run ends win/off/still) and passes on its LEVEL31_LIMIT pass=true row with 0 errors instead of a win
 # TASK-329: srcId 24 lineK 3 -> 2, no 2-line win known: level24 is a limit check too (2 accepted, a 3rd refused)
-LIMIT_LEVELS = {'level31', 'level24'}
+# TASK-332: level31 is a win again (real-player 3-line solution, TASK-331), only level24 stays a limit check
+LIMIT_LEVELS = {'level24'}
 lv, lim = {}, {}
 for i in range(4):
     ls = lines(f'shoot_s{i}')

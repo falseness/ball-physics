@@ -506,15 +506,15 @@ null, // srcId 28: removed (TASK-299)
 null, // srcId 29: removed (TASK-247)
 null, // srcId 30: removed (TASK-299)
 {
-    // Level 31, 'low door' (TASK-157, lineK 4): portal A is a tall door (h 120, y 520..760) facing right in the
+    // Level 31, 'low door' (TASK-157; lineK 3 since TASK-328): portal A is a tall door (h 120, y 520..760) facing right in the
     // divider wall x = 600, and a thick porch slab (y 680..700) splits it into an upper and a lower part. A
     // teleport keeps the ball's speed, and the ball is faster the lower it goes into the door, so the entry height
     // is an energy dial: B (a small floor portal facing up, far left, under a roof) throws a ball from the upper part
     // only to an energy level of y >= 240, one from the lower part to y 146..200. The flag hangs in a bell under the
-    // top edge that is open only at the bottom, and it needs y <= ~219. So the ball, which bounces in place on a pad at
-    // the top right, has to be (1) kicked off the pad and (2) turned into the low tunnel under the porch (a kick alone
-    // cannot get that low before the tunnel), then after B (3) thrown out under B's roof towards the bell and
-    // (4) turned straight up into the bell.
+    // top edge that is open only at the bottom, and it needs y <= ~219. The ball bounces in place on a pad at the top
+    // right; the known 3-line solution (a real player's, TASK-331/332) is one long ramp from the pad down towards
+    // door A, then two lines on the left that take the ball from B up into the bell (win via A->B; see
+    // tests/visual/shoot.py LEVEL31_LINES).
     ballX: 1180,
     ballY: 300,
     flagX: 520,
