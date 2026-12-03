@@ -33,6 +33,13 @@
 // endSession ends the session the same way. flush() (a hidden tab, TASK-908)
 // sends the same way without ending the session, leaving END_RESERVE bytes
 // of the keepalive budget for the pagehide batch (session_end).
+// TASK-318: a closing page is killed about 0.5 s after the close starts (seen
+// under CPU load), so on pagehide the session_end batch goes out first, with
+// no store save before it: session_end and the newest rows stored by that
+// pagehide (the game's pagehide events), at most END_RESERVE bytes; rows that
+// were never saved cannot come back on the next visit. The bulk batch (saved
+// first, as before) follows; flush() called from a pagehide handler sends
+// nothing (the session end that follows sends it all).
 // TASK-291: the close batch is built straight from the SDK's event store
 // (no per-event saves, no processEvents), and the SDK's timed /events sends
 // go by keepalive too, so no /events XHR is in flight when the page closes.
@@ -279,8 +286,11 @@ var ANALYTICS_BACKEND = (function()
     // `status`: 'new' (the close path) or the id the SDK's processEvents
     // marked a batch with (its timed sends, useKeepaliveSends; the rows not
     // picked go back to 'new'). ending: pagehide (rows of a request without
-    // an answer stay out of the store). false: no fetch/atob/HTTP API here
-    function sendStoreBatch(reserve, ending, status)
+    // an answer stay out of the store). cap: at most that many body bytes.
+    // fresh (TASK-318): only these rows (stored since the last save, so not in
+    // the saved store), and no save before the fetch.
+    // false: no fetch/atob/HTTP API here
+    function sendStoreBatch(reserve, ending, status, cap, fresh)
     {
         const store = internal('store.GAStore')
         const kinds = internal('store.EGAStore')
@@ -299,6 +309,8 @@ var ANALYTICS_BACKEND = (function()
             const enabled = typeof state.isEventSubmissionEnabled !== 'function' || state.isEventSubmissionEnabled()
             if (enabled)
                 rows = store.select(kinds.Events, [['status', ops.Equal, status]]) || []
+            if (fresh)
+                rows = rows.filter(r => fresh.has(r))
         }
         catch (e)
         {
@@ -307,7 +319,7 @@ var ANALYTICS_BACKEND = (function()
         const bytes = text => typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length
             : String(text).length * 3
         const validators = internal('validators.GAValidator')
-        const budget = KEEPALIVE_MAX - reserve - inFlight
+        const budget = Math.min(cap || KEEPALIVE_MAX, KEEPALIVE_MAX - reserve - inFlight)
         const picked = [], jsons = []
         let size = 2, full = false
         const fits = row =>
@@ -361,7 +373,8 @@ var ANALYTICS_BACKEND = (function()
         {
             warn('store', e)
         }
-        saveStore(store, state)
+        if (!fresh)
+            saveStore(store, state)
         if (!auth)
             return true
         let request
@@ -438,8 +451,13 @@ var ANALYTICS_BACKEND = (function()
     // Runs the SDK's queued GA-thread tasks now (the add* events, then the
     // endSession task that stores health and session_end) without their
     // per-event localStorage saves and without the SDK's processEvents (its
-    // own send); then saves the store once and sends the close batch.
-    // reserve: bytes of the keepalive budget left unused; ending: pagehide
+    // own send); then saves the store and sends the close batch.
+    // reserve: bytes of the keepalive budget left unused; ending: pagehide.
+    // TASK-318: on pagehide a small batch first: session_end and the newest
+    // rows stored by this run (never saved: the run's saves are skipped), up
+    // to END_RESERVE bytes, sent with no store save before it (a few ms, so
+    // it leaves before a page killed mid-handler dies); then the bulk batch
+    // (the store saved first) with what is left of the budget
     function flushForUnload(reserve, ending)
     {
         const threading = internal('threading.GAThreading')
@@ -450,6 +468,8 @@ var ANALYTICS_BACKEND = (function()
             || !events || typeof events.processEvents !== 'function' || !state)
             return
         const save = store.save, process = events.processEvents
+        const stored = store.instance && store.instance.eventsStore
+        const before = ending && Array.isArray(stored) ? new Set(stored) : null
         store.save = function() {}
         events.processEvents = function() {}
         try
@@ -465,6 +485,9 @@ var ANALYTICS_BACKEND = (function()
             store.save = save
             events.processEvents = process
         }
+        const now = store.instance && store.instance.eventsStore
+        if (before && Array.isArray(now))
+            sendStoreBatch(0, true, 'new', END_RESERVE, new Set(now.filter(r => !before.has(r))))
         sendStoreBatch(reserve || 0, !!ending)
     }
 
@@ -578,9 +601,13 @@ var ANALYTICS_BACKEND = (function()
         // over the keepalive budget (less END_RESERVE) stay for the SDK's
         // timer. Before the SDK is live or after endSession there is nothing
         // to send.
+        // TASK-318: called from a pagehide handler (index.html flushes, then
+        // ends the session) it sends nothing: the session end right after it
+        // sends session_end first and then these rows, in one pass
         flush()
         {
-            if (live && !ended)
+            const event = typeof window === 'object' && window.event
+            if (live && !ended && !(event && event.type === 'pagehide'))
                 flushForUnload(END_RESERVE)
         },
 

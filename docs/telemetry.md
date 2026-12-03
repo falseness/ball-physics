@@ -461,6 +461,16 @@ blocked storage keeps them in memory only.
   reopen; writes `bigclose.json`: 0 XHR /events after pagehide, keepalive bytes <= 60 000, HMAC per request,
   leftover rows sent on the reopened page, every event uuid received once). The scenario waits until the SDK's
   GA-thread queue has stored the burst (~4 ms per event, a localStorage save each) before closing.
+  TASK-318: a closing page is killed about 0.5 s after the close starts (Chrome under CPU load: the probe saw the
+  last line of the pagehide handler ~480 ms after beforeunload, inside the session end's store save, so the
+  `session_end` batch, already out of the saved store, never left). On pagehide the backend now sends a small batch
+  first: `session_end` and the newest rows stored by that pagehide's GA-thread run (the game's pagehide events), up
+  to `END_RESERVE` bytes, fetched with no store save before it (those rows were never saved: the run skips the
+  SDK's saves, so a page killed after the fetch cannot send them again next visit); then the bulk batch (store saved
+  first, TASK-287) with what is left of the budget. `flush()` called from a pagehide handler
+  (`window.event.type === 'pagehide'`; index.html flushes, then ends the session) sends nothing, so the 55 KB bulk
+  batch no longer runs before `session_end`. bigclose.py counts the rows of an SDK timed send that left page 1 between the burst and the
+  close toward `queuedOver200` / `newestRowsSentAtClose` (a timer tick just before the close is not a failure).
 - Hide flush with no answer (TASK-290): the picked rows leave the saved store before the keepalive (persist before
   sending, TASK-287). On the `flush()` path (tab hidden, page still alive) a fetch that rejects (offline, a phone
   changing network) or an answer with an empty body is NoResponse to the SDK, which can only retry rows still marked

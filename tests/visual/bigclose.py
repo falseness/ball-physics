@@ -14,7 +14,9 @@ Every stub request is recorded (phase, method, path, transport, keepalive, after
 HMAC-SHA256(secret, raw body) base64 as the SDK signs, event uuids / categories / session ids). The secret is read
 from the backend file at run time and never written out. Writes OUT_DIR/bigclose.json (compact).
 Pass: after pagehide 0 XHR /events; keepalive bodies sent while page 1 closed sum to <= 60000 bytes; every /events
-request is signed with the HMAC of its own body; more than 200 events queued at close (sent at close + left over);
+request is signed with the HMAC of its own body; more than 200 events queued after the burst (sent at close + left
+over + TASK-318: the rows of an SDK timed send that left page 1 between the burst and the close, so a timer tick just
+before the close does not fail the run);
 session_end of page 1's session sent at close, first in its body; the rows left over are sent on page 2; every
 event uuid received once (no duplicates); queued set == (sent at close) + (left over), disjoint, and every queued
 uuid is received exactly once overall; all N_EVENTS design events received.
@@ -204,6 +206,7 @@ def run(browser, viewport, out_dir, static_handler):
         p1.wait_for_timeout(500)
         s1 = p1.evaluate("gameanalytics.state.GAState.getSessionId()")
         notes['page1Build'] = p1.evaluate("gameanalytics.state.GAState.getBuild ? gameanalytics.state.GAState.getBuild() : null")
+        notes['burstT'] = round(time.time(), 3)
         p1.evaluate("n => { for (let i = 0; i < n; i++) ANALYTICS_BACKEND.addDesignEvent('bigclose:e' + String(i).padStart(3, '0'), i) }",
                     N_EVENTS)
         # queued = in the SDK's event store: its GA-thread timer stores the add* tasks (~4 ms each, a localStorage save
@@ -258,12 +261,19 @@ def run(browser, viewport, out_dir, static_handler):
     queued = set(sent_close) | left_ids
     received = set(all_uuids)
     before_close = {u for r in ev if r['phase'] == 'page1' and not r['afterPagehide'] for u in (r.get('uuids') or [])}
+    # TASK-318: page 1 /events requests after the burst (the SDK's 8 s timer can fire between it and the close)
+    burst_reqs = [r for r in ev if r['phase'] == 'page1' and r['t'] >= notes['burstT']]
+    burst_sent = {u for r in burst_reqs for u in (r.get('uuids') or [])}
     design_ids = [d for r in ev for d in (r.get('designIds') or []) if d.startswith('bigclose:')]
     want_ids = ['bigclose:e%03d' % i for i in range(N_EVENTS)]
     first_cat = [r['categories'][0] if r.get('categories') else None for r in ka_close]
     end_sent = [r for r in ka_close if r.get('categories') and 'session_end' in r['categories']
                 and s1 in (r.get('sessions') or [])]
     close_idx = sorted(int(d.split('e')[-1]) for r in ka_close for d in (r.get('designIds') or []) if d.startswith('bigclose:'))
+    # newest first: the burst rows sent at close or (TASK-318) by a timer tick just before it are all newer than the
+    # rows left over
+    newest_idx = sorted(close_idx + [int(d.split('e')[-1]) for r in burst_reqs for d in (r.get('designIds') or [])
+                                     if d.startswith('bigclose:')])
     left_idx = sorted(int(r['id'].split('e')[-1]) for r in leftover if str(r['id']).startswith('bigclose:'))
     checks = {
         'xhrEventsAfterPagehide0': not xhr_after,
@@ -271,9 +281,9 @@ def run(browser, viewport, out_dir, static_handler):
         'keepaliveBytesAfterPagehideLe60000': bool(ka_after) and ka_bytes <= KEEPALIVE_MAX,
         'everyEventsRequestHmacOk': not bad_sig and bool(ev),
         'noShortBody': not short,
-        'queuedOver200': len(queued) > 200,
+        'queuedOver200': len(queued | burst_sent) > 200,
         'sessionEndSentAtCloseFirst': bool(end_sent) and all(r['categories'][0] == 'session_end' for r in end_sent),
-        'newestRowsSentAtClose': bool(close_idx) and (not left_idx or max(left_idx) < min(close_idx)),
+        'newestRowsSentAtClose': bool(newest_idx) and (not left_idx or max(left_idx) < min(newest_idx)),
         'leftoverNonEmpty': bool(left_ids),
         'leftoverStatusNew': all(r['status'] == 'new' for r in leftover),
         'leftoverDisjointFromClose': not (left_ids & set(sent_close)),
@@ -291,6 +301,7 @@ def run(browser, viewport, out_dir, static_handler):
                    'keepaliveBytesAfterPagehide': ka_bytes, 'keepaliveBytesAtClose': sum(r['bytes'] for r in ka_close),
                    'keepaliveBodies': [[r['bytes'], r['afterPagehide']] for r in ka_close], 'firstCategoryPerKeepalive': first_cat,
                    'sentAtClose': len(sent_close), 'leftover': len(left_ids), 'queued': len(queued),
+                   'sentAfterBurstBeforeClose': len(burst_sent),
                    'sentBeforeClose': len(before_close), 'sentOnReopen': len(sent_reopen), 'receivedUnique': len(received),
                    'receivedTotal': len(all_uuids), 'duplicates': len(dup), 'designReceived': len(design_ids),
                    'closeDesignIdx': [close_idx[0], close_idx[-1]] if close_idx else None,
