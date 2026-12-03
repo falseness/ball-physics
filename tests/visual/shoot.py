@@ -4448,6 +4448,7 @@ def sc_hud_linesk(page, info):
 
 
 
+# TASK-315: the normal win window's 'next level' label is MENU_HIGHLIGHT too; the pause menu's 'skip level' stays ink.
 # TASK-304 red_labels: the 'editor' label of the last-level ('Thanks for playing!') win window and the editor toolbar
 # 'play' label are drawn in MENU_HIGHLIGHT (THEME.coral); every other label keeps THEME.ink (pause menu, normal win,
 # play-test win, route-map 'editor', other toolbar labels). Dominant label colour = per-channel median of the pixels inside
@@ -4503,11 +4504,12 @@ def sc_red_labels(page, info):
         rows = {}
         for b in L['buttons']:
             r = b['rect']
-            hi = kind == 'winLast' and b['id'] == 'editor'
+            hi = (kind == 'winLast' and b['id'] == 'editor') or (kind == 'win' and b['id'] == 'next level')  # TASK-315
             rows[b['id']] = _label_case(im, [r[0], r[1], r[0] + r[2], r[1] + r[3]], 'red' if hi else 'ink', red if hi else ink)
             rows[b['id']]['layoutColor'] = b['color']
         thanks = any(t['text'] == 'Thanks for playing!' for t in L['labels'])
-        ok = all(v['pass'] for v in rows.values()) and not errs and thanks == (kind == 'winLast') and 'editor' in rows
+        ok = all(v['pass'] for v in rows.values()) and not errs and thanks == (kind == 'winLast') and 'editor' in rows \
+            and ('next level' in rows) == (kind == 'win') and ('skip level' in rows) == (kind == 'pause')  # TASK-315
         out['menus'][kind] = {'png': pngs[kind], 'srcId': st['srcId'], 'lastLevel': last, 'playtest': st['playtest'],
                               'thanksForPlaying': thanks, 'buttons': rows, 'consoleErrors': errs, 'pass': bool(ok)}
     # editor toolbar: pause menu 'editor' -> the editor (select tool active by default)
@@ -4546,6 +4548,7 @@ def sc_red_labels(page, info):
     with open(os.path.join(OUT_DIR, 'labels.json'), 'w') as f:
         json.dump(out, f, separators=(',', ':'))
     info['redLabels'] = {'pass': out['pass'], 'winLastEditor': out['menus']['winLast']['buttons']['editor']['colour'],
+                         'winNextLevel': out['menus']['win']['buttons']['next level']['colour'],
                          'toolbarPlay': out['toolbar']['play']['colour']}
     if not out['pass']:
         bad = [k for k, m in out['menus'].items() if not m['pass']] + ([] if tb_ok else ['toolbar']) + \

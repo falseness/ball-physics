@@ -11,13 +11,15 @@ const MENU_W = 400, MENU_BTN_W = 250, MENU_BTN_H = 50, MENU_BTN_STEP = 85, MENU_
 // In a play-test 'editor' is the way back to the editor (editorEndPlaytest).
 // TASK-304: in the 'Thanks for playing!' window (last level, not a play-test) the 'editor' label is red
 // (MENU_HIGHLIGHT) to point at the editor; every other button label keeps THEME.ink.
+// TASK-315: in the normal win window (not the last level, not a play-test) the 'next level' label is MENU_HIGHLIGHT;
+// the pause menu's 'skip level' and every other label keep THEME.ink.
 // TASK-306: tab = the 'level N' tab (concept levelmenu/02-tab) [x, y, MENU_TAB_W, MENU_TAB_H], centred on the panel,
 // its bottom edge MENU_TAB_OVERLAP px below the panel top; label 'level ' + (thisLevel + 1) or 'test level' in a
 // play-test. Decoration only: no button, no hit area.
 // Returns {panel: [x, y, w, h], tab: [x, y, w, h], tabLabel, logo: [x, y, w, h], buttons: [{id, rect, color}],
 // labels: [{text, x, y, size, color}]}.
 const MENU_TAB_W = 160, MENU_TAB_H = 38, MENU_TAB_OVERLAP = 4, MENU_TAB_SLANT = 12
-const MENU_HIGHLIGHT = THEME.coral  // TASK-304: red label colour of highlighted buttons (last-level 'editor', editor 'play')
+const MENU_HIGHLIGHT = THEME.coral  // TASK-304: red label colour of highlighted buttons (last-level 'editor', win 'next level' (TASK-315), editor 'play')
 function menuLayout(kind)
 {
     const ids = kind == 'win' ? ['restart', 'editor', 'Levels']
@@ -30,7 +32,10 @@ function menuLayout(kind)
         if (playtestLevel)
             ;
         else if (thisLevel + 1 < levels.length)
+        {
             rows.push(['button', 'next level'])
+            highlight = 'next level'  // TASK-315
+        }
         else
         {
             rows.push(['label', 'Thanks for playing!', 34, THEME.soft])
