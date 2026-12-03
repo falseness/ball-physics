@@ -473,6 +473,12 @@ blocked storage keeps them in memory only.
   (`window.event.type === 'pagehide'`; index.html flushes, then ends the session) sends nothing, so the 55 KB bulk
   batch no longer runs before `session_end`. bigclose.py counts the rows of an SDK timed send that left page 1 between the burst and the
   close toward `queuedOver200` / `newestRowsSentAtClose` (a timer tick just before the close is not a failure).
+  TASK-322: the kill timer starts once `beforeunload` has run (a 600 ms busy beforeunload still left pagehide its
+  full window), and under load pagehide came up to ~340 ms after it, so the bulk batch built inside pagehide died
+  before its fetch (1-2 in 6 loaded runs). The backend now sends the bulk batch from its own `beforeunload`
+  listener as a hide flush (`flush()` semantics: store saved first, `END_RESERVE` left); pagehide only builds the
+  `session_end` batch (and whatever still fits). Browsers without beforeunload (mobile) keep the pagehide path.
+  bigclose's close bodies are then `[bulk, afterPagehide false]` + `[session_end batch, afterPagehide true]`.
 - Hide flush with no answer (TASK-290): the picked rows leave the saved store before the keepalive (persist before
   sending, TASK-287). On the `flush()` path (tab hidden, page still alive) a fetch that rejects (offline, a phone
   changing network) or an answer with an empty body is NoResponse to the SDK, which can only retry rows still marked

@@ -40,6 +40,9 @@
 // were never saved cannot come back on the next visit. The bulk batch (saved
 // first, as before) follows; flush() called from a pagehide handler sends
 // nothing (the session end that follows sends it all).
+// TASK-322: that kill timer starts after beforeunload has run, so where the
+// browser fires beforeunload the bulk batch goes then (a hide flush:
+// END_RESERVE left); pagehide only has the session_end batch left to build.
 // TASK-291: the close batch is built straight from the SDK's event store
 // (no per-event saves, no processEvents), and the SDK's timed /events sends
 // go by keepalive too, so no /events XHR is in flight when the page closes.
@@ -624,6 +627,21 @@ var ANALYTICS_BACKEND = (function()
         flushForUnload(0, true)
     }
 
+    // TASK-322: beforeunload (a close, reload or navigation on desktop): the
+    // bulk batch goes now, as a hide flush (store saved first, END_RESERVE
+    // left for the pagehide batch). Chrome starts the closing page's ~0.5 s
+    // kill timer after beforeunload has run, and under CPU load pagehide came
+    // up to ~340 ms after it, so the bulk build (~70-150 ms loaded) inside
+    // pagehide died before its fetch. pagehide then only sends session_end and
+    // its own rows (and whatever still fits). The SDK's own beforeunload
+    // handler (added at SDK load, so before this one) only tries to end the
+    // session, which holdUnloadSessionEnd skips
+    function beforeUnload()
+    {
+        if (live && !ended)
+            flushForUnload(END_RESERVE)
+    }
+
     // TASK-907: the page came back from the back/forward cache after endNow.
     // GameAnalytics.startSession() sends a new init request and starts a new
     // session (and its event queue timer, stopped by endSessionAndStopQueue;
@@ -691,6 +709,7 @@ var ANALYTICS_BACKEND = (function()
             // After the game's own pagehide handler (watchAnalytics, added
             // before boot): ends the session if the game did not
             window.addEventListener('pagehide', endNow)
+            window.addEventListener('beforeunload', beforeUnload)
             waitUntilReady()
         },
 
