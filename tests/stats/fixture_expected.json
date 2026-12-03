@@ -7,10 +7,11 @@
  "files": [
   "events-2026-11-19.jsonl",
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-20.jsonl",
-  "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-21.jsonl"
+  "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-21.jsonl",
+  "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-22.jsonl"
  ],
- "lines": 24,
- "records": 19,
+ "lines": 27,
+ "records": 22,
  "other_key_records": 1,
  "no_body_records": 1,
  "excluded_test_records": 1,
@@ -23,11 +24,12 @@
  "unparsed_lines": [
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-21.jsonl:3"
  ],
- "events": 424,
+ "events": 664,
  "duplicate_events": 8,
  "unknown_events": {
   "edit:zzzz:attempt": 1,
-  "f30:ret:bogus": 1
+  "f30:ret:bogus": 1,
+  "screen:lobby:L2": 1
  },
  "users": {
   "user-a": {
@@ -45,7 +47,9 @@
      "first_ts": "2026-11-20T10:00:00.000Z",
      "events": 125,
      "play_seconds": 60,
-     "length": 300
+     "length": 300,
+     "play_total": null,
+     "ended": true
     }
    ],
    "levels_tried": [
@@ -80,7 +84,11 @@
       "runs": 2,
       "used_max": 2
      },
-     "skips": 0
+     "skips": 0,
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
     },
     "2": {
      "attempts": 2,
@@ -106,7 +114,11 @@
       "runs": 0,
       "used_max": 0
      },
-     "skips": 0
+     "skips": 0,
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
     },
     "3": {
      "attempts": 1,
@@ -132,7 +144,11 @@
       "runs": 0,
       "used_max": 0
      },
-     "skips": 0
+     "skips": 0,
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
     }
    },
    "buttons": {
@@ -218,7 +234,27 @@
     "lines_reject_limit": 1,
     "buttons": 20,
     "skips": 0
-   }
+   },
+   "play_total_seconds": 60,
+   "play_total_source": {
+    "play_total": 0,
+    "milestones": 1
+   },
+   "sessions_without_end": 0,
+   "js_errors": {
+    "events": 0,
+    "by_message": {},
+    "by_kind": {},
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 0,
+    "map": 0,
+    "win": 0,
+    "editor": 0,
+    "play": 0
+   },
+   "screen_total_sessions": 0
   },
   "user-b": {
    "first_seen": "2026-11-20T09:00:00.000Z",
@@ -236,7 +272,9 @@
      "first_ts": "2026-11-20T12:00:00.000Z",
      "events": 52,
      "play_seconds": 30,
-     "length": 50
+     "length": 50,
+     "play_total": null,
+     "ended": true
     },
     {
      "session_id": "sb2",
@@ -244,7 +282,9 @@
      "first_ts": "2026-11-20T13:00:00.000Z",
      "events": 34,
      "play_seconds": 120,
-     "length": 130
+     "length": 130,
+     "play_total": null,
+     "ended": true
     }
    ],
    "levels_tried": [
@@ -280,7 +320,11 @@
       "runs": 2,
       "used_max": 1
      },
-     "skips": 0
+     "skips": 0,
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
     },
     "2": {
      "attempts": 1,
@@ -306,7 +350,11 @@
       "reject_limit": 0,
       "runs": 0,
       "used_max": 0
-     }
+     },
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
     },
     "3": {
      "attempts": 1,
@@ -332,7 +380,11 @@
       "reject_limit": 0,
       "runs": 0,
       "used_max": 0
-     }
+     },
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
     }
    },
    "buttons": {
@@ -384,7 +436,27 @@
     "lines_reject_limit": 0,
     "buttons": 9,
     "skips": 1
-   }
+   },
+   "play_total_seconds": 150,
+   "play_total_source": {
+    "play_total": 0,
+    "milestones": 2
+   },
+   "sessions_without_end": 0,
+   "js_errors": {
+    "events": 0,
+    "by_message": {},
+    "by_kind": {},
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 0,
+    "map": 0,
+    "win": 0,
+    "editor": 0,
+    "play": 0
+   },
+   "screen_total_sessions": 0
   },
   "user-c": {
    "first_seen": "2026-11-20T23:59:30.000Z",
@@ -401,7 +473,9 @@
      "first_ts": "2026-11-20T23:59:30.000Z",
      "events": 10,
      "play_seconds": 60,
-     "length": 90
+     "length": 90,
+     "play_total": null,
+     "ended": true
     }
    ],
    "levels_tried": [
@@ -434,7 +508,11 @@
       "runs": 0,
       "used_max": 0
      },
-     "skips": 0
+     "skips": 0,
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
     }
    },
    "buttons": {},
@@ -456,7 +534,27 @@
     "lines_reject_limit": 0,
     "buttons": 0,
     "skips": 0
-   }
+   },
+   "play_total_seconds": 60,
+   "play_total_source": {
+    "play_total": 0,
+    "milestones": 1
+   },
+   "sessions_without_end": 0,
+   "js_errors": {
+    "events": 0,
+    "by_message": {},
+    "by_kind": {},
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 0,
+    "map": 0,
+    "win": 0,
+    "editor": 0,
+    "play": 0
+   },
+   "screen_total_sessions": 0
   },
   "user-d": {
    "first_seen": "2026-11-21T09:00:00.000Z",
@@ -473,7 +571,9 @@
      "first_ts": "2026-11-21T09:00:00.000Z",
      "events": 52,
      "play_seconds": 0,
-     "length": 0
+     "length": 0,
+     "play_total": null,
+     "ended": false
     }
    ],
    "levels_tried": [],
@@ -497,7 +597,27 @@
     "lines_reject_limit": 0,
     "buttons": 0,
     "skips": 0
-   }
+   },
+   "play_total_seconds": 0,
+   "play_total_source": {
+    "play_total": 0,
+    "milestones": 1
+   },
+   "sessions_without_end": 1,
+   "js_errors": {
+    "events": 0,
+    "by_message": {},
+    "by_kind": {},
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 0,
+    "map": 0,
+    "win": 0,
+    "editor": 0,
+    "play": 0
+   },
+   "screen_total_sessions": 0
   },
   "user-e": {
    "first_seen": "2026-11-21T09:10:00.000Z",
@@ -514,7 +634,9 @@
      "first_ts": "2026-11-21T09:10:00.000Z",
      "events": 30,
      "play_seconds": 0,
-     "length": 0
+     "length": 0,
+     "play_total": null,
+     "ended": false
     }
    ],
    "levels_tried": [],
@@ -538,7 +660,27 @@
     "lines_reject_limit": 0,
     "buttons": 0,
     "skips": 0
-   }
+   },
+   "play_total_seconds": 0,
+   "play_total_source": {
+    "play_total": 0,
+    "milestones": 1
+   },
+   "sessions_without_end": 1,
+   "js_errors": {
+    "events": 0,
+    "by_message": {},
+    "by_kind": {},
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 0,
+    "map": 0,
+    "win": 0,
+    "editor": 0,
+    "play": 0
+   },
+   "screen_total_sessions": 0
   },
   "user-f": {
    "first_seen": "2026-11-21T09:20:00.000Z",
@@ -555,7 +697,9 @@
      "first_ts": "2026-11-21T09:20:00.000Z",
      "events": 45,
      "play_seconds": 0,
-     "length": 0
+     "length": 0,
+     "play_total": null,
+     "ended": false
     },
     {
      "session_id": "sf2",
@@ -563,7 +707,9 @@
      "first_ts": "2026-11-21T10:20:00.000Z",
      "events": 53,
      "play_seconds": 0,
-     "length": 0
+     "length": 0,
+     "play_total": null,
+     "ended": false
     }
    ],
    "levels_tried": [],
@@ -587,7 +733,27 @@
     "lines_reject_limit": 0,
     "buttons": 0,
     "skips": 0
-   }
+   },
+   "play_total_seconds": 0,
+   "play_total_source": {
+    "play_total": 0,
+    "milestones": 2
+   },
+   "sessions_without_end": 2,
+   "js_errors": {
+    "events": 0,
+    "by_message": {},
+    "by_kind": {},
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 0,
+    "map": 0,
+    "win": 0,
+    "editor": 0,
+    "play": 0
+   },
+   "screen_total_sessions": 0
   },
   "user-h": {
    "first_seen": "2026-11-21T11:00:00.000Z",
@@ -604,7 +770,9 @@
      "first_ts": "2026-11-21T11:00:00.000Z",
      "events": 23,
      "play_seconds": 0,
-     "length": 0
+     "length": 0,
+     "play_total": null,
+     "ended": false
     }
    ],
    "levels_tried": [],
@@ -628,51 +796,529 @@
     "lines_reject_limit": 0,
     "buttons": 0,
     "skips": 0
-   }
+   },
+   "play_total_seconds": 0,
+   "play_total_source": {
+    "play_total": 0,
+    "milestones": 1
+   },
+   "sessions_without_end": 1,
+   "js_errors": {
+    "events": 0,
+    "by_message": {},
+    "by_kind": {},
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 0,
+    "map": 0,
+    "win": 0,
+    "editor": 0,
+    "play": 0
+   },
+   "screen_total_sessions": 0
+  },
+  "user-i": {
+   "first_seen": "2026-11-22T09:00:00.000Z",
+   "last_seen": "2026-11-22T15:00:00.000Z",
+   "inits": 0,
+   "builds": [
+    "1.0.3"
+   ],
+   "sessions": 2,
+   "session_list": [
+    {
+     "session_id": "si1",
+     "build": "1.0.3",
+     "first_ts": "2026-11-22T09:00:00.000Z",
+     "events": 136,
+     "play_seconds": 60,
+     "length": 120,
+     "play_total": 95.5,
+     "ended": true
+    },
+    {
+     "session_id": "si2",
+     "build": "1.0.3",
+     "first_ts": "2026-11-22T15:00:00.000Z",
+     "events": 16,
+     "play_seconds": 120,
+     "length": 0,
+     "play_total": null,
+     "ended": false
+    }
+   ],
+   "levels_tried": [
+    1,
+    2,
+    3
+   ],
+   "levels": {
+    "1": {
+     "attempts": 2,
+     "max_attempt": 2,
+     "wins": 1,
+     "first_win_attempt": 2,
+     "first_win_events": 1,
+     "win_seconds": [
+      3
+     ],
+     "restarts": 0,
+     "abandons": 0,
+     "skips": 0,
+     "offmap": 1,
+     "progression": {
+      "Start": 2,
+      "Complete": 1,
+      "Fail": 1
+     },
+     "lines": {
+      "place": 1,
+      "delete": 0,
+      "drag": 1,
+      "drag_rejected": 0,
+      "reject_limit": 0,
+      "runs": 2,
+      "used_max": 1
+     },
+     "end_seconds": {
+      "offmap": [
+       5.5
+      ],
+      "win": [
+       14.25
+      ]
+     },
+     "screen_seconds": {
+      "win": 2.5
+     },
+     "screen_visits": {
+      "win": 1
+     },
+     "geo": 2
+    },
+    "2": {
+     "attempts": 3,
+     "max_attempt": 3,
+     "wins": 0,
+     "first_win_attempt": null,
+     "first_win_events": 0,
+     "win_seconds": [],
+     "restarts": 1,
+     "abandons": 0,
+     "skips": 1,
+     "offmap": 0,
+     "progression": {
+      "Start": 3,
+      "Complete": 0,
+      "Fail": 2
+     },
+     "lines": {
+      "place": 1,
+      "delete": 0,
+      "drag": 0,
+      "drag_rejected": 0,
+      "reject_limit": 0,
+      "runs": 0,
+      "used_max": 0
+     },
+     "end_seconds": {
+      "restart": [
+       40.5
+      ],
+      "skip": [
+       125.0
+      ]
+     },
+     "screen_seconds": {
+      "editor": 12.0,
+      "map": 6.75,
+      "pause": 7.25
+     },
+     "screen_visits": {
+      "editor": 1,
+      "map": 1,
+      "pause": 2
+     },
+     "geo": 1
+    },
+    "3": {
+     "attempts": 1,
+     "max_attempt": 1,
+     "wins": 0,
+     "first_win_attempt": null,
+     "first_win_events": 0,
+     "win_seconds": [],
+     "restarts": 0,
+     "abandons": 0,
+     "skips": 0,
+     "offmap": 0,
+     "progression": {
+      "Start": 1,
+      "Complete": 0,
+      "Fail": 0
+     },
+     "lines": {
+      "place": 0,
+      "delete": 0,
+      "drag": 0,
+      "drag_rejected": 0,
+      "reject_limit": 0,
+      "runs": 0,
+      "used_max": 0
+     },
+     "end_seconds": {},
+     "screen_seconds": {},
+     "screen_visits": {},
+     "geo": 0
+    }
+   },
+   "buttons": {
+    "map_close": 1,
+    "map_open": 1,
+    "menu_close": 2,
+    "menu_open": 2,
+    "next_level": 1,
+    "pause": 2,
+    "restart": 1,
+    "run": 1,
+    "skip_level": 1
+   },
+   "button_ctx": {
+    "map_close": {
+     "map": 1
+    },
+    "map_open": {
+     "L2": 1
+    },
+    "menu_close": {
+     "L2": 2
+    },
+    "menu_open": {
+     "L2": 2
+    },
+    "next_level": {
+     "L1": 1
+    },
+    "pause": {
+     "L2": 2
+    },
+    "restart": {
+     "L2": 1
+    },
+    "run": {
+     "L1": 1
+    },
+    "skip_level": {
+     "L2": 1
+    }
+   },
+   "play_seconds": 180,
+   "session_seconds": 120,
+   "hides": 0,
+   "levels_seen_max": 2,
+   "totals": {
+    "attempts": 6,
+    "wins": 1,
+    "restarts": 1,
+    "abandons": 0,
+    "skips": 1,
+    "offmap": 1,
+    "lines_place": 2,
+    "lines_delete": 0,
+    "lines_drag": 1,
+    "lines_drag_rejected": 0,
+    "lines_reject_limit": 0,
+    "buttons": 12
+   },
+   "play_total_seconds": 215.5,
+   "play_total_source": {
+    "play_total": 1,
+    "milestones": 1
+   },
+   "sessions_without_end": 1,
+   "js_errors": {
+    "events": 3,
+    "by_message": {
+     "ReferenceError: y is not defined @ js/telemetry.js:5": 1,
+     "TypeError: x is undefined @ js/main.js:10": 2
+    },
+    "by_kind": {
+     "error": 2,
+     "promise": 1
+    },
+    "suppressed": 0
+   },
+   "screen_seconds": {
+    "pause": 4.0,
+    "map": 6.75,
+    "win": 2.5,
+    "editor": 12.0,
+    "play": 70.25
+   },
+   "screen_total_sessions": 1
+  },
+  "user-j": {
+   "first_seen": "2026-11-22T10:00:00.000Z",
+   "last_seen": "2026-11-22T10:00:00.000Z",
+   "inits": 0,
+   "builds": [
+    "1.0.3"
+   ],
+   "sessions": 1,
+   "session_list": [
+    {
+     "session_id": "sj1",
+     "build": "1.0.3",
+     "first_ts": "2026-11-22T10:00:00.000Z",
+     "events": 88,
+     "play_seconds": 0,
+     "length": 0,
+     "play_total": 12.5,
+     "ended": false
+    }
+   ],
+   "levels_tried": [
+    2
+   ],
+   "levels": {
+    "2": {
+     "attempts": 2,
+     "max_attempt": 2,
+     "wins": 0,
+     "first_win_attempt": null,
+     "first_win_events": 0,
+     "win_seconds": [],
+     "restarts": 1,
+     "abandons": 1,
+     "skips": 0,
+     "offmap": 0,
+     "progression": {
+      "Start": 2,
+      "Complete": 0,
+      "Fail": 2
+     },
+     "lines": {
+      "place": 2,
+      "delete": 0,
+      "drag": 0,
+      "drag_rejected": 0,
+      "reject_limit": 0,
+      "runs": 1,
+      "used_max": 1
+     },
+     "end_seconds": {
+      "abandon": [
+       8.0
+      ],
+      "restart": [
+       14.0
+      ]
+     },
+     "screen_seconds": {
+      "map": 2.0,
+      "pause": 5.0
+     },
+     "screen_visits": {
+      "map": 1,
+      "pause": 1
+     },
+     "geo": 2
+    }
+   },
+   "buttons": {
+    "map_open": 1,
+    "menu_close": 1,
+    "menu_open": 1,
+    "restart": 1
+   },
+   "button_ctx": {
+    "map_open": {
+     "L2": 1
+    },
+    "menu_close": {
+     "L2": 1
+    },
+    "menu_open": {
+     "L2": 1
+    },
+    "restart": {
+     "L2": 1
+    }
+   },
+   "play_seconds": 0,
+   "session_seconds": 0,
+   "hides": 1,
+   "levels_seen_max": 1,
+   "totals": {
+    "attempts": 2,
+    "wins": 0,
+    "restarts": 1,
+    "abandons": 1,
+    "skips": 0,
+    "offmap": 0,
+    "lines_place": 2,
+    "lines_delete": 0,
+    "lines_drag": 0,
+    "lines_drag_rejected": 0,
+    "lines_reject_limit": 0,
+    "buttons": 4
+   },
+   "play_total_seconds": 12.5,
+   "play_total_source": {
+    "play_total": 1,
+    "milestones": 0
+   },
+   "sessions_without_end": 1,
+   "js_errors": {
+    "events": 1,
+    "by_message": {
+     "TypeError: x is undefined @ js/main.js:10": 1
+    },
+    "by_kind": {
+     "error": 1
+    },
+    "suppressed": 4
+   },
+   "screen_seconds": {
+    "pause": 5.0,
+    "map": 2.0,
+    "win": 0,
+    "editor": 3.5,
+    "play": 17.0
+   },
+   "screen_total_sessions": 1
   }
  },
  "levels": {
   "1": {
-   "users_tried": 3,
-   "users_won": 3,
-   "attempts": 7,
-   "wins": 4,
+   "users_tried": 4,
+   "users_won": 4,
+   "attempts": 9,
+   "wins": 5,
    "restarts": 3,
    "abandons": 0,
-   "offmap": 0,
-   "lines_place": 5,
-   "win_rate": 0.5714,
-   "median_attempts_to_first_win": 2,
+   "offmap": 1,
+   "lines_place": 6,
+   "win_rate": 0.5556,
+   "median_attempts_to_first_win": 2.0,
    "skips": 0,
-   "users_skipped": 0
+   "users_skipped": 0,
+   "give_up": {
+    "count": 1,
+    "median_seconds": 5.5,
+    "by_reason": {
+     "offmap": {
+      "count": 1,
+      "median_seconds": 5.5
+     }
+    }
+   },
+   "win_time": {
+    "count": 1,
+    "median_seconds": 14.25
+   },
+   "screen_seconds": {
+    "win": 2.5
+   },
+   "screen_visits": {
+    "win": 1
+   },
+   "geo_lines": 2,
+   "top_lines": [
+    [
+     "400_400_600_400",
+     1
+    ],
+    [
+     "400_400_640_440",
+     1
+    ]
+   ]
   },
   "2": {
-   "users_tried": 2,
+   "users_tried": 4,
+   "users_won": 0,
+   "attempts": 8,
+   "wins": 0,
+   "restarts": 2,
+   "abandons": 2,
+   "offmap": 1,
+   "lines_place": 3,
+   "win_rate": 0.0,
+   "median_attempts_to_first_win": null,
+   "skips": 2,
+   "users_skipped": 2,
+   "give_up": {
+    "count": 4,
+    "median_seconds": 27.25,
+    "by_reason": {
+     "restart": {
+      "count": 2,
+      "median_seconds": 27.25
+     },
+     "abandon": {
+      "count": 1,
+      "median_seconds": 8
+     },
+     "skip": {
+      "count": 1,
+      "median_seconds": 125
+     }
+    }
+   },
+   "win_time": {
+    "count": 0,
+    "median_seconds": null
+   },
+   "screen_seconds": {
+    "editor": 12.0,
+    "map": 8.75,
+    "pause": 12.25
+   },
+   "screen_visits": {
+    "editor": 1,
+    "map": 2,
+    "pause": 3
+   },
+   "geo_lines": 3,
+   "top_lines": [
+    [
+     "400_200_600_240",
+     2
+    ],
+    [
+     "400_400_520_560",
+     1
+    ]
+   ]
+  },
+  "3": {
+   "users_tried": 3,
    "users_won": 0,
    "attempts": 3,
    "wins": 0,
    "restarts": 0,
-   "abandons": 1,
-   "offmap": 1,
-   "lines_place": 0,
-   "win_rate": 0.0,
-   "median_attempts_to_first_win": null,
-   "skips": 1,
-   "users_skipped": 1
-  },
-  "3": {
-   "users_tried": 2,
-   "users_won": 0,
-   "attempts": 2,
-   "wins": 0,
-   "restarts": 0,
    "abandons": 0,
    "offmap": 0,
    "lines_place": 0,
    "win_rate": 0.0,
    "median_attempts_to_first_win": null,
    "skips": 0,
-   "users_skipped": 0
+   "users_skipped": 0,
+   "give_up": {
+    "count": 0,
+    "median_seconds": null,
+    "by_reason": {}
+   },
+   "win_time": {
+    "count": 0,
+    "median_seconds": null
+   },
+   "screen_seconds": {},
+   "screen_visits": {},
+   "geo_lines": 0,
+   "top_lines": []
   }
  },
  "editor": {
@@ -3863,6 +4509,14 @@
      "pinch": 1
     }
    }
+  }
+ },
+ "screen_new": {
+  "visits": {
+   "editor": 1
+  },
+  "seconds": {
+   "editor": 3.5
   }
  }
 }

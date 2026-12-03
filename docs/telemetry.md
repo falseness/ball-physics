@@ -380,6 +380,10 @@ blocked storage keeps them in memory only.
   telemetry_editor rewrites `coverage.json` over every catalogue row, `editor:` / `edit:` included (`<h>`, `<from>`,
   `<code>` and `<a\|b>` alternatives as patterns), against all three full debug logs (`scope`: `all rows,
   levels+ui+editor logs`); `uncovered` must be `[]`.
+- `python3 tests/visual/shoot.py --task TASK-NNN --scenarios telemetry_levels,telemetry_ui,telemetry_editor,telemetry_first60,telemetry_gaps,telemetry_screens`
+  (TASK-314): telemetry_gaps and telemetry_screens rewrite `coverage.json` too, with their logs added (`scope` ends
+  `+ gaps+screens logs`): every catalogue row incl. the `error:js` / `addErrorEvent` rows (only with the gaps log),
+  `screen:` and `session:screen_total:` rows; `uncovered` must be `[]` (the scenario fails otherwise).
 - `python3 tests/platform/test_analytics.py --out DIR`: facade boot with both backends (TASK-190).
 - `python3 tests/platform/live_check.py --out DIR` (TASK-193): live delivery through the relay. Plays the
   telemetry_ui script with the committed gameanalytics backend and build `test-live-<YYYYMMDD>` (buildinfo stamped
@@ -538,6 +542,23 @@ Writes `DIR/report.json` and `DIR/report.md`:
 - per level: users tried / won, attempts, wins, win rate (wins / attempts), median attempt number of the first win,
   restarts, abandons, skips and users who skipped it (`users_skipped`, TASK-261), off-map, lines placed; user totals
   include `skips`.
+- TASK-314, per user: `play_total_seconds` = per session `session:play_total` when the session sent it, else its
+  highest `session:play_seconds` milestone (summed; `play_total_source` counts the sessions of each kind; every
+  `session_list` row has `play_total` (null when not sent) and `ended`), `sessions_without_end` (sessions with no GA
+  `session_end` event), `js_errors` (`events` = GA `error` events (facade `addErrorEvent`) and `by_message`
+  {message: n}, `by_kind` = `error:js:<error|promise>` rows, `suppressed` = sum of `error:js:suppressed`),
+  `screen_seconds` {pause, map, win, editor, play} = sums of `session:screen_total:<k>` and `screen_total_sessions`;
+  per user level: `end_seconds` {reason: [values]}, `screen_seconds` / `screen_visits` {screen: s / visits} from
+  `screen:<name>:L<srcId>`, `geo` (geo rows).
+- TASK-314, per level: `give_up` = `end_seconds` of offmap / restart / abandon / skip (count, median seconds,
+  `by_reason` {reason: count, median}), `win_time` = `end_seconds:win` (count, median seconds; the whole attempt),
+  `screen_seconds` / `screen_visits` per screen, `geo_lines` (geo rows) and `top_lines`: the 10 most frequent drawn
+  lines `[x1_y1_x2_y2, n]` (both ends of every `lines:<srcId>:geo` row (place and accepted drag) rounded to the nearest
+  40 px grid point, halves up, ends ordered so a line drawn either way is one line; count desc, then key).
+  `screen_new` = visits / seconds of `screen:<name>:new` (route-map editor). report.md: `## Level times and screens`
+  (table + top lines) after `## Levels`, per user a play-time / session_end / screen-time / JS-error line, the JS
+  error messages and session columns `play total s` and `session_end`. A `screen:` / `session:screen_total:` /
+  `error:js:` / `end_seconds` id that does not fit (unknown screen, non-numeric value) goes to `unknown_events`.
 - `editor` (TASK-236), from the `editor:` / `edit:` rows of the catalogue (`<ctx>` = `L<srcId>` the editor was opened on, or `new` for a route-map session,
   `<h>` = 8-hex FNV-1a of `editorLevelToJSON`, see "Editor events"):
   - `editor.users[<user>]` (users with any editor / play-test event): editor sessions (`open`) by source (`menu` / `win`; `map` once seen, TASK-258),
@@ -584,13 +605,23 @@ Writes `DIR/report.json` and `DIR/report.md`:
   outcome, key category, vw bucket, orientation), `top_cells` (pt, run, rclick: top 20 cells per kind) and `median_ms`
   (run: per outcome, run time). The `first30` section keeps reading the old `f30:` rows (builds before TASK-312); a
   session with only `load:` / `ctx:` rows counts there. Markdown: `## First 60 seconds` after the first-30 one.
+  TASK-314, per kind: `heartbeat[<s>].hover` (sessions by hover target at that beat; the per-beat table moved / idle /
+  hover), `to60` (sessions, `reached_60` = sessions with `f60:<k>:end`, `left` = sessions with `f60:<k>:leave`,
+  `reached_share`), `run_outcomes` (runs ended in the first minute: win, offmap, restart, abandon) and `inputs`
+  (events of key, rclick, resize, orient, wheel, pinch). Markdown: `### First 60 s summary: <kind>` (funnel to 60 s,
+  run outcomes, inputs, beat table with hover) before each detail subsection.
 
 Check: `python3 tools/stats_report.py --root tests/stats/fixture --out DIR && python3 tests/stats/check_fixture.py
 DIR/report.json` (fixture written by `tests/stats/make_fixture.py`, expected report hand-written in
 `tests/stats/fixture_expected.json`; since TASK-236 the fixture has editor and play-test events for user-a and user-b
 and one malformed `edit:` id; since TASK-241 five first-30 sessions of users d, e, f (new + ret) and h: one win, two
 leaves, one malformed `f30:` id; since TASK-261 user-b skips L2 by pause-menu 'skip level' in sb2: `ui:skip_level:L2`,
-`level:2:skip`, `Fail:L2`, then L3 starts, so level 2 has skips 1 / users_skipped 1 and user-b totals skips 1).
+`level:2:skip`, `Fail:L2`, then L3 starts, so level 2 has skips 1 / users_skipped 1 and user-b totals skips 1;
+since TASK-314 a 2026-11-22 file with users i (si1: f60 new visitor, end_seconds of offmap / win / restart, screen
+visits, line geometries, 3 JS errors with 2 messages, play_total and screen totals; si2: no `session_end`, no
+`play_total`, skips L2) and j (sj1: f60 ret visitor on touch, leaves at 22 s, restart / abandon, route-map editor
+screen, `error:js:suppressed` 4, no `session_end`) and one malformed `screen:lobby:L2` id; the expected changes are
+written by `tests/stats/expected_314.py --write` from hand-written values, never from a report run).
 
 Typical use on the relay host: `python3 tools/stats_report.py --since 2026-11-25 --out /tmp/bp-stats` and read
 `report.md` (per user: levels tried, attempts, wins, restarts, buttons, lines, play time; per level totals).

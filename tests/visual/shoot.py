@@ -1991,6 +1991,10 @@ def write_coverage():
     cov = telemetry_coverage(TELEMETRY_LOGS, editor=None if full else False, first30=f30)
     cov['scope'] = ('all rows, levels+ui+editor+first60 logs' if f30 else 'all rows except load:/ctx:/f60:, levels+ui+editor logs'
                     if full else 'non-editor rows, levels+ui logs')
+    # TASK-314: the telemetry_gaps / telemetry_screens logs count too when they ran in the same shoot.py run
+    extra = [k[len('telemetry_'):] for k in ('telemetry_gaps', 'telemetry_screens') if k in TELEMETRY_LOGS]
+    if extra:
+        cov['scope'] += ' + ' + '+'.join(extra) + ' logs'
     with open(os.path.join(OUT_DIR, 'coverage.json'), 'w') as f:
         json.dump(cov, f, separators=(',', ':'))
     return cov
@@ -5308,10 +5312,15 @@ def sc_telemetry_gaps(page, info):
         json.dump(sess, f, separators=(',', ':'))
     info['telemetry'] = {'gapsPass': gaps['pass'], 'checks': gaps['checks'], 'sessionEndPass': sess['pass'],
                          'sessions': sess['perSession']}
+    cov = write_coverage()  # TASK-314: + the error:js rows when levels + ui ran before in this run
+    if cov is not None:
+        info['telemetryCoverage'] = {'scope': cov['scope'], 'pass': cov['pass'], 'uncovered': cov['uncovered']}
     if not gaps['pass']:
         raise RuntimeError('telemetry gaps failed: %s (gaps.json)' % [k for k, v in gaps['checks'].items() if not v])
     if not sess['pass']:
         raise RuntimeError('session_end failed (session_end.json): %s' % sess['perSession'])
+    if cov is not None and not cov['pass']:
+        raise RuntimeError('telemetry coverage: uncovered %s (coverage.json)' % cov['uncovered'])
 
 
 # TASK-313: screen time (js/telemetry.js screenUpdate). none backend, own context, page.clock installed and paused before
@@ -5433,8 +5442,13 @@ def sc_telemetry_screens(page, info):
     with open(os.path.join(OUT_DIR, 'screens.json'), 'w') as f:
         json.dump(res, f, separators=(',', ':'))
     info['telemetry'] = {'screensPass': res['pass'], 'checks': checks}
+    cov = write_coverage()  # TASK-314: the screen rows against the telemetry_screens log too
+    if cov is not None:
+        info['telemetryCoverage'] = {'scope': cov['scope'], 'pass': cov['pass'], 'uncovered': cov['uncovered']}
     if not res['pass']:
         raise RuntimeError('telemetry screens failed: %s (screens.json)' % [k for k, v in checks.items() if not v])
+    if cov is not None and not cov['pass']:
+        raise RuntimeError('telemetry coverage: uncovered %s (coverage.json)' % cov['uncovered'])
 
 
 SCENARIOS = {

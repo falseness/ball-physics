@@ -23,7 +23,16 @@ DAY = r'(\d{4}-\d{2}-\d{2})'
 LEVEL_RE = re.compile(r'^level:(\d+):(attempt|win|win_attempt|first_win|fail:offmap|restart|abandon|skip)$')
 LINES_RE = re.compile(r'^lines:(\d+):(place|delete|drag|reject_limit|used)$')
 UI_RE = re.compile(r'^ui:([a-z_]+):(L\d+|map)$')
-SESSION_RE = re.compile(r'^session:(play_seconds|hide|levels_seen)$')
+SESSION_RE = re.compile(r'^session:(play_seconds|hide|levels_seen|play_total)$')  # TASK-314: + play_total (TASK-311)
+# TASK-314: rows of TASK-311 / TASK-313 read by the report
+END_RE = re.compile(r'^level:(\d+):end_seconds:(win|offmap|restart|abandon|skip)$')
+GEO_RE = re.compile(r'^lines:(\d+):geo:(\d+):(\d+)_(\d+)_(\d+)_(\d+)$')
+GEO_GRID = 40  # logical px; line ends are rounded to the nearest grid point (the f60: cell size)
+SCREENS = ('pause', 'map', 'win', 'editor')
+SCREEN_RE = re.compile(r'^screen:(pause|map|win|editor):(L\d+|new)$')
+SCREEN_TOTAL_RE = re.compile(r'^session:screen_total:(pause|map|win|editor|play)$')
+JS_ERROR_RE = re.compile(r'^error:js:(error|promise|suppressed)$')
+GIVE_UP = ('offmap', 'restart', 'abandon', 'skip')  # end_seconds reasons other than win
 PROG_RE = re.compile(r'^(Start|Complete|Fail):L(\d+)$')
 # TASK-236: editor (TASK-232..234) and play-test (TASK-235) events, docs/telemetry.md 'Editor events'
 EDITOR_RE = re.compile(r'^editor:([a-z_]+):(L\d+|new)(?::(.+))?$')  # TASK-258: ctx 'new' = route-map session
@@ -81,6 +90,7 @@ def tap_files(root, key, since, until):
 def new_level():
     return {'attempts': 0, 'max_attempt': 0, 'wins': 0, 'first_win_attempt': None, 'first_win_events': 0,
             'win_seconds': [], 'restarts': 0, 'abandons': 0, 'skips': 0, 'offmap': 0,
+            'end_seconds': {}, 'screen_seconds': {}, 'screen_visits': {}, 'geo': 0,  # TASK-314
             'progression': {'Start': 0, 'Complete': 0, 'Fail': 0},
             'lines': {'place': 0, 'delete': 0, 'drag': 0, 'drag_rejected': 0, 'reject_limit': 0,
                       'runs': 0, 'used_max': 0}}
@@ -216,7 +226,11 @@ def editor_event(ed, eid, val, elevels):
 def new_user():
     return {'first_seen': None, 'last_seen': None, 'inits': 0, 'builds': [], 'sessions': 0, 'session_list': [],
             'levels_tried': [], 'levels': {}, 'buttons': {}, 'button_ctx': {}, 'play_seconds': 0,
-            'session_seconds': 0, 'hides': 0, 'levels_seen_max': 0, 'totals': {}}
+            'session_seconds': 0, 'hides': 0, 'levels_seen_max': 0, 'totals': {},
+            # TASK-314: play time (play_total, else milestones), sessions without session_end, JS errors, screen time
+            'play_total_seconds': 0, 'play_total_source': {'play_total': 0, 'milestones': 0}, 'sessions_without_end': 0,
+            'js_errors': {'events': 0, 'by_message': {}, 'by_kind': {}, 'suppressed': 0},
+            'screen_seconds': {k: 0 for k in SCREENS + ('play',)}, 'screen_total_sessions': 0}
 
 
 def is_test(rec, events):
@@ -233,6 +247,8 @@ def build_report(root, key, since=None, until=None, include_test=False):
     editors, elevels = {}, {}  # TASK-236: user -> editor record; ctx -> editor opens
     sess = {}  # (user, session_id) -> {'build', 'first_ts', 'events', 'play_max', 'length'}
     f30s = {}  # TASK-241: (user, session_id) -> first-30 record (new_f30)
+    geos = {}  # TASK-314: srcId -> {grid-rounded line: count}
+    screen_new = {'visits': {}, 'seconds': {}}  # TASK-314: screen: visits with ctx 'new' (route-map editor)
 
     def user(uid, ts):
         u = users.setdefault(uid, new_user())
@@ -304,13 +320,21 @@ def build_report(root, key, since=None, until=None, include_test=False):
                         u['builds'].append(build)
                     sid = str(e.get('session_id', ''))
                     s = sess.setdefault((uid, sid), {'session_id': sid, 'build': build, 'first_ts': ts,
-                                                      'events': 0, 'play_max': 0, 'length': 0})
+                                                      'events': 0, 'play_max': 0, 'length': 0,
+                                                      'ended': False, 'play_total': None, 'screen_total': {}})
                     s['events'] += 1
                     cat, eid, val = e.get('category'), str(e.get('event_id', '')), e.get('value')
                     if cat == 'user':
                         continue
                     if cat == 'session_end':
                         s['length'] = max(s['length'], int(e.get('length') or 0))
+                        s['ended'] = True
+                        continue
+                    if cat == 'error':  # TASK-314: facade addErrorEvent (TASK-311), by message
+                        je = u['js_errors']
+                        je['events'] += 1
+                        msg = str(e.get('message', ''))
+                        je['by_message'][msg] = je['by_message'].get(msg, 0) + 1
                         continue
                     if cat == 'progression':
                         m = PROG_RE.match(eid)
@@ -371,8 +395,12 @@ def build_report(root, key, since=None, until=None, include_test=False):
                             s['play_max'] = max(s['play_max'], int(val or 0))
                         elif m.group(1) == 'hide':
                             u['hides'] += 1
+                        elif m.group(1) == 'play_total':
+                            s['play_total'] = max(s['play_total'] or 0, val or 0)
                         else:
                             u['levels_seen_max'] = max(u['levels_seen_max'], int(val or 0))
+                        continue
+                    if other_event(u, s, eid, val, geos, screen_new):  # TASK-314
                         continue
                     if eid.startswith(('load:', 'ctx:', 'f30:', 'f60:')):  # TASK-241 (TASK-312: + f60:)
                         if first30_event(f30s.setdefault((uid, sid), new_f30()), eid, val):
@@ -389,9 +417,19 @@ def build_report(root, key, since=None, until=None, include_test=False):
     for (uid, sid), s in sess.items():
         u = users[uid]
         u['session_list'].append({'session_id': s['session_id'], 'build': s['build'], 'first_ts': s['first_ts'],
-                                  'events': s['events'], 'play_seconds': s['play_max'], 'length': s['length']})
+                                  'events': s['events'], 'play_seconds': s['play_max'], 'length': s['length'],
+                                  'play_total': s['play_total'], 'ended': s['ended']})
         u['play_seconds'] += s['play_max']
         u['session_seconds'] += s['length']
+        # TASK-314: play time = session:play_total when the session sent it, else its highest milestone
+        src = 'play_total' if s['play_total'] is not None else 'milestones'
+        u['play_total_source'][src] += 1
+        u['play_total_seconds'] = round(u['play_total_seconds'] + (s['play_total'] if s['play_total'] is not None else s['play_max']), 2)
+        u['sessions_without_end'] += not s['ended']
+        if s['screen_total']:
+            u['screen_total_sessions'] += 1
+            for k, v in s['screen_total'].items():
+                u['screen_seconds'][k] = round(u['screen_seconds'][k] + v, 2)
     num = lambda k: (int(k) if k.isdigit() else 1 << 30, k)
     levels = {}
     for uid, u in users.items():
@@ -400,6 +438,11 @@ def build_report(root, key, since=None, until=None, include_test=False):
         u['levels'] = {k: u['levels'][k] for k in sorted(u['levels'], key=num)}
         u['levels_tried'] = [int(k) for k, lv in u['levels'].items() if lv['attempts'] > 0]
         u['buttons'] = dict(sorted(u['buttons'].items()))
+        u['js_errors']['by_message'] = dict(sorted(u['js_errors']['by_message'].items()))
+        u['js_errors']['by_kind'] = dict(sorted(u['js_errors']['by_kind'].items()))
+        for lv in u['levels'].values():
+            for f in ('end_seconds', 'screen_seconds', 'screen_visits'):
+                lv[f] = dict(sorted(lv[f].items()))
         u['button_ctx'] = {b: dict(sorted(c.items())) for b, c in sorted(u['button_ctx'].items())}
         t = {k: 0 for k in ('attempts', 'wins', 'restarts', 'abandons', 'skips', 'offmap', 'lines_place', 'lines_delete',
                             'lines_drag', 'lines_drag_rejected', 'lines_reject_limit', 'buttons')}
@@ -410,7 +453,7 @@ def build_report(root, key, since=None, until=None, include_test=False):
                 t['lines_' + f] += lv['lines'][f]
             agg = levels.setdefault(k, {'users_tried': 0, 'users_won': 0, 'attempts': 0, 'wins': 0, 'restarts': 0,
                                         'abandons': 0, 'skips': 0, 'users_skipped': 0, 'offmap': 0, 'lines_place': 0,
-                                        '_first': []})
+                                        '_first': [], '_end': {}, 'screen_seconds': {}, 'screen_visits': {}})
             agg['users_tried'] += lv['attempts'] > 0
             agg['users_won'] += lv['wins'] > 0
             agg['users_skipped'] += lv['skips'] > 0
@@ -419,21 +462,86 @@ def build_report(root, key, since=None, until=None, include_test=False):
             agg['lines_place'] += lv['lines']['place']
             if lv['first_win_attempt'] is not None:
                 agg['_first'].append(lv['first_win_attempt'])
+            for r, vs in lv['end_seconds'].items():  # TASK-314
+                agg['_end'].setdefault(r, []).extend(vs)
+            for sc, v in lv['screen_seconds'].items():
+                agg['screen_seconds'][sc] = round(agg['screen_seconds'].get(sc, 0) + v, 2)
+                agg['screen_visits'][sc] = agg['screen_visits'].get(sc, 0) + lv['screen_visits'][sc]
         t['buttons'] = sum(u['buttons'].values())
         u['totals'] = t
     for k, agg in levels.items():
         first = agg.pop('_first')
         agg['win_rate'] = round(agg['wins'] / agg['attempts'], 4) if agg['attempts'] else None
         agg['median_attempts_to_first_win'] = statistics.median(first) if first else None
+        # TASK-314: time to give up (end_seconds of the non-win reasons) and to win (end_seconds:win), screen time, lines
+        end = agg.pop('_end')
+        gu = sorted(v for r in GIVE_UP for v in end.get(r, []))
+        agg['give_up'] = {'count': len(gu), 'median_seconds': med(gu),
+                          'by_reason': {r: {'count': len(end[r]), 'median_seconds': med(sorted(end[r]))}
+                                        for r in GIVE_UP if end.get(r)}}
+        w = sorted(end.get('win', []))
+        agg['win_time'] = {'count': len(w), 'median_seconds': med(w)}
+        agg['screen_seconds'] = dict(sorted(agg['screen_seconds'].items()))
+        agg['screen_visits'] = dict(sorted(agg['screen_visits'].items()))
+        g = geos.get(k, {})
+        agg['geo_lines'] = sum(g.values())
+        agg['top_lines'] = [[x, n] for x, n in sorted(g.items(), key=lambda y: (-y[1], y[0]))[:10]]
     rep['users'] = {uid: users[uid] for uid in sorted(users, key=lambda i: (users[i]['first_seen'] or '', i))}
     rep['levels'] = {k: levels[k] for k in sorted(levels, key=num)}
     rep['unknown_events'] = dict(sorted(rep['unknown_events'].items()))
     rep['editor'] = editor_section(editors, elevels, list(rep['users']))
+    rep['screen_new'] = {'visits': dict(sorted(screen_new['visits'].items())),  # TASK-314
+                         'seconds': dict(sorted(screen_new['seconds'].items()))}
     rep['first30'] = first30_section([f for f in f30s.values() if f['any'] and f['win'] != 'f60'])
     f60 = [f for f in f30s.values() if f['any'] and f['win'] == 'f60']
     if f60:  # TASK-312: only with f60: data (a report of old data keeps its old keys)
         rep['first60'] = first60_section(f60)
     return rep
+
+
+def grid(v):
+    """TASK-314: a logical px coordinate rounded to the nearest GEO_GRID point (halves up)"""
+    return int(v // GEO_GRID + (1 if v % GEO_GRID * 2 >= GEO_GRID else 0)) * GEO_GRID
+
+
+def other_event(u, s, eid, val, geos, screen_new):
+    """TASK-314: level:<srcId>:end_seconds:<reason>, lines:<srcId>:geo:..., screen:<name>:<ctx>,
+    session:screen_total:<name>, error:js:<kind>; False for any other id."""
+    num = val if isinstance(val, (int, float)) and not isinstance(val, bool) else None
+    m = END_RE.match(eid)
+    if m and num is not None:
+        u['levels'].setdefault(m.group(1), new_level())['end_seconds'].setdefault(m.group(2), []).append(num)
+        return True
+    m = GEO_RE.match(eid)
+    if m:
+        x1, y1, x2, y2 = (grid(int(v)) for v in m.groups()[2:])
+        a, b = sorted([(x1, y1), (x2, y2)])  # a line drawn either way is the same line
+        key = f'{a[0]}_{a[1]}_{b[0]}_{b[1]}'
+        g = geos.setdefault(m.group(1), {})
+        g[key] = g.get(key, 0) + 1
+        u['levels'].setdefault(m.group(1), new_level())['geo'] += 1
+        return True
+    m = SCREEN_RE.match(eid)
+    if m and num is not None:
+        name, ctx = m.groups()
+        d = screen_new if ctx == 'new' else u['levels'].setdefault(ctx[1:], new_level())
+        sec, vis = (d['seconds'], d['visits']) if ctx == 'new' else (d['screen_seconds'], d['screen_visits'])
+        sec[name] = round(sec.get(name, 0) + num, 2)
+        vis[name] = vis.get(name, 0) + 1
+        return True
+    m = SCREEN_TOTAL_RE.match(eid)
+    if m and num is not None:
+        s['screen_total'][m.group(1)] = max(s['screen_total'].get(m.group(1), 0), num)
+        return True
+    m = JS_ERROR_RE.match(eid)
+    if m and num is not None:
+        je = u['js_errors']
+        if m.group(1) == 'suppressed':
+            je['suppressed'] += int(num)
+        else:
+            je['by_kind'][m.group(1)] = je['by_kind'].get(m.group(1), 0) + 1
+        return True
+    return False
 
 
 def new_f30():
@@ -633,6 +741,14 @@ def first60_section(recs):
                 x['median_ms'] = med(sorted(e[-1] for _, e in evs))
             d[name] = x
         k['detail'] = d
+        # TASK-314: per-beat hover inside the heartbeat table, the funnel to 60 s, run outcomes and input counts
+        for b in F60_BEATS:
+            k['heartbeat'][str(b)]['hover'] = hov[str(b)]
+        reached = sum(1 for f in rs if f['end'] is not None)
+        k['to60'] = {'sessions': len(rs), 'reached_60': reached, 'left': sum(1 for f in rs if f['leave'] is not None),
+                     'reached_share': pct(reached, len(rs))}
+        k['run_outcomes'] = {o: d['run']['by'].get(o, 0) for o in ('win', 'offmap', 'restart', 'abandon')}
+        k['inputs'] = {n: d[n]['events'] for n in ('key', 'rclick', 'resize', 'orient', 'wheel', 'pinch')}
     return out
 
 
@@ -682,6 +798,7 @@ def markdown(rep):
     for k, a in rep['levels'].items():
         o.append(f"| {k} | {a['users_tried']} | {a['users_won']} | {a['attempts']} | {a['wins']} | {a['win_rate']} | "
                  f"{a['median_attempts_to_first_win']} | {a['restarts']} | {a['abandons']} | {a['skips']} | {a['users_skipped']} | {a['offmap']} | {a['lines_place']} |")
+    o += level_times_markdown(rep)
     o += ['', f"## Users ({len(rep['users'])})", '']
     for uid, u in rep['users'].items():
         t = u['totals']
@@ -693,9 +810,18 @@ def markdown(rep):
               f"abandons {t['abandons']}, skips {t['skips']}, off-map {t['offmap']}; lines placed {t['lines_place']}, deleted "
               f"{t['lines_delete']}, dragged {t['lines_drag']} (+{t['lines_drag_rejected']} rejected), over limit "
               f"{t['lines_reject_limit']}; button clicks {t['buttons']}", '']
+        je, sc = u['js_errors'], u['screen_seconds']
+        o += [f"play time {u['play_total_seconds']} s (sessions with play_total {u['play_total_source']['play_total']}, "
+              f"from milestones {u['play_total_source']['milestones']}); sessions without session_end "
+              f"{u['sessions_without_end']}; screen time s (from {u['screen_total_sessions']} sessions): "
+              + ', '.join(f'{k} {v}' for k, v in sc.items()) +
+              f"; JS errors {je['events']} (" + (', '.join(f'{k} {v}' for k, v in je['by_kind'].items()) or '-') +
+              f"), suppressed {je['suppressed']}", '']
+        o += [f"- JS error `{m}`: {n}" for m, n in je['by_message'].items()] + ([''] if je['by_message'] else [])
         if u['session_list']:
-            o += ['| session | build | first ts | events | play s | length s |', '|---|---|---|---|---|---|']
-            o += [f"| `{s['session_id']}` | {s['build']} | {s['first_ts']} | {s['events']} | {s['play_seconds']} | {s['length']} |"
+            o += ['| session | build | first ts | events | play s | play total s | length s | session_end |', '|' + '---|' * 8]
+            o += [f"| `{s['session_id']}` | {s['build']} | {s['first_ts']} | {s['events']} | {s['play_seconds']} | "
+                  f"{'-' if s['play_total'] is None else s['play_total']} | {s['length']} | {'yes' if s['ended'] else 'no'} |"
                   for s in u['session_list']] + ['']
         if u['levels']:
             o += ['| srcId | attempts | max attempt # | wins | first win attempt | win s | restarts | abandons | skips | off-map '
@@ -715,6 +841,29 @@ def markdown(rep):
     if rep.get('first60'):  # TASK-312
         o += first60_markdown(rep['first60'])
     return '\n'.join(o) + '\n'
+
+
+def level_times_markdown(rep):
+    """TASK-314: '## Level times and screens' (end_seconds medians, screen time per level, top line geometries)"""
+    na = lambda v: '-' if v is None else v
+    o = ['', '## Level times and screens', '', 'Give up = `end_seconds` of offmap / restart / abandon / skip; win = '
+         '`end_seconds:win` (whole attempt). Screen seconds from `screen:<name>:L<srcId>` visits (visible time).', '',
+         '| srcId | give ups | median s to give up | by reason (count, median s) | wins timed | median s to win '
+         '| pause s | map s | win s | editor s | screen visits |', '|' + '---|' * 11]
+    for k, a in rep['levels'].items():
+        gu, sc = a['give_up'], a['screen_seconds']
+        br = ', '.join(f"{r} {x['count']} ({x['median_seconds']})" for r, x in gu['by_reason'].items()) or '-'
+        vis = ', '.join(f'{n} {c}' for n, c in a['screen_visits'].items()) or '-'
+        o.append(f"| {k} | {gu['count']} | {na(gu['median_seconds'])} | {br} | {a['win_time']['count']} | "
+                 f"{na(a['win_time']['median_seconds'])} | " + ' | '.join(str(sc.get(n, 0)) for n in SCREENS) + f" | {vis} |")
+    sn = rep.get('screen_new') or {'visits': {}, 'seconds': {}}
+    o += ['', 'Route-map editor (ctx `new`) screen seconds: ' +
+          (', '.join(f"{n} {v} ({sn['visits'][n]} visits)" for n, v in sn['seconds'].items()) or '-'), '',
+          f'Most frequent drawn lines per level (ends rounded to {GEO_GRID} px, `x1_y1_x2_y2`, top 10):', '']
+    for k, a in rep['levels'].items():
+        if a['top_lines']:
+            o.append(f"- {k} ({a['geo_lines']} geo events): " + ', '.join(f'`{g}` {n}' for g, n in a['top_lines']))
+    return o
 
 
 def editor_markdown(ed):
@@ -794,8 +943,16 @@ def first60_markdown(f6):
     o = [x.replace('First 30 s', 'First 60 s').replace('end at 30 s', 'end at 60 s') for x in o]
     o[0] = '## First 60 seconds'
     o[2] = o[2].replace('load: / ctx: / f30: event', 'f60: event (TASK-312, 60 s window, beats 5..60 s)')
+    na = lambda v: '-' if v is None else v
     for kind, k in f6['kinds'].items():
-        o += [f'### First 60 s detail: {kind}', '']
+        t = k['to60']
+        o += [f'### First 60 s summary: {kind}', '',  # TASK-314
+              f"to 60 s: {t['sessions']} sessions, reached 60 s {t['reached_60']} ({na(t['reached_share'])}), left before "
+              f"{t['left']}; runs in the first minute: {kv(k['run_outcomes'])}; inputs: {kv(k['inputs'])}", '',
+              '| beat s | sessions | median moved px | median idle ms | idle > 10 s | hidden | hover |', '|' + '---|' * 7]
+        o += [f"| {b} | {x['sessions']} | {na(x['moved_median'])} | {na(x['idle_median'])} | {x['idle_over_10s']} | "
+              f"{x['not_visible']} | {kv(x['hover'])} |" for b, x in k['heartbeat'].items()]
+        o += ['', f'### First 60 s detail: {kind}', '']
         o += [f"- hover at {b} s: {kv(c)}" for b, c in k['hover'].items()]
         for name, x in k['detail'].items():
             line = f"- {name}: events {x['events']}, sessions {x['sessions']}"

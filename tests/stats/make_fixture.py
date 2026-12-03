@@ -14,6 +14,11 @@ user-f sf1 (new, one point, idle to the end) + sf2 (ret, reload, places a line, 
 user-h sh1 (ret, back_forward, html/dom/onload -1, two field presses without point1, leaves at 3 s, one malformed f30: id).
 TASK-285: two uploads the relay cut off (status 'truncated'): an empty body on 2026-11-20 (would otherwise be a no-body
 record) and a cut, undecoded body on 2026-11-21 (would otherwise be unparsed) -> truncated 2, one per day.
+TASK-314: 2026-11-22 per-key file with TASK-311..313 rows: user-i si1 (f60 new visitor: L1 offmap + win, L2 restart,
+pause / map / win / editor screen visits, line geometries, 3 JS errors with 2 messages, play_total, screen totals,
+session_end, one malformed screen: id) + si2 (no session_end, no play_total: milestones only, skips L2); user-j sj1
+(f60 ret visitor on touch: menu, keys, restart, right click, leaves at 22 s, route-map editor screen, suppressed
+errors, no session_end).
 Expected report: tests/stats/fixture_expected.json (written by hand, not by this script).
 """
 import json, os
@@ -31,6 +36,8 @@ def ev(uid, sid, build, spec):
         e['category'] = 'user'
     elif isinstance(spec, tuple) and spec[0] == 'end':
         e.update(category='session_end', length=spec[1])
+    elif isinstance(spec, tuple) and spec[0] == 'err':  # TASK-314: facade addErrorEvent (GA error event)
+        e.update(category='error', severity=spec[1], message=spec[2])
     elif isinstance(spec, str) and spec.split(':')[0] in ('Start', 'Complete', 'Fail'):
         e.update(category='progression', event_id=spec)
     elif isinstance(spec, tuple):
@@ -158,6 +165,70 @@ HN = '5e6f7a8b'
 b5 = B2(['ui:map_open:L3', 'editor:open:new:map', 'editor:tool:new:line', ('editor:line:new:add', 1), 'editor:btn:new:exit']
         + summ('new', HN, 1, 0, 1, 1) + [('editor:actions:new', 3), ('editor:exit:new', 15)])
 
+# TASK-314: f60: sessions (TASK-312) and the TASK-311 / TASK-313 rows. Built after every earlier event (uuids kept).
+boot60 = boot30  # same load: / ctx: rows (TASK-312 kept them)
+hb60 = lambda s, moved, idle, step, hover: [(f'f60:hb:{s}:moved', moved), (f'f60:hb:{s}:idle', idle),
+                                            (f'f60:hb:{s}:visible', 1), (f'f60:hb:{s}:step', step), f'f60:hb:{s}:hover:{hover}']
+ERR1, ERR2 = 'TypeError: x is undefined @ js/main.js:10', 'ReferenceError: y is not defined @ js/telemetry.js:5'
+I1 = lambda specs: [ev('user-i', 'si1', '1.0.3', s) for s in specs]
+I2 = lambda specs: [ev('user-i', 'si2', '1.0.3', s) for s in specs]
+J1 = lambda specs: [ev('user-j', 'sj1', '1.0.3', s) for s in specs]
+i1 = I1(['user'] + boot60([100, 200, 300, 210, 220, 230, 250, 260, 500, 20], 'navigate', 'mouse', 'top', 'local', 'lt1440', 'new')
+        + ['Start:L1', ('level:1:attempt', 1), ('f60:new:first_move', 500), ('f60:press:field:10_10', 1000),
+           ('f60:new:first_press', 1000), ('f60:new:point1', 1000), ('f60:pt:point1:10_10:410_405', 1000),
+           ('f60:press:field:15_10', 2000), ('f60:new:point2', 2000), ('f60:pt:point2:15_10:610_405', 2000),
+           ('lines:1:place', 1), ('lines:1:geo:1:410_405_610_405', 200), ('lines:1:used', 1), ('f60:new:run', 2100)]
+        + hb60(5, 300, 1000, 8, 'field')
+        + [('f60:run:offmap:12_19', 6000), ('f60:new:offmap', 6000), 'level:1:fail:offmap', ('level:1:end_seconds:offmap', 5.5),
+           'Fail:L1', 'Start:L1', ('level:1:attempt', 2)]
+        + hb60(10, 50, 3000, 10, 'ball')
+        + [('f60:key:space', 11000), ('f60:rclick:5_5', 12000), ('f60:pt:drag:15_10:620_420', 13000),
+           ('f60:new:line_drag', 13000), ('lines:1:drag', 1), ('lines:1:geo:1:410_405_620_420', 210.54)]
+        + hb60(15, 120, 1500, 10, 'hud_play')
+        + [('f60:press:hud_play:30_0', 16000), 'ui:run:L1', ('lines:1:used', 1), ('f60:run:win:20_8', 19000),
+           ('f60:new:win', 19000), 'Complete:L1', ('level:1:win', 3), ('level:1:win_attempt', 2), 'level:1:first_win',
+           ('level:1:end_seconds:win', 14.25)]
+        + hb60(20, 0, 1000, 12, 'hud_play')
+        + ['ui:next_level:L1', ('screen:win:L1', 2.5), ('f60:new:level_change', 21500), 'Start:L2', ('level:2:attempt', 1),
+           ('f60:key:arrow', 25000), ('f60:key:arrow', 26000), ('session:play_seconds', 30)]
+        + hb60(30, 200, 500, 15, 'field')
+        + [('f60:resize:lt1024', 30000), ('f60:orient:portrait', 30000), ('f60:wheel', 33000), ('f60:pinch', 34000),
+           ('lines:2:place', 1), ('lines:2:geo:1:395_212_590_230', 195.8), 'ui:pause:L2', 'ui:menu_open:L2',
+           ('f60:new:pause', 36000), ('f60:new:menu_open', 36000), 'ui:menu_close:L2', ('screen:pause:L2', 4.0)]
+        + hb60(45, 0, 9000, 15, 'menu') + hb60(60, 0, 24000, 15, 'menu')
+        + [('f60:new:end', 15), ('session:play_seconds', 60), 'ui:restart:L2', 'level:2:restart',
+           ('level:2:end_seconds:restart', 40.5), 'Fail:L2', 'Start:L2', ('level:2:attempt', 2), 'ui:map_open:L2',
+           ('screen:map:L2', 6.75), 'ui:map_close:map', ('screen:editor:L2', 12.0),
+           ('err', 'error', ERR1), ('error:js:error', 1), ('err', 'error', ERR1), ('error:js:error', 2),
+           ('err', 'error', ERR2), ('error:js:promise', 3), ('screen:lobby:L2', 1.0),
+           ('session:levels_seen', 2), ('session:play_total', 95.5), ('session:screen_total:pause', 4.0),
+           ('session:screen_total:map', 6.75), ('session:screen_total:win', 2.5), ('session:screen_total:editor', 12.0),
+           ('session:screen_total:play', 70.25), ('end', 120)])
+i2 = I2(['user', 'Start:L2', ('level:2:attempt', 3), ('session:play_seconds', 30), ('session:play_seconds', 60),
+         ('session:play_seconds', 120), 'ui:pause:L2', 'ui:menu_open:L2', 'ui:skip_level:L2', 'ui:menu_close:L2',
+         ('screen:pause:L2', 3.25), 'level:2:skip', ('level:2:end_seconds:skip', 125.0), 'Fail:L2', 'Start:L3',
+         ('level:3:attempt', 1)])
+j1 = J1(['user'] + boot60([80, 150, -1, 160, 170, 180, 200, 210, 30, 25], 'reload', 'touch', 'iframe', 'yandex', 'lt480', 'ret')
+        + ['Start:L2', ('level:2:attempt', 1), ('f60:press:hud_menu:31_0', 2000), ('f60:ret:first_press', 2000),
+           ('f60:ret:menu_open', 2000), 'ui:menu_open:L2']
+        + hb60(5, 0, 4000, 13, 'menu')
+        + [('f60:key:escape', 7000), ('f60:key:other', 7100), 'ui:menu_close:L2', ('screen:pause:L2', 5.0)]
+        + hb60(10, 10, 2000, 13, 'field')
+        + [('f60:press:field:10_10', 11000), ('f60:ret:point1', 11000), ('f60:pt:point1:10_10:400_400', 11000),
+           ('f60:press:field:12_14', 12000), ('f60:ret:point2', 12000), ('f60:pt:point2:12_14:500_570', 12000),
+           ('lines:2:place', 1), ('lines:2:geo:1:400_400_500_570', 197.23), ('lines:2:used', 1), ('f60:ret:run', 12500),
+           ('f60:run:restart:11_15', 15000), ('f60:ret:restart', 15000), 'ui:restart:L2', 'level:2:restart',
+           ('level:2:end_seconds:restart', 14.0), 'Fail:L2', 'Start:L2', ('level:2:attempt', 2)]
+        + hb60(15, 80, 1000, 13, 'hud_restart')
+        + [('f60:rclick:12_14', 17000), ('lines:2:place', 2), ('lines:2:geo:2:610_235_405_190', 210.1)]
+        + hb60(20, 0, 6000, 13, 'hud_restart')
+        + ['ui:map_open:L2', ('screen:map:L2', 2.0), ('screen:editor:new', 3.5), ('f60:ret:leave', 22000),
+           'f60:ret:leave_step:restart', ('f60:ret:hidden', 22000), 'session:hide', 'level:2:abandon',
+           ('level:2:end_seconds:abandon', 8.0), 'Fail:L2', ('err', 'error', ERR1), ('error:js:error', 1),
+           ('session:levels_seen', 1), ('session:play_total', 12.5), ('error:js:suppressed', 4),
+           ('session:screen_total:pause', 5.0), ('session:screen_total:map', 2.0), ('session:screen_total:win', 0),
+           ('session:screen_total:editor', 3.5), ('session:screen_total:play', 17.0)])
+
 files = {
     'events-2026-11-19.jsonl': [  # old combined file: only lines whose path holds KEY count
         rec('2026-11-19T09:00:00.000Z', f'/remote_configs/v1/init?game_key={KEY}&interval_seconds=0',
@@ -187,6 +258,10 @@ files = {
         rec('2026-11-21T10:20:00.000Z', EV, f30b),
         rec('2026-11-21T11:00:00.000Z', EV, h30),
         trunc('2026-11-21T11:30:00.000Z', {'undecoded': '[{"v":2,"user_id":"user-a","sess'}, 1500, 31)],  # TASK-285
+    f'events-{KEY}-2026-11-22.jsonl': [  # TASK-314
+        rec('2026-11-22T09:00:00.000Z', EV, i1),
+        rec('2026-11-22T10:00:00.000Z', EV, j1),
+        rec('2026-11-22T15:00:00.000Z', EV, i2)],
     f'events-{OTHER}-2026-11-20.jsonl': [rec('2026-11-20T11:00:00.000Z', f'/v2/{OTHER}/events', g1)],
 }
 os.makedirs(D, exist_ok=True)
