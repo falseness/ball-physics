@@ -48,9 +48,17 @@ CTX_KEYS = {'nav': None, 'input': r'(touch|mouse)', 'embed': r'(top|iframe)', 'p
 LOAD_RE = re.compile(r'^load:(' + '|'.join(LOAD_STAGES) + r')$')
 LOAD_NAV_RE = re.compile(r'^load:nav:(navigate|reload|back_forward|prerender)$')
 CTX_RE = re.compile(r'^ctx:(input|embed|platform|vw|visitor):(.+)$')
-F30_RE = re.compile(r'^f30:(new|ret):(' + '|'.join(F30_STEPS) + r'|end|leave|leave_step:(?:' + '|'.join(F30_STEPS) + r'|none))$')
-F30_PRESS_RE = re.compile(r'^f30:press:(' + '|'.join(F30_TARGETS) + r'):(\d{1,2})_(\d{1,2})$')
-F30_HB_RE = re.compile(r'^f30:hb:(5|10|15|20|25|30):(moved|idle|visible|step)$')
+# TASK-312: the window became 60 s with the prefix 'f60:' (same steps, press, beats 5..60 s + hover, detail rows);
+# old 'f30:' data (beats 5..30 s) is still read into report['first30'], 'f60:' sessions go to report['first60']
+F60_BEATS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+F60_KEYS = ['arrow', 'letter', 'digit', 'space', 'enter', 'escape', 'other']
+F30_RE = re.compile(r'^(f30|f60):(new|ret):(' + '|'.join(F30_STEPS) + r'|end|leave|leave_step:(?:' + '|'.join(F30_STEPS) + r'|none))$')
+F30_PRESS_RE = re.compile(r'^(f30|f60):press:(' + '|'.join(F30_TARGETS) + r'):(\d{1,2})_(\d{1,2})$')
+F30_HB_RE = re.compile(r'^(?:f30:hb:(5|10|15|20|25|30)|f60:hb:(' + '|'.join(map(str, F60_BEATS)) + r')):(moved|idle|visible|step)$')
+F60_HOVER_RE = re.compile(r'^f60:hb:(' + '|'.join(map(str, F60_BEATS)) + r'):hover:(' + '|'.join(F30_TARGETS) + r'|none)$')
+F60_DETAIL_RE = re.compile(r'^f60:(?:(pt):(point1|point2|drag):(\d{1,2}_\d{1,2}):-?\d+_-?\d+|(run):(win|offmap|restart|abandon):(\d{1,2}_\d{1,2})'
+                           r'|(key):(' + '|'.join(F60_KEYS) + r')|(rclick):(\d{1,2}_\d{1,2})|(resize):(lt480|lt768|lt1024|lt1440|ge1440)'
+                           r'|(orient):(portrait|landscape)|(wheel)|(pinch))$')
 EDIT_RE = re.compile(r'^edit:([0-9a-f]{8}):(attempt|run|restart|offmap|win|line_place|line_delete|line_drag|speed_on|speed_off|back)$')
 
 
@@ -366,7 +374,7 @@ def build_report(root, key, since=None, until=None, include_test=False):
                         else:
                             u['levels_seen_max'] = max(u['levels_seen_max'], int(val or 0))
                         continue
-                    if eid.startswith(('load:', 'ctx:', 'f30:')):  # TASK-241
+                    if eid.startswith(('load:', 'ctx:', 'f30:', 'f60:')):  # TASK-241 (TASK-312: + f60:)
                         if first30_event(f30s.setdefault((uid, sid), new_f30()), eid, val):
                             continue
                     if eid.startswith(('editor:', 'edit:')):
@@ -421,13 +429,16 @@ def build_report(root, key, since=None, until=None, include_test=False):
     rep['levels'] = {k: levels[k] for k in sorted(levels, key=num)}
     rep['unknown_events'] = dict(sorted(rep['unknown_events'].items()))
     rep['editor'] = editor_section(editors, elevels, list(rep['users']))
-    rep['first30'] = first30_section([f for f in f30s.values() if f['any']])
+    rep['first30'] = first30_section([f for f in f30s.values() if f['any'] and f['win'] != 'f60'])
+    f60 = [f for f in f30s.values() if f['any'] and f['win'] == 'f60']
+    if f60:  # TASK-312: only with f60: data (a report of old data keeps its old keys)
+        rep['first60'] = first60_section(f60)
     return rep
 
 
 def new_f30():
     return {'any': False, 'kind': None, 'load': {}, 'ctx': {}, 'steps': {}, 'end': None, 'leave': None,
-            'leave_step': None, 'presses': [], 'hb': {}}
+            'leave_step': None, 'presses': [], 'hb': {}, 'win': None, 'detail': []}
 
 
 def first30_event(f, eid, val):
@@ -449,17 +460,30 @@ def first30_event(f, eid, val):
         if key == 'visitor':
             f['kind'] = v
     elif F30_PRESS_RE.match(eid):
-        t, gx, gy = F30_PRESS_RE.match(eid).groups()
+        w, t, gx, gy = F30_PRESS_RE.match(eid).groups()
         if num is None:
             return False
         f['presses'].append((t, f'{int(gx)}_{int(gy)}', num))
+        f['win'] = w
     elif F30_HB_RE.match(eid):
-        s, part = F30_HB_RE.match(eid).groups()
+        s30, s60, part = F30_HB_RE.match(eid).groups()
         if num is None:
             return False
-        f['hb'].setdefault(int(s), {}).setdefault(part, num)
+        f['hb'].setdefault(int(s30 or s60), {}).setdefault(part, num)
+        f['win'] = 'f30' if s30 else 'f60'
+    elif F60_HOVER_RE.match(eid):  # TASK-312: no value
+        s, t = F60_HOVER_RE.match(eid).groups()
+        f['hb'].setdefault(int(s), {}).setdefault('hover', t)
+        f['win'] = 'f60'
+    elif F60_DETAIL_RE.match(eid):  # TASK-312
+        if num is None:
+            return False
+        g = [x for x in F60_DETAIL_RE.match(eid).groups() if x is not None]
+        f['detail'].append((g[0], g[1] if len(g) > 1 else None, g[2] if len(g) > 2 else None, num))
+        f['win'] = 'f60'
     elif F30_RE.match(eid):
-        k, what = F30_RE.match(eid).groups()
+        w, k, what = F30_RE.match(eid).groups()
+        f['win'] = w
         if what.startswith('leave_step:'):
             if f['leave_step'] is None:
                 f['leave_step'] = what.split(':')[1]
@@ -497,8 +521,9 @@ def med(vals):
     return int(m) if m == int(m) else m
 
 
-def first30_section(recs):
-    """TASK-241: report['first30'] = {'steps', 'targets', 'kinds': {new, ret, all}} over sessions with a first-30 row."""
+def first30_section(recs, beats=F30_BEATS, window=30000):
+    """TASK-241: report['first30'] = {'steps', 'targets', 'kinds': {new, ret, all}} over sessions with a first-30 row.
+    TASK-312: also the base of report['first60'] (beats 5..60 s, leave buckets up to 60 s)."""
     out = {'steps': F30_STEPS, 'targets': F30_TARGETS, 'kinds': {}}
     for kind in F30_KINDS:
         rs = [f for f in recs if kind == 'all' or f['kind'] == kind]
@@ -534,9 +559,9 @@ def first30_section(recs):
         by_step = {}
         for f in lv:
             by_step[f['leave_step'] or 'none'] = by_step.get(f['leave_step'] or 'none', 0) + 1
-        buckets = {f'{b}_{b + 5}': 0 for b in range(0, 30, 5)}
+        buckets = {f'{b}_{b + 5}': 0 for b in range(0, window // 1000, 5)}
         for f in lv:
-            b = min(25, max(0, int(f['leave'] // 5000) * 5))
+            b = min(window // 1000 - 5, max(0, int(f['leave'] // 5000) * 5))
             buckets[f'{b}_{b + 5}'] += 1
         k['leaves'] = {'count': len(lv), 'by_step': dict(sorted(by_step.items())), 'by_bucket': buckets}
         # presses: per target the total and the top 20 cells (count desc, then cell); field presses made before the
@@ -558,7 +583,7 @@ def first30_section(recs):
                                       for t in sorted(cells)},
                         'field': field}
         k['heartbeat'] = {}
-        for b in F30_BEATS:
+        for b in beats:
             hs = [f['hb'][b] for f in rs if b in f['hb']]
             idle = sorted(h['idle'] for h in hs if 'idle' in h)
             over = sum(1 for x in idle if x > 10000)
@@ -566,6 +591,48 @@ def first30_section(recs):
                                       'idle_median': med(idle), 'idle_over_10s': over, 'idle_over_10s_share': pct(over, len(idle)),
                                       'not_visible': sum(1 for h in hs if h.get('visible') == 0)}
         out['kinds'][kind] = k
+    return out
+
+
+def first60_section(recs):
+    """TASK-312: report['first60'] = the first30 section over f60: sessions (60 s window, 12 beats) + per kind
+    'hover' (per beat: sessions by target), 'detail' (pt / run / key / rclick / resize / orient / wheel / pinch)."""
+    out = first30_section(recs, F60_BEATS, 60000)
+    out['beats'] = F60_BEATS
+    for kind in F30_KINDS:
+        rs = [f for f in recs if kind == 'all' or f['kind'] == kind]
+        k = out['kinds'][kind]
+        hov = {}
+        for b in F60_BEATS:
+            c = {}
+            for f in rs:
+                t = f['hb'].get(b, {}).get('hover')
+                if t is not None:
+                    c[t] = c.get(t, 0) + 1
+            hov[str(b)] = dict(sorted(c.items()))
+        k['hover'] = hov
+        d = {}
+        for name in ('pt', 'run', 'key', 'rclick', 'resize', 'orient', 'wheel', 'pinch'):
+            evs = [(f, e) for f in rs for e in f['detail'] if e[0] == name]
+            x = {'events': len(evs), 'sessions': len({id(f) for f, _ in evs})}
+            if name in ('pt', 'run', 'key', 'resize', 'orient'):
+                by = {}
+                for _, e in evs:
+                    by[e[1]] = by.get(e[1], 0) + 1
+                x['by'] = dict(sorted(by.items()))
+            if name in ('pt', 'run', 'rclick'):
+                cells = {}
+                for _, e in evs:
+                    sub, cell = (e[1], e[2]) if name != 'rclick' else ('rclick', e[1])
+                    cells.setdefault(sub, {})[cell] = cells.setdefault(sub, {}).get(cell, 0) + 1
+                x['top_cells'] = {t: [[c, n] for c, n in sorted(v.items(), key=lambda y: (-y[1], y[0]))[:20]]
+                                  for t, v in sorted(cells.items())}
+            if name == 'run':
+                x['median_ms'] = {o: med(sorted(e[3] for _, e in evs if e[1] == o)) for o in x['by']}
+            else:
+                x['median_ms'] = med(sorted(e[-1] for _, e in evs))
+            d[name] = x
+        k['detail'] = d
     return out
 
 
@@ -645,6 +712,8 @@ def markdown(rep):
             o += ['Buttons: ' + ', '.join(f"{b} {c}" for b, c in u['buttons'].items()), '']
     o += editor_markdown(rep.get('editor') or {'users': {}, 'levels': {}})
     o += first30_markdown(rep.get('first30') or first30_section([]))
+    if rep.get('first60'):  # TASK-312
+        o += first60_markdown(rep['first60'])
     return '\n'.join(o) + '\n'
 
 
@@ -714,6 +783,28 @@ def first30_markdown(f3):
               '|' + '---|' * 7]
         o += [f"| {b} | {x['sessions']} | {na(x['moved_median'])} | {na(x['idle_median'])} | {x['idle_over_10s']} | "
               f"{pc(x['idle_over_10s_share'])} | {x['not_visible']} |" for b, x in k['heartbeat'].items()]
+        o.append('')
+    return o
+
+
+def first60_markdown(f6):
+    """TASK-312: '## First 60 seconds' = the first-30 tables over f60: sessions + hover and detail lines."""
+    kv = lambda d: ', '.join(f'{k} {v}' for k, v in d.items()) or '-'
+    o = first30_markdown(f6)
+    o = [x.replace('First 30 s', 'First 60 s').replace('end at 30 s', 'end at 60 s') for x in o]
+    o[0] = '## First 60 seconds'
+    o[2] = o[2].replace('load: / ctx: / f30: event', 'f60: event (TASK-312, 60 s window, beats 5..60 s)')
+    for kind, k in f6['kinds'].items():
+        o += [f'### First 60 s detail: {kind}', '']
+        o += [f"- hover at {b} s: {kv(c)}" for b, c in k['hover'].items()]
+        for name, x in k['detail'].items():
+            line = f"- {name}: events {x['events']}, sessions {x['sessions']}"
+            if 'by' in x:
+                line += f"; by {kv(x['by'])}"
+            line += f"; median ms {x['median_ms']}"
+            o.append(line)
+            for t, cells in x.get('top_cells', {}).items():
+                o.append(f"  - top cells {t}: " + ', '.join(f'{c} ({n})' for c, n in cells))
         o.append('')
     return o
 

@@ -10,8 +10,8 @@ this build. The design + progression events in the tap must equal the ones the b
 
 With --scenario telemetry_first30 (TASK-242) a real-clock first-30 session is played instead of shoot's page.clock
 script (the SDK's send timer needs real time): visitor 1 (new) presses / moves / draws a line by mouse and taps by touch
-and stays past t0 + 30 s (heartbeats + end), then pagehide; visitor 2 (ret, visitor 1's localStorage carried over) presses once and
-leaves at ~4 s (leave + leave_step). live.json 'first30' = the load:/ctx:/f30: design ids sent vs found in the tap
+and stays past t0 + 60 s (TASK-312: f60 window) (heartbeats + end), then pagehide; visitor 2 (ret, visitor 1's localStorage carried over) presses once and
+leaves at ~4 s (leave + leave_step). live.json 'first30' = the load:/ctx:/f60: design ids sent vs found in the tap
 (ids and counts, not values: the clock is real).
 
 Usage: python3 tests/platform/live_check.py --out DIR [--scenario telemetry_ui|telemetry_editor|telemetry_first30] [--build NAME] [--tap-dir DIR]
@@ -44,9 +44,9 @@ GAME_CATEGORIES = ('design', 'progression')
 WAIT_STEPS = {'telemetry_ui': ('touch menu_open', 'map_close'),
               # editor open, nothing running: the SDK's timer sends the batch so far
               'telemetry_editor': ('export', 'import x3', 'portals'),
-              'telemetry_first30': ()}  # the first visitor's 30 s window already spans several SDK send timers
+              'telemetry_first30': ()}  # the first visitor's 60 s window already spans several SDK send timers
 EDITOR_PREFIXES = ('editor:', 'edit:')
-FIRST30_PREFIXES = ('load:', 'ctx:', 'f30:')
+FIRST30_PREFIXES = ('load:', 'ctx:', 'f60:')
 
 
 def sc_first30_live(page, info):
@@ -73,7 +73,7 @@ def sc_first30_live(page, info):
         wait_t(p, 4000)
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': cx, 'y': cy}]})
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
-        wait_t(p, 31500)  # past the 30 s beat and 'end'
+        wait_t(p, 61500)  # past the 60 s beat and 'end' (TASK-312)
         p.evaluate(shoot.F30_PAGEHIDE_JS)
         vis['1'] = {'visitor': p.evaluate("TELEMETRY.firstVisitor()"), 'sinceT0': p.evaluate(since)}
         logs.append(p.evaluate(shoot.FULL_LOG_JS))
@@ -91,17 +91,17 @@ def sc_first30_live(page, info):
         p.evaluate(shoot.F30_PAGEHIDE_JS)  # leave inside the window
         vis['2'] = {'visitor': p.evaluate("TELEMETRY.firstVisitor()"), 'sinceT0': p.evaluate(since)}
         logs.append(p.evaluate(shoot.FULL_LOG_JS))
-    shoot.TELEMETRY_LOGS['telemetry_first30'] = logs[0] + logs[1]
+    shoot.TELEMETRY_LOGS['telemetry_first60'] = logs[0] + logs[1]
     ids = [[str(e[1]) for e in lg if e[0] == 'addDesignEvent' and str(e[1]).startswith(FIRST30_PREFIXES)] for lg in logs]
     seq = {'visitors': vis, 'ids': ids, 'errors': errors, 'clock': 'real'}
-    need = {'1': ['ctx:visitor:new', 'f30:new:first_press', 'f30:new:point1', 'f30:new:point2', 'f30:new:run', 'f30:new:end',
-                  'f30:hb:30:step'],
-            '2': ['ctx:visitor:ret', 'f30:ret:first_press', 'f30:ret:leave']}
+    need = {'1': ['ctx:visitor:new', 'f60:new:first_press', 'f60:new:point1', 'f60:new:point2', 'f60:new:run', 'f60:new:end',
+                  'f60:hb:60:step'],
+            '2': ['ctx:visitor:ret', 'f60:ret:first_press', 'f60:ret:leave']}
     seq['checks'] = {'visitors': vis['1']['visitor'] == 'new' and vis['2']['visitor'] == 'ret',
                      'steps': all(i in ids[int(n) - 1] for n, l in need.items() for i in l),
-                     'touchPress': any(i.startswith('f30:press:field:') for i in ids[0][ids[0].index('f30:new:run'):])
-                     if 'f30:new:run' in ids[0] else False,
-                     'leaveStep': any(i.startswith('f30:ret:leave_step:') for i in ids[1]),
+                     'touchPress': any(i.startswith('f60:press:field:') for i in ids[0][ids[0].index('f60:new:run'):])
+                     if 'f60:new:run' in ids[0] else False,
+                     'leaveStep': any(i.startswith('f60:ret:leave_step:') for i in ids[1]),
                      'noConsoleErrors': not errors}
     seq['pass'] = all(seq['checks'].values())
     with open(os.path.join(shoot.OUT_DIR, 'sequence_first30_live.json'), 'w') as f:
@@ -260,7 +260,7 @@ def main():
         checks['editorTapEqualsSent'] = tap_ed == sent_ed
     first30 = None
     if args.scenario == 'telemetry_first30':
-        # TASK-242: the load:/ctx:/f30: design ids, counted from the tap file (not from debugLog)
+        # TASK-242: the load:/ctx:/f60: design ids, counted from the tap file (not from debugLog)
         sent_f = sorted(i for i in sent_design if i.startswith(FIRST30_PREFIXES))
         tap_f = sorted(i for i in tap_design if i.startswith(FIRST30_PREFIXES))
         first30 = {'sent': len(sent_f), 'tap': len(tap_f),
@@ -299,8 +299,8 @@ def main():
         print('editor: sent=%d tap=%d (editor: %d/%d, edit: %d/%d)' % (editor['sent'], editor['tap'], editor['sentEditor'],
               editor['tapEditor'], editor['sentEdit'], editor['tapEdit']))
     if first30:
-        print('first30: sent=%d tap=%d (load %d/%d, ctx %d/%d, f30 %d/%d)' % (first30['sent'], first30['tap'],
-              first30['sent_load'], first30['tap_load'], first30['sent_ctx'], first30['tap_ctx'], first30['sent_f30'], first30['tap_f30']))
+        print('first30: sent=%d tap=%d (load %d/%d, ctx %d/%d, f60 %d/%d)' % (first30['sent'], first30['tap'],
+              first30['sent_load'], first30['tap_load'], first30['sent_ctx'], first30['tap_ctx'], first30['sent_f60'], first30['tap_f60']))
     print('build=%s sent=%s tap=%s lines=%d statuses=%s tapStatuses=%s pass=%s (%.0fs)' % (
         want_build, sent_counts, tap_counts, len(new_lines), statuses, tap_statuses, res['pass'], run_seconds))
     for k, v in checks.items():

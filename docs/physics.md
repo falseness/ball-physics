@@ -144,7 +144,7 @@ node tests/physics/invariants.mjs --browser --portal-fuzz 1-3 [--portal-cases N]
 - Shoot win shortcuts put the ball on the flag's pennant edge, not on the flag origin. The origin lies on the floor
   line, and push-out moves a ball placed there out of the floor and away from the flag.
 - The full regression (shoot, portal sim/fuzz/rimtrap/embed, preview/trail/speed/map checks, telemetry
-  sequences, incl. telemetry_first30 since TASK-242) is `tests/regression/run_checks.sh <preview|full> <outdir>` (preview ~3.5 min, full ~23 min; TASK-287: telemetry_bigclose runs in shard1, never alone). It writes
+  sequences, incl. telemetry_first30 since TASK-242, telemetry_first60 since TASK-312) is `tests/regression/run_checks.sh <preview|full> <outdir>` (preview ~3.5 min, full ~23 min; TASK-287: telemetry_bigclose runs in shard1, never alone). It writes
   <outdir>/regression.log, ending with `failed rows: N [...]` and `ALL PASS` when N = 0 (exit 1 otherwise).
 - **portal_parity** (`node tests/physics/portal_parity.mjs [--per-kind N] [--math N] [--out FILE]`, ~75 s idle):
   the only check that the tests/physics/harness.mjs copy of the game physics (used by run_fast and the node suites

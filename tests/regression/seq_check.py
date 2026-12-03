@@ -31,19 +31,20 @@ elif ed:
     r['shoot_verdicts']['editor'] = se.get('pass')
 # TASK-242: telemetry_first30 (shard 3 in preview and full): load:/ctx: ids of both loads and every visitor's f30
 # funnel / press / heartbeat [id, value] pairs vs telemetry_expected_first30.json, exact
-f3 = glob.glob(f'{d}/shoot_s*/sequence_first30.json')
-r['first30_required'] = os.path.exists(plan) and 'telemetry_first30' in ','.join(json.load(open(plan))['shards']).split(',')
+# TASK-312: telemetry_first60 (alias telemetry_first30): sequence_first60.json vs telemetry_expected_first60.json, + detail
+f3 = glob.glob(f'{d}/shoot_s*/sequence_first60.json')
+r['first30_required'] = os.path.exists(plan) and bool({'telemetry_first30', 'telemetry_first60'} & set(','.join(json.load(open(plan))['shards']).split(',')))
 if r['first30_required'] and not f3:
     r['first30_equal'] = False
 elif f3:
-    s3 = json.load(open(f3[0])); e3 = json.load(open(f'{ROOT}/tests/visual/telemetry_expected_first30.json'))
+    s3 = json.load(open(f3[0])); e3 = json.load(open(f'{ROOT}/tests/visual/telemetry_expected_first60.json'))
     r['first30_load_equal'] = s3.get('ids') == e3['events'] and s3.get('idsAfterReload') == e3['afterReload']
     v3 = s3.get('visitors', {})
     r['first30_visitors'] = {n: [v3.get(n, {}).get(k) == e3[w].get(n) for k, w in
-                                 (('actual', 'visitors'), ('presses', 'presses'), ('heartbeats', 'heartbeats'))]
+                                 (('actual', 'visitors'), ('presses', 'presses'), ('heartbeats', 'heartbeats'), ('detail', 'detail'))]
                              for n in sorted(e3['visitors'])}
-    r['first30_n'] = [sum(len(v3.get(n, {}).get(k) or []) for n in e3['visitors'] for k in ('actual', 'presses', 'heartbeats')),
-                      sum(len(e3[w][n]) for n in e3['visitors'] for w in ('visitors', 'presses', 'heartbeats'))]
+    r['first30_n'] = [sum(len(v3.get(n, {}).get(k) or []) for n in e3['visitors'] for k in ('actual', 'presses', 'heartbeats', 'detail')),
+                      sum(len(e3[w][n]) for n in e3['visitors'] for w in ('visitors', 'presses', 'heartbeats', 'detail'))]
     r['first30_equal'] = r['first30_load_equal'] and all(all(x) for x in r['first30_visitors'].values())
     r['shoot_verdicts']['first30'] = s3.get('pass')
 r['pass'] = r['first30_equal'] if 'first30_equal' in r else True

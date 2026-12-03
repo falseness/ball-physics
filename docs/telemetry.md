@@ -227,16 +227,23 @@ Order at `exit`: `btn:...:exit`, `sum:...:lines`, `portals`, `linek`, `changed`,
 
 On `pagehide`: `abandon` / `Fail` for an unwon attempt, `session:levels_seen`, then `flush` and `endSession`.
 
-## First 30 seconds (TASK-238..241)
+## First 60 seconds (TASK-238..241, TASK-312)
 
 Why players leave at the start. **t0** = the rAF time of the first `gameLoop` frame after `bootComplete`
-(`TELEMETRY.firstFrame`, `index.html` `boot()`). The **window** is t0..t0+30 s. `load:` / `ctx:` rows are sent once per
-page load at t0; `f30:` rows only inside the window (plus one `leave` when the page hides or closes inside it). Times are
-integer ms (load stages: since navigation start; `f30:` values: since t0). `<k>` = `new` for a visitor's first-ever session
+(`TELEMETRY.firstFrame`, `index.html` `boot()`). The **window** is t0..t0+60 s (TASK-312; it was t0..t0+30 s with the prefix `f30:` before). `load:` / `ctx:` rows are sent once per
+page load at t0; `f60:` rows only inside the window (plus one `leave` when the page hides or closes inside it). Times are
+integer ms (load stages: since navigation start; `f60:` values: since t0). `<k>` = `new` for a visitor's first-ever session
 (no `bp.first.v1` at boot; the key is read and written only through `PLATFORM.storage`, written after t0) or `ret`.
 Ids follow the GameAnalytics design-id form (at most 5 parts, `[A-Za-z0-9_.-]`, 64 chars each, numeric values). Nothing
 is sampled, throttled or coalesced; touch input goes through the same listeners as the mouse. Scripts and expected
-values: shoot.py `telemetry_first30` (visitors A-E under a paused `page.clock`), `tests/visual/telemetry_expected_first30.json`.
+values: shoot.py `telemetry_first60` (alias `telemetry_first30`; visitors A-F under a paused `page.clock`),
+`tests/visual/telemetry_expected_first60.json` (written by `tests/visual/f60_expected.py` from a run).
+
+TASK-312 changes (listed reason for the expected-file change): the first-30 window (`f30:` ids, TASK-239..240) became the
+first-60 window: every `f30:` id is now sent as `f60:` with the same step names, `leave` / `leave_step` / `end` (`end` at
+t0+60 s), heartbeats at 5..60 s (12 beats), plus the detail rows marked TASK-312 below. Builds before TASK-312 sent
+`f30:` ids; `tools/stats_report.py` still reads them into its `first30` section (old rows: the same table with `f30:`,
+`end` at 30 s, beats 5..30 s). `tests/visual/telemetry_expected_first30.json` was replaced by the first-60 file.
 
 | event id | when | value | ticket |
 |----------|------|-------|--------|
@@ -256,32 +263,41 @@ values: shoot.py `telemetry_first30` (visitors A-E under a paused `page.clock`),
 | `ctx:platform:<platformId>` | t0; `PLATFORM.platformId` (`local` without one) | - | TASK-238 |
 | `ctx:vw:<lt480\|lt768\|lt1024\|lt1440\|ge1440>` | t0; `innerWidth` bucket | - | TASK-238 |
 | `ctx:visitor:<new\|ret>` | t0; `<k>` of this page load | - | TASK-238 |
-| `f30:<k>:first_move` | funnel step 1 (pointer): the first `mousemove` / `touchmove`; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:first_press` | funnel step 2 (pointer): the first `mousedown` / `touchstart` anywhere on the page; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:point1` | funnel step 3 (line): a line's first point (`handleClick`'s new `Line`, `startLineAtEnd`, a touch drag start); once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:point2` | funnel step 4 (line): a player line placed (`TELEMETRY.linePlaced`); once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:line_drag` | funnel step 5 (line): a player line end dropped (accepted or not); once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:line_delete` | funnel step 6 (line): a player line deleted with the bin; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:reject_limit` | funnel step 7 (line): a press on the field with the `lineK` limit reached; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:run` | funnel step 8 (play): a run starts (auto-run after the last line, or the play box); once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:pause` | funnel step 9 (play): the HUD play box pauses the run; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:offmap` | funnel step 10 (play): the ball left the map; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:restart` | funnel step 11 (play): a restart button; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:win` | funnel step 12 (play): the ball reached the flag; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:menu_open` | funnel step 13 (navigation): the HUD menu icon opens the pause menu; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:map_open` | funnel step 14 (navigation): the route map opens; once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:level_change` | funnel step 15 (navigation): a level started from the map, by 'next level' or by pause-menu 'skip level' (TASK-260); once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:hidden` | funnel step 16 (tab): `visibilitychange` to hidden (after `leave`); once, first time inside the window | ms since t0 | TASK-239 |
-| `f30:<k>:end` | t0+30 s, if the page is still open (no `pagehide` before) | furthest funnel index reached (0 = none) | TASK-239 |
-| `f30:<k>:leave` | `visibilitychange` hidden or `pagehide` inside the window, once | ms since t0 | TASK-239 |
-| `f30:<k>:leave_step:<step>` | right after `leave` (then `ANALYTICS.flush`) | - (`<step>` = last step sent before, or `none`) | TASK-239 |
-| `f30:press:<target>:<gx>_<gy>` | every `mousedown` / `touchstart` inside the window | ms since t0 | TASK-240 |
-| `f30:hb:<s>:moved` | heartbeat at `<s>` = 5, 10, 15, 20, 25, 30 s after t0 while the page is open | pointer path in logical px since the previous beat | TASK-240 |
-| `f30:hb:<s>:idle` | same beat, after `moved` | ms since the last pointer / key input (or t0) at the nominal beat time | TASK-240 |
-| `f30:hb:<s>:visible` | same beat | 1 = visible, 0 = hidden | TASK-240 |
-| `f30:hb:<s>:step` | same beat | furthest funnel index so far | TASK-240 |
+| `f60:<k>:first_move` | funnel step 1 (pointer): the first `mousemove` / `touchmove`; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:first_press` | funnel step 2 (pointer): the first `mousedown` / `touchstart` anywhere on the page; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:point1` | funnel step 3 (line): a line's first point (`handleClick`'s new `Line`, `startLineAtEnd`, a touch drag start); once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:point2` | funnel step 4 (line): a player line placed (`TELEMETRY.linePlaced`); once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:line_drag` | funnel step 5 (line): a player line end dropped (accepted or not); once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:line_delete` | funnel step 6 (line): a player line deleted with the bin; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:reject_limit` | funnel step 7 (line): a press on the field with the `lineK` limit reached; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:run` | funnel step 8 (play): a run starts (auto-run after the last line, or the play box); once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:pause` | funnel step 9 (play): the HUD play box pauses the run; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:offmap` | funnel step 10 (play): the ball left the map; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:restart` | funnel step 11 (play): a restart button; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:win` | funnel step 12 (play): the ball reached the flag; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:menu_open` | funnel step 13 (navigation): the HUD menu icon opens the pause menu; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:map_open` | funnel step 14 (navigation): the route map opens; once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:level_change` | funnel step 15 (navigation): a level started from the map, by 'next level' or by pause-menu 'skip level' (TASK-260); once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:hidden` | funnel step 16 (tab): `visibilitychange` to hidden (after `leave`); once, first time inside the window | ms since t0 | TASK-239 |
+| `f60:<k>:end` | t0+60 s, if the page is still open (no `pagehide` before) | furthest funnel index reached (0 = none) | TASK-239 |
+| `f60:<k>:leave` | `visibilitychange` hidden or `pagehide` inside the window, once | ms since t0 | TASK-239 |
+| `f60:<k>:leave_step:<step>` | right after `leave` (then `ANALYTICS.flush`) | - (`<step>` = last step sent before, or `none`) | TASK-239 |
+| `f60:press:<target>:<gx>_<gy>` | every `mousedown` / `touchstart` inside the window | ms since t0 | TASK-240 |
+| `f60:hb:<s>:moved` | heartbeat at `<s>` = 5, 10, ..., 60 s after t0 (12 beats) while the page is open | pointer path in logical px since the previous beat | TASK-240 |
+| `f60:hb:<s>:idle` | same beat, after `moved` | ms since the last pointer / key input (or t0) at the nominal beat time | TASK-240 |
+| `f60:hb:<s>:visible` | same beat | 1 = visible, 0 = hidden | TASK-240 |
+| `f60:hb:<s>:step` | same beat | furthest funnel index so far | TASK-240 |
+| `f60:hb:<s>:hover:<htarget>` | same beat, after `step` (TASK-312) | - (`<htarget>` = the press target at the last pointer position, mouse or touch; `none` before any pointer input) | TASK-312 |
+| `f60:pt:<point1\|point2\|drag>:<gx>_<gy>:<x>_<y>` | every line point inside the window: `point1` = a line's first point, `point2` = the placed line's second point, `drag` = the pointer at a line drop (accepted or not); `<x>_<y>` = exact logical px, rounded | ms since t0 | TASK-312 |
+| `f60:run:<win\|offmap\|restart\|abandon>:<gx>_<gy>` | a run (from `TELEMETRY.run`, a resumed run keeps its start) ends inside the window; cell = the ball's last position (before the off-map / restart reset); skip, editor and level changes end a run without it | run time in ms | TASK-312 |
+| `f60:key:<arrow\|letter\|digit\|space\|enter\|escape\|other>` | every `keydown` (by `KeyboardEvent.key`) | ms since t0 | TASK-312 |
+| `f60:rclick:<gx>_<gy>` | every `contextmenu` (right click, long press) | ms since t0 | TASK-312 |
+| `f60:resize:<lt480\|lt768\|lt1024\|lt1440\|ge1440>` | every window `resize` (`innerWidth` bucket, as `ctx:vw`) | ms since t0 | TASK-312 |
+| `f60:orient:<portrait\|landscape>` | `matchMedia('(orientation: portrait)')` change | ms since t0 | TASK-312 |
+| `f60:wheel` | every `wheel` event without `ctrlKey` | ms since t0 | TASK-312 |
+| `f60:pinch` | a pinch-zoom attempt: a `touchstart` that brings the touches to 2 or more, or a `wheel` with `ctrlKey` (trackpad pinch) | ms since t0 | TASK-312 |
 
-Funnel indexes (`end` / `hb:<s>:step` values; index = position in `F30_STEPS` + 1):
+Funnel indexes (`end` / `hb:<s>:step` values; index = position in `F60_STEPS` + 1):
 
 | index | step | group |
 |---|---|---|
@@ -302,19 +318,20 @@ Funnel indexes (`end` / `hb:<s>:step` values; index = position in `F30_STEPS` + 
 | 15 | level_change | navigation |
 | 16 | hidden | tab |
 
-Press targets (`<target>`, `index.html` `f30PressTarget`, decided in the capture phase before any game handler, in
+Press targets (`<target>`, `index.html` `f60PressTarget`, decided in the capture phase before any game handler, in
 `handleClick`'s priority): `map` (route map open), `other` (editor, completion window, play-test edit box, outside the
 field / letterbox), `menu` (pause menu open), `hud_menu`, `hud_play`, `hud_restart`, `hud_speed`, `bin`, `line_end`,
 `line`, `ball`, `flag` (bounding box of the flag), `field` (anything else on the field). `<gx>_<gy>` = `floor(x / 40)` _
 `floor(y / 40)` on the logical 1280x800 field, clamped to 0..31 / 0..19.
 
-Order at t0: `load:html` .. `load:resources`, `load:nav`, `ctx:input`, `embed`, `platform`, `vw`, `visitor`. A press: `f30:press`
+Order at t0: `load:html` .. `load:resources`, `load:nav`, `ctx:input`, `embed`, `platform`, `vw`, `visitor`. A press: `f60:press`
 first (capture phase), then the steps it causes (`first_press`, `point1`, ...). Hide inside the window: `leave`,
-`leave_step`, `hidden`. A beat at 30 s comes before `end`.
+`leave_step`, `hidden`. A beat (moved, idle, visible, step, hover) at 60 s comes before `end`. A run's end: the step it causes (`win`, `offmap`, `restart`)
+first, then `f60:run`; `f60:run:abandon` right after `level:<srcId>:abandon`.
 
-Checks: `shoot.py --scenarios telemetry_first30` (TASK-238..240: load/ctx sequence, visitors A-E exact ids and values,
+Checks: `shoot.py --scenarios telemetry_first60` (alias `telemetry_first30`) (TASK-238..240: load/ctx sequence, visitors A-E exact ids and values,
 `funnel.json`, `window.json`, `targets.json`, `heartbeat.json`). Since TASK-241 the scenario's log (both loads of the
-first part + every visitor's debug log) covers every `load:` / `ctx:` / `f30:` row above (`sequence_first30.json`
+first part + every visitor's debug log) covers every `load:` / `ctx:` / `f60:` row above (`sequence_first60.json`
 `coverage`), and with `telemetry_levels,telemetry_ui,telemetry_editor` in the same run it rewrites `coverage.json` over
 every catalogue row against the four logs (`scope`: `all rows, levels+ui+editor+first30 logs`). Without the first30
 scenario the other three keep their old scopes (first-30 rows left out).
@@ -361,11 +378,12 @@ blocked storage keeps them in memory only.
   counted in the tap file (checks `editorSent`, `editorTapEqualsSent`).
   `--scenario telemetry_first30` (TASK-242) plays a real-clock first-30 session (the SDK's send timer needs real time,
   so not shoot's page.clock script): visitor 1 (new) moves, presses the ball, places a line by mouse, taps the field by
-  touch and stays past t0 + 30 s (heartbeats + `end`), then pagehide; visitor 2 (ret: visitor 1's localStorage copied
+  touch and stays past t0 + 60 s (TASK-312: heartbeats to 60 s + `end`), then pagehide; visitor 2 (ret: visitor 1's localStorage copied
   to its origin) presses once and leaves at ~4 s. Writes `sequence_first30_live.json` and `live.json` `first30`: the
-  `load:`/`ctx:`/`f30:` design ids sent vs the ones counted in the tap file, ids and counts only (checks
-  `first30Sent`, `first30TapEqualsSent`). The regression runs the page.clock scenario in shard 3 (preview and full);
-  seq_check.py compares its `sequence_first30.json` with `telemetry_expected_first30.json`.
+  `load:`/`ctx:`/`f60:` (TASK-312) design ids sent vs the ones counted in the tap file, ids and counts only (checks
+  `first30Sent`, `first30TapEqualsSent`). The regression runs the page.clock scenario (`telemetry_first60` since
+  TASK-312) in shard 3 (preview and full); seq_check.py compares its `sequence_first60.json` with
+  `telemetry_expected_first60.json` (+ the `detail` events).
 - `python3 tests/platform/tap_split_check.py --out FILE` (TASK-194, on the relay host): the tap (`/usr/local/bin/ga_tap.py`)
   writes one file per game key, `events-<key>-<UTC day>.jsonl` (key from `/v2/<key>/...` or `?game_key=`; none ->
   `events-unknown-<day>.jsonl`); the old combined `events-<day>.jsonl` files are no longer written. Sends one signed
@@ -524,7 +542,7 @@ Writes `DIR/report.json` and `DIR/report.md`:
   `line_would_leave_the_field`, `line_too_short_for_its_portal`, `invalid_level_file`, `old_portal_format` (any other
   `[a-z0-9_]` code is counted as is).
 
-- `first30` (TASK-241), from the `load:` / `ctx:` / `f30:` rows ("First 30 seconds" above), per GA session (one page
+- `first30` (TASK-241), from the `load:` / `ctx:` / `f30:` rows (old builds; "First 60 seconds" above describes them), per GA session (one page
   load), split `kinds.new` / `kinds.ret` (by `ctx:visitor`, else the `<k>` of the `f30:` ids) / `kinds.all`; sessions =
   sessions with any of these rows:
   - `load[<stage>]` for `html`, `dom`, `onload`, `boot`, `platform`, `storage`, `fonts`, `first_frame`, `transfer_kb`,
@@ -543,6 +561,13 @@ Writes `DIR/report.json` and `DIR/report.md`:
     and their share, sessions with `visible` 0.
   Medians are ints when whole. A `load:` / `ctx:` / `f30:` id that does not fit the rows (unknown step or target,
   non-numeric value) goes to `unknown_events`. Markdown: `## First 30 seconds`, one subsection per kind.
+- `first60` (TASK-312), only when the data has `f60:` rows (a report over old data has no `first60` key): the same
+  structure as `first30` over the sessions with an `f60:` row (60 s window: `end` at 60 s, `leaves.by_bucket` `0_5` ..
+  `55_60`, `heartbeat` for 5..60 s, `beats`), plus per kind `hover` (per beat: sessions by hover target) and `detail`:
+  for `pt`, `run`, `key`, `rclick`, `resize`, `orient`, `wheel`, `pinch` the events, the sessions, `by` (pt kind, run
+  outcome, key category, vw bucket, orientation), `top_cells` (pt, run, rclick: top 20 cells per kind) and `median_ms`
+  (run: per outcome, run time). The `first30` section keeps reading the old `f30:` rows (builds before TASK-312); a
+  session with only `load:` / `ctx:` rows counts there. Markdown: `## First 60 seconds` after the first-30 one.
 
 Check: `python3 tools/stats_report.py --root tests/stats/fixture --out DIR && python3 tests/stats/check_fixture.py
 DIR/report.json` (fixture written by `tests/stats/make_fixture.py`, expected report hand-written in

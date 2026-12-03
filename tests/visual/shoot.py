@@ -1930,7 +1930,9 @@ def telemetry_doc_ids():
                       # TASK-241: first-30 rows (load: / ctx: / f30:)
                       '<k>': '(new|ret)', '<step>': '(' + '|'.join(F30_STEPS + ['none']) + ')',
                       '<target>': '(' + '|'.join(F30_TARGETS) + ')', '<gx>': r'\d+', '<gy>': r'\d+',
-                      '<s>': '(5|10|15|20|25|30)', '<platformId>': r'[A-Za-z0-9_.\-]{1,64}',
+                      '<s>': '(' + '|'.join(str(b) for b in F60_BEATS) + ')', '<platformId>': r'[A-Za-z0-9_.\-]{1,64}',
+                      # TASK-312: f60:hb:<s>:hover:<htarget>, f60:pt:...:<x>_<y>
+                      '<htarget>': '(' + '|'.join(F30_TARGETS + ['none']) + ')', '<x>': r'-?\d+', '<y>': r'-?\d+',
                       # TASK-311: lines:<srcId>:geo:<idx>:<x1>_<y1>_<x2>_<y2>
                       '<idx>': r'\d+', '<x1>': r'\d+', '<y1>': r'\d+', '<x2>': r'\d+', '<y2>': r'\d+'}
                 # TASK-233: '<a|b|c>' = one of the listed words
@@ -1942,7 +1944,8 @@ def telemetry_doc_ids():
 
 def first30_row(r):
     # TASK-241: load: / ctx: / f30: rows (TASK-238..240), covered by the telemetry_first30 log
-    return r['row'].startswith(('`load:', '`ctx:', '`f30:'))
+    # TASK-312: the rows are f60: now, covered by the telemetry_first60 log
+    return r['row'].startswith(('`load:', '`ctx:', '`f60:'))
 
 
 def gaps_row(r):
@@ -1984,9 +1987,9 @@ def write_coverage():
     if not {'telemetry_levels', 'telemetry_ui'} <= set(TELEMETRY_LOGS):
         return None
     full = 'telemetry_editor' in TELEMETRY_LOGS
-    f30 = full and 'telemetry_first30' in TELEMETRY_LOGS  # TASK-241: + load:/ctx:/f30: rows vs the first30 log
+    f30 = full and 'telemetry_first60' in TELEMETRY_LOGS  # TASK-241: + load:/ctx:/f30: rows vs the first30 log (TASK-312: f60)
     cov = telemetry_coverage(TELEMETRY_LOGS, editor=None if full else False, first30=f30)
-    cov['scope'] = ('all rows, levels+ui+editor+first30 logs' if f30 else 'all rows except load:/ctx:/f30:, levels+ui+editor logs'
+    cov['scope'] = ('all rows, levels+ui+editor+first60 logs' if f30 else 'all rows except load:/ctx:/f60:, levels+ui+editor logs'
                     if full else 'non-editor rows, levels+ui logs')
     with open(os.path.join(OUT_DIR, 'coverage.json'), 'w') as f:
         json.dump(cov, f, separators=(',', ':'))
@@ -2815,9 +2818,10 @@ def speed_hud_compare(out_dir):
 # none backend, own context with clean storage, page.clock installed before navigation. The load:/ctx: ids of
 # ANALYTICS.debugLog must equal tests/visual/telemetry_expected_first30.json 'events' in order; a reload in the same
 # storage must give 'afterReload' (ctx:visitor:ret). Stage values: html <= dom <= boot <= platform <= storage <= fonts
-# <= first_frame, all >= 0. Writes sequence_first30.json, visitor.json and throttle.json (informational: load:first_frame
+# <= first_frame, all >= 0. Writes sequence_first60.json (TASK-312), visitor.json and throttle.json (informational: load:first_frame
 # unthrottled vs. a CDP Slow 3G run; never fails the scenario).
-TELEMETRY_FIRST30_EXPECTED = os.path.join(ROOT, 'tests', 'visual', 'telemetry_expected_first30.json')
+# TASK-312: the first-60 window (f60:); the expected file is written by tests/visual/f60_expected.py from a run
+TELEMETRY_FIRST30_EXPECTED = os.path.join(ROOT, 'tests', 'visual', 'telemetry_expected_first60.json')
 TELEMETRY_FIRST30_LOG_JS = """() => ANALYTICS.debugLog.filter(e => e.fn == 'addDesignEvent' && /^(load|ctx):/.test(String(e.args[0])))
     .map(e => [e.args[0], e.args[1] ?? null])"""
 FIRST30_ORDER = ['html', 'dom', 'boot', 'platform', 'storage', 'fonts', 'first_frame']
@@ -2846,10 +2850,20 @@ def first30_values(log):
 # run); B moves the mouse on a known path (F30_B_PATH -> F30_B_BEATS), C presses the completion window (other), D the
 # speed box twice and stays hidden over one beat (visible 0), E taps (touch) at the points others press with the mouse.
 # Writes targets.json and heartbeat.json besides funnel.json / window.json.
-TELEMETRY_F30_LOG_JS = """() => ANALYTICS.debugLog.filter(e => e.fn == 'addDesignEvent' && String(e.args[0]).startsWith('f30:'))
+# TASK-312: the window is 60 s with the prefix 'f60:' (scenario telemetry_first60, alias telemetry_first30): visitors
+# stay to 60 s (12 beats, each + hover), after-window actions at 61 s+; visitor F covers the detail inputs (keys, right
+# click, wheel, pinch, resize / orientation, hover on HUD boxes); f60:pt / f60:run come from B-E's lines and runs.
+# Every visitor's detail events are compared with the expected 'detail' (tests/visual/f60_expected.py), detail.json
+# checks every kind. Writes sequence_first60.json (was sequence_first30.json).
+TELEMETRY_F30_LOG_JS = """() => ANALYTICS.debugLog.filter(e => e.fn == 'addDesignEvent' && String(e.args[0]).startsWith('f60:'))
     .map(e => [e.args[0], e.args[1] ?? null])"""
 F30_STEPS = ['first_move', 'first_press', 'point1', 'point2', 'line_drag', 'line_delete', 'reject_limit', 'run', 'pause',
              'offmap', 'restart', 'win', 'menu_open', 'map_open', 'level_change', 'hidden']
+# TASK-312: the window is 60 s (f60:), heartbeats every 5 s up to 60 s (12 beats)
+F60_WINDOW = 60000
+F60_BEATS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+F60_KEYS = ['arrow', 'letter', 'digit', 'space', 'enter', 'escape', 'other']
+F60_DETAIL = ('pt', 'run', 'key', 'rclick', 'resize', 'orient', 'wheel', 'pinch')
 F30_HIDE_JS = """() => { Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'hidden'});
     Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
     document.dispatchEvent(new Event('visibilitychange'));
@@ -2954,7 +2968,7 @@ def f30_visitor_a(v):
         raise RuntimeError('A: the press started a line')
     v.at(12000, 'pagehide')
     v.p.evaluate(F30_PAGEHIDE_JS)
-    v.at(31000, 'clock past the window')
+    v.at(61000, 'clock past the window')
 
 
 def f30_visitor_b(v):
@@ -2970,24 +2984,25 @@ def f30_visitor_b(v):
             v.p.keyboard.press('Shift')
         else:
             v.move(*act)
-    v.at(30000, 'window end')
-    v.at(31000, 'point 2 after the window (line placed, auto-run)')
+    v.at(60000, 'window end')
+    v.at(61000, 'point 2 after the window (line placed, auto-run)')
     v.move(x2, y2)
     v.click(x2, y2)
     if not v.p.evaluate("levelStarted && physics"):
         raise RuntimeError('B: the line after the window did not start the run')
-    v.at(31500, 'hide after the window')
+    v.at(61500, 'hide after the window')
     v.p.evaluate(F30_HIDE_JS)
-    v.at(32000, 'pagehide after the window')
+    v.at(62000, 'pagehide after the window')
     v.p.evaluate(F30_PAGEHIDE_JS)
 
 
 # TASK-240: visitor B after point 1 at (700, 600) 2 s: mouse moves (one mousemove each) and a key press
 F30_B_PATH = [(7000, 'move 300 px right', (1000, 600)), (12000, 'move 400 px up', (1000, 200)),
               (17000, 'key press (Shift)', 'key'), (22000, 'move 500 px back to point 1', (700, 600))]
-# hand-computed beats: [s, moved, idle, visible, step] (step 3 = point1)
+# hand-computed beats: [s, moved, idle, visible, step] (step 3 = point1); TASK-312: 12 beats up to 60 s (no input
+# after 22 s: idle grows by 5000 per beat)
 F30_B_BEATS = [[5, 0, 3000, 1, 3], [10, 300, 3000, 1, 3], [15, 400, 3000, 1, 3], [20, 0, 3000, 1, 3],
-               [25, 500, 3000, 1, 3], [30, 0, 8000, 1, 3]]
+               [25, 500, 3000, 1, 3]] + [[s, 0, (s - 22) * 1000, 1, 3] for s in range(30, 61, 5)]
 
 
 def f30_visitor_c(v, cdp):
@@ -3037,8 +3052,8 @@ def f30_visitor_c(v, cdp):
     v.click(*v.p.evaluate("(() => { const P = menuLayout('win').panel; return [P[0] + 20, P[1] + 20] })()"))
     if not v.p.evaluate("levelCompletedWindow"):
         raise RuntimeError('C: the completion window closed')
-    v.at(30000, 'window end')
-    v.at(31000, 'completion-window restart after the window')
+    v.at(60000, 'window end')
+    v.at(61000, 'completion-window restart after the window')
     v.click(*v.p.evaluate(WIN_RESTART_JS))
     return w
 
@@ -3085,8 +3100,8 @@ def f30_visitor_d(v):
     v.p.evaluate(F30_HIDE_ON_JS)
     v.at(f30_next(t + 5500, 5000) + 1000, 'tab visible again')
     v.p.evaluate(F30_HIDE_OFF_JS)
-    v.at(30000, 'window end')
-    v.at(31000, 'menu icon after the window')
+    v.at(60000, 'window end')
+    v.at(61000, 'menu icon after the window')
     v.click(*v.p.evaluate("[menuIconRect[0][0] + 31, menuIconRect[0][1] + 31]"))
 
 
@@ -3118,8 +3133,77 @@ def f30_visitor_e(v, cdp):
         raise RuntimeError('E: the route map did not open')
     v.at(4500, 'touch tap on the level 2 slot')
     v.tap(cdp, *v.p.evaluate(LEVEL_POINT_JS, 1))
-    v.at(30000, 'window end')
-    v.at(31000, 'clock past the window (30 s beat and end fire just after t0 + 30 s)')
+    v.at(60000, 'window end')
+    v.at(61000, 'clock past the window (60 s beat and end fire just after t0 + 60 s)')
+
+
+# TASK-312: visitor F, the first-60 detail inputs: one key of each category, a right click, a wheel, a ctrl+wheel
+# (trackpad pinch) and a two-finger touch (pinch), the mouse resting on HUD boxes over beats (hover), a portrait resize
+# and back (resize + orient); stays past 60 s (12 beats). Events from the browser's own event loop (resize, the
+# orientation media query, wheel) are waited for in real time while the fake clock stays where it is.
+F60_F_KEYS = [('ArrowLeft', 'arrow'), ('a', 'letter'), ('7', 'digit'), (' ', 'space'), ('Enter', 'enter'),
+              ('Escape', 'escape'), ('Shift', 'other')]
+
+
+def f60_wait_real(v, js, label, timeout=10):
+    t1 = time.time()
+    while not v.p.evaluate(js):
+        if time.time() - t1 > timeout:
+            raise RuntimeError('F: %s not seen within %d s (real time)' % (label, timeout))
+        time.sleep(0.05)
+
+
+def f60_count_js(prefix):
+    return "ANALYTICS.debugLog.filter(e => e.fn == 'addDesignEvent' && String(e.args[0]).startsWith(%s)).length" % json.dumps(prefix)
+
+
+def f60_visitor_f(v, cdp):
+    t = 1000
+    for key, cat in F60_F_KEYS:
+        v.at(t, 'key %r (%s)' % (key, cat))
+        v.p.keyboard.press(key)
+        t += 100
+    if v.p.evaluate("drawMenu || drawMap || editorMode"):
+        raise RuntimeError('F: a key press changed the game screen')
+    v.at(2000, 'right click on the field')
+    v.press('mouse', 640, 400)
+    v.p.mouse.click(*to_client(v.p, 640, 400), button='right')
+    if v.p.evaluate("!!line"):
+        raise RuntimeError('F: the right click started a line')
+    v.at(3000, 'wheel')
+    v.p.mouse.wheel(0, 120)
+    f60_wait_real(v, f60_count_js('f60:wheel') + ' >= 1', 'f60:wheel')
+    v.at(3500, 'ctrl + wheel (trackpad pinch)')
+    v.p.keyboard.down('Control')
+    v.p.mouse.wheel(0, -120)
+    v.p.keyboard.up('Control')
+    f60_wait_real(v, f60_count_js('f60:pinch') + ' >= 1', 'f60:pinch (ctrl wheel)')
+    # two fingers down at once on the field (both presses recorded as 'pinch' input), then lifted
+    v.at(4000, 'two-finger touch (pinch)')
+    a, b = (400, 500), (560, 500)
+    v.press('pinch', *a)
+    v.press('pinch', *b)
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [
+        dict(zip(('x', 'y'), to_client(v.p, *a))), dict(zip(('x', 'y'), to_client(v.p, *b)))]})
+    v.at(4200, 'fingers lifted')
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    v.at(4500, 'mouse rests on the HUD play box (hover at 5 s)')
+    v.move(*v.p.evaluate(PLAY_ICON_JS))
+    v.at(9000, 'mouse rests on the HUD menu box (hover at 10 s)')
+    v.move(*v.p.evaluate("[menuIconRect[0][0] + 31, menuIconRect[0][1] + 31]"))
+    v.at(14000, 'mouse rests on the ball (hover at 15 s)')
+    v.move(*v.p.evaluate("[ball.posX, ball.posY]"))
+    v.at(20000, 'portrait viewport 600x900 (resize + orient)')
+    v.p.set_viewport_size({'width': 600, 'height': 900})
+    f60_wait_real(v, f60_count_js('f60:orient:portrait') + ' >= 1 && ' + f60_count_js('f60:resize:') + ' >= 1',
+                  'resize + orient portrait')
+    v.at(25000, 'landscape viewport 1280x800 again')
+    v.p.set_viewport_size(VIEWPORT)
+    f60_wait_real(v, f60_count_js('f60:orient:landscape') + ' >= 1 && ' + f60_count_js('f60:resize:') + ' >= 2',
+                  'resize + orient landscape')
+    v.at(60000, 'window end')
+    v.at(61000, 'key press after the window')
+    v.p.keyboard.press('b')
 
 
 F30_TARGETS = ['hud_play', 'hud_menu', 'hud_restart', 'hud_speed', 'bin', 'line_end', 'line', 'ball', 'flag', 'field',
@@ -3127,19 +3211,23 @@ F30_TARGETS = ['hud_play', 'hud_menu', 'hud_restart', 'hud_speed', 'bin', 'line_
 
 
 def f30_split(log):
-    # TASK-240: funnel steps (f30:<new|ret>:...), presses (f30:press:...) and heartbeats (f30:hb:...)
+    # TASK-240: funnel steps (f60:<new|ret>:...), presses (f60:press:...) and heartbeats (f60:hb:...)
+    # TASK-312: + the detail events (f60:pt / run / key / rclick / resize / orient / wheel / pinch)
     kind = lambda e: e[0].split(':')[1]
     return ([e for e in log if kind(e) in ('new', 'ret')], [e for e in log if kind(e) == 'press'],
-            [e for e in log if kind(e) == 'hb'])
+            [e for e in log if kind(e) == 'hb'], [e for e in log if kind(e) in F60_DETAIL])
 
 
 def f30_beats(hb):
-    # [[s, moved, idle, visible, step], ...] in send order
+    # [[s, moved, idle, visible, step, hover], ...] in send order (TASK-312: + hover, the 5th part)
     out = {}
     for e in hb:
-        _, _, sec, field = e[0].split(':')
-        out.setdefault(int(sec), {})[field] = e[1]
-    return [[sec, b.get('moved'), b.get('idle'), b.get('visible'), b.get('step')] for sec, b in out.items()]
+        _, _, sec, field = e[0].split(':', 3)
+        if field.startswith('hover:'):
+            out.setdefault(int(sec), {})['hover'] = field[len('hover:'):]
+        else:
+            out.setdefault(int(sec), {})[field] = e[1]
+    return [[sec, b.get('moved'), b.get('idle'), b.get('visible'), b.get('step'), b.get('hover')] for sec, b in out.items()]
 
 
 def f30_funnel(log):
@@ -3153,7 +3241,7 @@ def f30_funnel(log):
 
 def f30_run_visitors(page):
     out = {}
-    for name in ('A', 'B', 'C', 'D', 'E'):
+    for name in ('A', 'B', 'C', 'D', 'E', 'F'):
         out[name] = f30_run_visitor(page, name)
     return out
 
@@ -3163,21 +3251,75 @@ def f30_run_visitor(page, name):
     t1 = time.time()
     with telemetry_page(page, errors, init=F30_CLOCK_INIT, wait_boot=False, has_touch=True) as p:
         v = F30Visitor(p)
-        cdp = p.context.new_cdp_session(p) if name in ('C', 'E') else None
+        cdp = p.context.new_cdp_session(p) if name in ('C', 'E', 'F') else None
         {'A': f30_visitor_a, 'B': f30_visitor_b, 'C': lambda v: f30_visitor_c(v, cdp), 'D': f30_visitor_d,
-         'E': lambda v: f30_visitor_e(v, cdp)}[name](v)
+         'E': lambda v: f30_visitor_e(v, cdp), 'F': lambda v: f60_visitor_f(v, cdp)}[name](v)
         full = v.log()
         debug_full = p.evaluate(FULL_LOG_JS)  # TASK-241: coverage of the load:/ctx:/f30: rows
-        log, press, hb = f30_split(full)
-        state = p.evaluate("TELEMETRY.f30State()")
+        log, press, hb, detail = f30_split(full)
+        state = p.evaluate("TELEMETRY.f60State()")
         visitor = p.evaluate("TELEMETRY.firstVisitor()")
         debug_all = p.evaluate("ANALYTICS.debugLog.length")
     return {'visitor': visitor, 'startMs': v.start, 'timeline': v.timeline, 'log': log, 'state': state,
-            'press': press, 'hb': hb, 'presses': v.presses, 'full': full, 'debugFull': debug_full,
+            'press': press, 'hb': hb, 'detail': detail, 'presses': v.presses, 'full': full, 'debugFull': debug_full,
             'debugLogLen': debug_all, 'errors': errors, 'seconds': round(time.time() - t1, 1)}
 
 
-def sc_telemetry_first30(page, info):
+# TASK-312: detail.json, the f60: detail events of all visitors: every kind present (pt point1 / point2 / drag, run
+# win / offmap / restart / abandon, every key category, rclick, resize, orient portrait + landscape, wheel, pinch by
+# touch and by ctrl+wheel), GameAnalytics form, values numeric, pt cells = the exact px / 40, nothing after 60 s
+F60_DETAIL_RE = {
+    'pt': r'^f60:pt:(point1|point2|drag):(\d+)_(\d+):(-?\d+)_(-?\d+)$',
+    'run': r'^f60:run:(win|offmap|restart|abandon):(\d+)_(\d+)$',
+    'key': r'^f60:key:(' + '|'.join(F60_KEYS) + r')$',
+    'rclick': r'^f60:rclick:(\d+)_(\d+)$',
+    'resize': r'^f60:resize:(lt480|lt768|lt1024|lt1440|ge1440)$',
+    'orient': r'^f60:orient:(portrait|landscape)$',
+    'wheel': r'^f60:wheel$', 'pinch': r'^f60:pinch$'}
+
+
+def f60_detail_check(vis_runs):
+    out = {'visitors': {}, 'kinds': {}}
+    allev = []
+    for n, r in vis_runs.items():
+        out['visitors'][n] = r['detail']
+        allev += [[n] + e for e in r['detail']]
+    seen = {}
+    bad = []
+    for n, eid, val in allev:
+        kind = eid.split(':')[1]
+        m = re.match(F60_DETAIL_RE.get(kind, '^$'), eid)
+        if not m or not isinstance(val, (int, float)) or val < 0:
+            bad.append([n, eid, val])
+            continue
+        sub = m.group(1) if m.groups() and kind in ('pt', 'run', 'key', 'resize', 'orient') else kind
+        seen.setdefault(kind, {}).setdefault(sub, 0)
+        seen[kind][sub] += 1
+        if kind == 'pt':
+            gx, gy, x, y = (int(v) for v in m.groups()[1:])
+            if (min(31, max(0, x // 40)), min(19, max(0, y // 40))) != (gx, gy):
+                bad.append([n, eid, val, 'cell != px / 40'])
+    out['kinds'] = seen
+    out['bad'] = bad
+    fpin = [e for e in vis_runs['F']['detail'] if e[0] == 'f60:pinch']
+    out['checks'] = {
+        'pt_point1_point2_drag': set(seen.get('pt', {})) == {'point1', 'point2', 'drag'},
+        'run_every_outcome': set(seen.get('run', {})) == {'win', 'offmap', 'restart', 'abandon'},
+        'key_every_category': set(seen.get('key', {})) == set(F60_KEYS),
+        'rclick': seen.get('rclick', {}).get('rclick', 0) >= 1,
+        'resize': sum(seen.get('resize', {}).values()) >= 2,
+        'orient_both': set(seen.get('orient', {})) == {'portrait', 'landscape'},
+        'wheel': seen.get('wheel', {}).get('wheel', 0) >= 1,
+        'pinch_touch_and_ctrl_wheel': len(fpin) == 2,
+        'well_formed': not bad,
+        'none_after_60s': all(e[1] <= F60_WINDOW for r in vis_runs.values() for e in r['detail'] if e[0].split(':')[1] != 'run'),
+        'B_after_window_none': [e[0] for e in vis_runs['B']['detail']] == ['f60:pt:point1:17_15:700_600', 'f60:key:other']}
+    out['pass'] = all(out['checks'].values())
+    return out
+
+
+def sc_telemetry_first60(page, info):
+    # TASK-312: was sc_telemetry_first30 (scenario name telemetry_first30 stays an alias)
     with open(TELEMETRY_FIRST30_EXPECTED) as f:
         want = json.load(f)
     errors = []
@@ -3195,7 +3337,7 @@ def sc_telemetry_first30(page, info):
         second = {'visitor': p.evaluate("TELEMETRY.firstVisitor()"),
                   'stored': p.evaluate("async () => (await PLATFORM.storage.getMany([FIRST_STORE]))[FIRST_STORE]")}
         full = p.evaluate(FULL_LOG_JS)
-    TELEMETRY_LOGS['telemetry_first30'] = full_first + full
+    TELEMETRY_LOGS['telemetry_first60'] = full_first + full
     ids, ids_after = [e[0] for e in actual], [e[0] for e in after]
     vals, order_ok = first30_values(actual)
     vals_after, order_ok_after = first30_values(after)
@@ -3254,13 +3396,16 @@ def sc_telemetry_first30(page, info):
                            'timerLatencyMs': r['state']['input']['beats'], 't0': r['state']['t0'],
                            'seconds': r['seconds']} for n, r in vis_runs.items()}
     # TASK-240: f30:press / f30:hb ids and values against want['presses'] / want['heartbeats'] (exact)
-    want_p, want_h = want.get('presses', {}), want.get('heartbeats', {})
+    # TASK-312: f60: ids; + the detail events against want['detail'] (exact)
+    want_p, want_h, want_d = want.get('presses', {}), want.get('heartbeats', {}), want.get('detail', {})
     for n, r in vis_runs.items():
         seq['visitors'][n].update({'expectedPresses': want_p.get(n), 'presses': r['press'],
                                    'matchPresses': r['press'] == want_p.get(n), 'expectedHeartbeats': want_h.get(n),
-                                   'heartbeats': r['hb'], 'matchHeartbeats': r['hb'] == want_h.get(n)})
-    seq['visitorsPass'] = all(x['match'] and x['matchPresses'] and x['matchHeartbeats'] and not x['errors']
-                              for x in seq['visitors'].values())
+                                   'heartbeats': r['hb'], 'matchHeartbeats': r['hb'] == want_h.get(n),
+                                   'expectedDetail': want_d.get(n), 'detail': r['detail'],
+                                   'matchDetail': r['detail'] == want_d.get(n)})
+    seq['visitorsPass'] = all(x['match'] and x['matchPresses'] and x['matchHeartbeats'] and x['matchDetail']
+                              and not x['errors'] for x in seq['visitors'].values())
     ga = re.compile(r'^[A-Za-z0-9_.\-]{1,64}$')
     seq['gaForm'] = all(1 <= len(e[0].split(':')) <= 5 and all(ga.match(x) for x in e[0].split(':'))
                         and (e[1] is None or isinstance(e[1], (int, float)))
@@ -3271,8 +3416,8 @@ def sc_telemetry_first30(page, info):
     tg = {'targets': F30_TARGETS, 'visitors': {}, 'touch': []}
     rows = []
     for n, r in vis_runs.items():
-        closed_at = min([x[0] for x in r['timeline'] if x[1] == 'pagehide'] or [30000])
-        rec = [x for x in r['presses'] if x[0] <= min(30000, closed_at)]
+        closed_at = min([x[0] for x in r['timeline'] if x[1] == 'pagehide'] or [F60_WINDOW])
+        rec = [x for x in r['presses'] if x[0] <= min(F60_WINDOW, closed_at)]
         vr = []
         for i, (t, kind, x, y) in enumerate(rec):
             ev = r['press'][i] if i < len(r['press']) else None
@@ -3299,20 +3444,23 @@ def sc_telemetry_first30(page, info):
                     'touch_presses': len(tg['touch']) >= 5,
                     'touch_targets': sorted({x['target'] for x in tg['touch']}),
                     'touch_same_as_mouse': all(x['same'] for x in tg['touch']),
-                    'no_press_after_window': all(not any(e[1] > 30000 for e in r['press']) for r in vis_runs.values())}
+                    'no_press_after_window': all(not any(e[1] > F60_WINDOW for e in r['press']) for r in vis_runs.values())}
     tg['pass'] = all(v for k, v in tg['checks'].items() if k != 'touch_targets')
     # heartbeat.json: beats per visitor; B exact against the hand-computed F30_B_BEATS; A (pagehide 12 s) 5 and 10 s
-    hbj = {'beatsSeconds': [5, 10, 15, 20, 25, 30], 'B_expected': F30_B_BEATS, 'B_path': F30_B_PATH, 'visitors': {}}
+    # TASK-312: 12 beats (5..60 s), 5 events each (+ hover: the press target at the last pointer position)
+    hbj = {'beatsSeconds': F60_BEATS, 'B_expected': F30_B_BEATS, 'B_path': F30_B_PATH, 'visitors': {}}
     for n, r in vis_runs.items():
         hbj['visitors'][n] = {'beats': f30_beats(r['hb']), 'events': len(r['hb'])}
     vb = hbj['visitors']
-    hbj['checks'] = {'B_six_beats_exact': vb['B']['beats'] == F30_B_BEATS,
+    hover_ok = set(F30_TARGETS + ['none'])
+    hbj['checks'] = {'B_twelve_beats_exact': [b[:5] for b in vb['B']['beats']] == F30_B_BEATS,
                      'A_only_5_10': [b[0] for b in vb['A']['beats']] == [5, 10],
-                     'full_visitors_six_beats': all([b[0] for b in vb[n]['beats']] == [5, 10, 15, 20, 25, 30]
-                                                    for n in 'BCDE'),
-                     'four_events_per_beat': all(v['events'] == 4 * len(v['beats']) for v in vb.values()),
+                     'full_visitors_twelve_beats': all([b[0] for b in vb[n]['beats']] == F60_BEATS for n in 'BCDEF'),
+                     'five_events_per_beat': all(v['events'] == 5 * len(v['beats']) for v in vb.values()),
+                     'hover_every_beat': all(b[5] in hover_ok for v in vb.values() for b in v['beats']),
+                     'F_hover_hud': [b[5] for b in vb['F']['beats'][:3]] == ['hud_play', 'hud_menu', 'ball'],
                      'D_hidden_beat_visible_0': [b[3] for b in vb['D']['beats']].count(0) == 1,
-                     'beats_after_end_none': all(e[0].split(':')[2] in ('5', '10', '15', '20', '25', '30')
+                     'beats_after_end_none': all(int(e[0].split(':')[2]) in F60_BEATS
                                                  for r in vis_runs.values() for e in r['hb'])}
     hbj['pass'] = all(hbj['checks'].values())
     fun = {n: dict(f30_funnel(r['log']), visitor=r['visitor']) for n, r in vis_runs.items()}
@@ -3331,44 +3479,48 @@ def sc_telemetry_first30(page, info):
     funnel['checks']['every_step_reached'] = not funnel['notReached']
     funnel['pass'] = all(funnel['checks'].values())
     # window: after t0+30 s nothing f30: (visitor timelines name the after-window actions); each id at most once
-    win = {'windowMs': 30000, 'visitors': {}}
+    win = {'windowMs': F60_WINDOW, 'visitors': {}}
     for n, r in vis_runs.items():
         ids = [e[0] for e in r['log']]
-        late = [e for e in r['log'] if e[1] is not None and e[1] > 30000 and ':end' not in e[0]]
+        late = [e for e in r['log'] if e[1] is not None and e[1] > F60_WINDOW and ':end' not in e[0]]
         after_actions = [x for x in r['timeline'] if x[0] > 30000]
         win['visitors'][n] = {'afterWindowActions': after_actions, 'f30After30s': late,
                               'duplicates': sorted({i for i in ids if ids.count(i) > 1}),
                               'endValue': fun[n]['end'], 'sentOncePerStep': len(ids) == len(set(ids))}
     win['checks'] = {'B_after_window_actions': len(win['visitors']['B']['afterWindowActions']) >= 3,
                      'C_after_window_action': len(win['visitors']['C']['afterWindowActions']) >= 1,
-                     'no_f30_after_30s': all(not w['f30After30s'] for w in win['visitors'].values()),
+                     'no_f60_after_60s': all(not w['f30After30s'] for w in win['visitors'].values()),
                      'B_no_point2_run_leave': not any(i[0].split(':')[2] in ('point2', 'run', 'leave', 'hidden')
                                                       for i in vis_runs['B']['log']),
-                     'C_repeats_once': all(sum(1 for e in vis_runs['C']['log'] if e[0] == 'f30:new:' + s) == 1
+                     'C_repeats_once': all(sum(1 for e in vis_runs['C']['log'] if e[0] == 'f60:new:' + s) == 1
                                            for s in ('point1', 'point2', 'run')),
                      'once_per_step': all(w['sentOncePerStep'] for w in win['visitors'].values())}
     win['pass'] = all(win['checks'].values())
     seq['pass'] = bool(seq['pass'] and seq['visitorsPass'])
     # TASK-241: the scenario's log = both loads + every visitor's debug log; first-30 rows covered by it alone
-    TELEMETRY_LOGS['telemetry_first30'] = full_first + full + [e for r in vis_runs.values() for e in r['debugFull']]
-    seq['coverage'] = telemetry_coverage({'telemetry_first30': TELEMETRY_LOGS['telemetry_first30']}, editor=True, first30=True)
+    TELEMETRY_LOGS['telemetry_first60'] = full_first + full + [e for r in vis_runs.values() for e in r['debugFull']]
+    seq['coverage'] = telemetry_coverage({'telemetry_first60': TELEMETRY_LOGS['telemetry_first60']}, editor=True, first30=True)
     allcov = write_coverage()
     info['telemetryCoverage'] = None if allcov is None else {'scope': allcov['scope'], 'pass': allcov['pass'],
                                                              'uncovered': allcov['uncovered']}
-    for name, d in (('funnel.json', funnel), ('window.json', win), ('targets.json', tg), ('heartbeat.json', hbj)):
+    det = f60_detail_check(vis_runs)
+    for name, d in (('funnel.json', funnel), ('window.json', win), ('targets.json', tg), ('heartbeat.json', hbj),
+                    ('detail.json', det)):
         with open(os.path.join(OUT_DIR, name), 'w') as f:
             json.dump(d, f, separators=(',', ':'))
-    for name, d in (('sequence_first30.json', seq), ('visitor.json', vis), ('throttle.json', thr)):
+    for name, d in (('sequence_first60.json', seq), ('visitor.json', vis), ('throttle.json', thr)):
         with open(os.path.join(OUT_DIR, name), 'w') as f:
             json.dump(d, f, separators=(',', ':'))
     info['telemetry'] = {'sequencePass': seq['pass'], 'visitorPass': vis['pass'], 'events': len(actual),
                          'throttledFirstFrame': thr.get('firstFrameMs')}
     info['telemetry'].update({'visitorsPass': seq['visitorsPass'], 'funnelPass': funnel['pass'], 'windowPass': win['pass'],
-                              'targetsPass': tg['pass'], 'heartbeatPass': hbj['pass']})
+                              'targetsPass': tg['pass'], 'heartbeatPass': hbj['pass'], 'detailPass': det['pass']})
     if not seq['pass']:
-        raise RuntimeError('first30 load/ctx or f30 visitor sequence mismatch (sequence_first30.json)')
+        raise RuntimeError('first60 load/ctx or f60 visitor sequence mismatch (sequence_first60.json)')
     if not seq['coverage']['pass']:
-        raise RuntimeError('first30 coverage: uncovered %s (sequence_first30.json)' % seq['coverage']['uncovered'])
+        raise RuntimeError('first60 coverage: uncovered %s (sequence_first60.json)' % seq['coverage']['uncovered'])
+    if not det['pass']:
+        raise RuntimeError('first60 detail check failed (detail.json): %s' % [k for k, v in det['checks'].items() if not v])
     if allcov is not None and not allcov['pass']:
         raise RuntimeError('telemetry coverage: uncovered %s (coverage.json)' % allcov['uncovered'])
     if not funnel['pass']:
@@ -5232,7 +5384,7 @@ SCENARIOS = {
     'telemetry_levels': sc_telemetry_levels,
     'telemetry_ui': sc_telemetry_ui,
     'telemetry_editor': sc_telemetry_editor,
-    'telemetry_first30': sc_telemetry_first30,
+    'telemetry_first60': sc_telemetry_first60,  # TASK-312 (was telemetry_first30, still accepted: SCENARIO_ALIASES)
     'telemetry_bigclose': sc_telemetry_bigclose,  # TASK-286
     'telemetry_hidedrop': sc_telemetry_hidedrop,  # TASK-290
     'telemetry_gaps': sc_telemetry_gaps,  # TASK-311
@@ -5386,6 +5538,10 @@ def run_scenario(browser, name, out_dir, eval_js, viewport=VIEWPORT, dpr=1):
     return entry
 
 
+# TASK-312: old scenario names still accepted on the command line
+SCENARIO_ALIASES = {'telemetry_first30': 'telemetry_first60'}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--task', required=True)
@@ -5398,7 +5554,7 @@ def main():
     vw, vh = (int(v) for v in args.viewport.lower().split('x'))
     viewport = {'width': vw, 'height': vh}
 
-    names = [s.strip() for s in args.scenarios.split(',') if s.strip()]
+    names = [SCENARIO_ALIASES.get(s.strip(), s.strip()) for s in args.scenarios.split(',') if s.strip()]
     unknown = [n for n in names if n not in SCENARIOS]
     if unknown:
         print('unknown scenarios: %s (known: %s)' % (unknown, ','.join(SCENARIOS)))

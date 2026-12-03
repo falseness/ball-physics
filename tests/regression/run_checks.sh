@@ -15,7 +15,7 @@ H="head=$(git rev-parse HEAD) dirty=$(git status --porcelain | grep -v '^?? arti
 echo "$H" > "$L/head.txt"
 T0=$(date +%s)
 if [ "$M" = preview ]; then FC="--cases 40"; SC=S1,W1; RP=--preview; IS="--scenes 50"; PC="--portal-cases 50"; TS="--runs 1 --fills 1"; SEEDS=1; PP="--per-kind 10 --math 5000"
-  SH0=level1,level16,map,speed_on,font_fit,red_labels; SH1=level31,telemetry_levels,map_editor; SH2=telemetry_ui,progress_reload,telemetry_editor,menu_layout,editor_drafts; SH3=l19_rim_backside,next_level_order,lines_passed_restore,lines_storage_blocked,telemetry_first30,hud_linesk,guide_l1,menu_tab,telemetry_gaps
+  SH0=level1,level16,map,speed_on,font_fit,red_labels; SH1=level31,telemetry_levels,map_editor; SH2=telemetry_ui,progress_reload,telemetry_editor,menu_layout,editor_drafts; SH3=l19_rim_backside,next_level_order,lines_passed_restore,lines_storage_blocked,telemetry_first60,hud_linesk,guide_l1,menu_tab,telemetry_gaps
 else FC=""; SC=S1,S2,S3,S4,S6,S7,S8,S9,S10,S11,S12,S13,S14,W1,W2,W3,W4,W5,W6,W7,W8,W9,W10,W11; RP=""; IS=""; PC=""; TS=""; SEEDS="1 2 3"; PP=""
   SH0=$(cat "$TL/shard0.txt"); SH1=$(cat "$TL/shard1.txt"); SH2=$(cat "$TL/shard2.txt"); SH3=$(cat "$TL/shard3.txt"); fi
 # what this run checks, read by assemble.py

@@ -430,7 +430,8 @@
                                 return
                             line = new Line(coords[0], coords[1], coords[0], coords[1], dotRadius, '#0000ff', 'line')
                             linesK++
-                            TELEMETRY.f30('point1') // TASK-239 (also a touch drag start: touchstart -> handleClick)
+                            TELEMETRY.f60('point1') // TASK-239 (also a touch drag start: touchstart -> handleClick)
+                            TELEMETRY.f60Pt('point1', line.posX, line.posY) // TASK-312
                         }
                         else
                             TELEMETRY.lineRejectLimit() // TASK-192: a click on the field with no lines left
@@ -620,6 +621,7 @@
         {
             const kept = lines.filter(function(l) { return l.type == 'player' })
             const k = linesK
+            TELEMETRY.f60BallReset(ball.posX, ball.posY) // TASK-312: the run's last ball cell (f60:run)
             levelReset(thisLevel)
             for (let i = 0; i < kept.length; ++i)
                 lines.push(kept[i])
@@ -730,7 +732,7 @@
                 TELEMETRY.editorAbandon() // TASK-232: editor:actions + editor:abandon while the editor is open
                 TELEMETRY.leave() // TASK-191: an unwon attempt is abandoned before the flush
                 TELEMETRY.pageHide() // TASK-192: session:levels_seen (TASK-311: + play_total, error:js:suppressed; once per session)
-                TELEMETRY.f30PageHide() // TASK-239: f30:<k>:leave + leave_step inside the first 30 s
+                TELEMETRY.f60PageHide() // TASK-239: f60:<k>:leave + leave_step inside the first 60 s
                 ANALYTICS.flush()
                 ANALYTICS.sessionEnd()
             })
@@ -739,32 +741,60 @@
                 if (document.visibilityState === 'hidden')
                 {
                     TELEMETRY.hidden() // TASK-192: session:hide
-                    TELEMETRY.f30Hidden() // TASK-239: f30 leave (inside the first 30 s), 'hidden' step, flush
+                    TELEMETRY.f60Hidden() // TASK-239: f60 leave (inside the first 60 s), 'hidden' step, flush
                 }
             })
-            // TASK-239: first-30 pointer steps (capture: every press / move anywhere, before any handler)
-            // TASK-240: + every press as f30:press:<target>:<cell> and the pointer path / last input for the heartbeat
+            // TASK-239: first-60 pointer steps (capture: every press / move anywhere, before any handler)
+            // TASK-240: + every press as f60:press:<target>:<cell> and the pointer path / last input for the heartbeat
             for (const type of ['mousemove', 'touchmove'])
                 document.addEventListener(type, function(e)
                 {
-                    TELEMETRY.f30('first_move')
-                    f30Pointer(e, false)
+                    TELEMETRY.f60('first_move')
+                    f60Pointer(e, false)
                 }, {capture: true, passive: true})
             for (const type of ['mousedown', 'touchstart'])
                 document.addEventListener(type, function(e)
                 {
-                    TELEMETRY.f30('first_press')
+                    TELEMETRY.f60('first_press')
                     const points = e.changedTouches ? Array.from(e.changedTouches) : [e]
                     for (const pt of points)
                     {
                         const c = mouseCoords(pt)
-                        TELEMETRY.f30Press(f30PressTarget(c), c[0], c[1])
+                        TELEMETRY.f60Press(f60PressTarget(c), c[0], c[1])
                     }
-                    f30Pointer(e, type == 'touchstart')
+                    f60Pointer(e, type == 'touchstart')
                 }, {capture: true, passive: true})
             for (const type of ['mouseup', 'touchend'])
-                document.addEventListener(type, function(e) { f30Pointer(e, false) }, {capture: true, passive: true})
-            document.addEventListener('keydown', function() { TELEMETRY.f30Input() }, {capture: true, passive: true})
+                document.addEventListener(type, function(e) { f60Pointer(e, false) }, {capture: true, passive: true})
+            document.addEventListener('keydown', function(e)
+            {
+                TELEMETRY.f60Input()
+                TELEMETRY.f60Key(e.key) // TASK-312: f60:key:<category>
+            }, {capture: true, passive: true})
+            // TASK-312: first-60 detail: right clicks, resize / orientation, wheel and pinch-zoom attempts
+            document.addEventListener('contextmenu', function(e)
+            {
+                const c = mouseCoords(e)
+                TELEMETRY.f60RightClick(c[0], c[1])
+            }, {capture: true})
+            window.addEventListener('resize', function() { TELEMETRY.f60Resize(window.innerWidth) })
+            try
+            {
+                const mq = window.matchMedia('(orientation: portrait)')
+                const onOrient = function(e) { TELEMETRY.f60Orient(e.matches) }
+                if (mq.addEventListener)
+                    mq.addEventListener('change', onOrient)
+                else if (mq.addListener)
+                    mq.addListener(onOrient)
+            }
+            catch (e) {}
+            document.addEventListener('wheel', function(e) { TELEMETRY.f60Wheel(!!e.ctrlKey) }, {capture: true, passive: true})
+            document.addEventListener('touchstart', function(e)
+            {
+                // a pinch attempt: this touchstart brings the touches on the page to 2 or more
+                if (e.touches && e.touches.length >= 2 && e.touches.length - e.changedTouches.length < 2)
+                    TELEMETRY.f60Pinch()
+            }, {capture: true, passive: true})
             // A page restored from the back/forward cache opens a new session
             // TASK-311: ANALYTICS ends a session once and starts one only when none is open (one endSession per session id)
             window.addEventListener('pageshow', function(e)
@@ -778,18 +808,18 @@
             ANALYTICS.init({build: analyticsBuild()})
             ANALYTICS.sessionStart()
         }
-        // TASK-240: pointer input for the f30 heartbeat (path length in logical px, last input time)
-        function f30Pointer(e, newPath)
+        // TASK-240: pointer input for the f60 heartbeat (path length in logical px, last input time)
+        function f60Pointer(e, newPath)
         {
             const pt = e.changedTouches ? e.changedTouches[0] : e
             if (!pt)
-                return TELEMETRY.f30Input()
+                return TELEMETRY.f60Input()
             const c = mouseCoords(pt)
-            TELEMETRY.f30Input(c[0], c[1], newPath)
+            TELEMETRY.f60Input(c[0], c[1], newPath)
         }
         // TASK-240: what a press at logical coords c hits, with the game's own hit tests, in handleClick's priority
         // (called in the capture phase, before any game handler acts on the press)
-        function f30PressTarget(c)
+        function f60PressTarget(c)
         {
             const x = c[0], y = c[1]
             if (drawMap && !editorMode)

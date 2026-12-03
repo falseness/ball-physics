@@ -102,37 +102,56 @@ const STATS_STORE = 'bp.stats.v1'
 // (no navigation entry) sends -1. Entries come from performance.getEntriesByType, else from a buffered
 // PerformanceObserver (some environments stub the performance object, e.g. test fake clocks).
 const FIRST_STORE = 'bp.first.v1'
-// TASK-239: first-30-seconds funnel. The window is t0..t0+30 s (F30_WINDOW_MS). Each step is sent once per page load,
-// at its first occurrence inside the window, as 'f30:<k>:<step>' (value = integer ms since t0); <k> = 'new' for a
-// visitor's first-ever session (no bp.first.v1 at boot), else 'ret'. Steps in funnel order (index = position + 1):
+// TASK-239: first-seconds funnel (TASK-312: the first-30 window 'f30:' became the first-60 window 'f60:', t0..t0+60 s,
+// F60_WINDOW_MS; same step names, leave and end; tools/stats_report.py still reads old 'f30:' data). Each step is sent
+// once per page load, at its first occurrence inside the window, as 'f60:<k>:<step>' (value = integer ms since t0);
+// <k> = 'new' for a visitor's first-ever session (no bp.first.v1 at boot), else 'ret'. Steps in funnel order
+// (index = position + 1):
 //   pointer:    first_move (mousemove / touchmove), first_press (mousedown / touchstart anywhere)
 //   line:       point1 (a line's first point: handleClick's new Line, startLineAtEnd, a touch drag start),
 //               point2 (the line placed, TELEMETRY.linePlaced), line_drag, line_delete, reject_limit
 //   play:       run (TELEMETRY.run: the auto-run after the last line or the play box), pause, offmap, restart, win
 //   navigation: menu_open, map_open, level_change (a level started from the map or by 'next level')
 //   tab:        hidden (visibilitychange to hidden)
-//   f30:<k>:end              at t0+30 s if the page is still open; value = furthest funnel index reached (0 = none)
-//   f30:<k>:leave            pagehide / visibility hidden inside the window, once; value = ms since t0
-//   f30:<k>:leave_step:<s>   with leave: the last step sent before it (or 'none'); then ANALYTICS.flush()
+//   f60:<k>:end              at t0+60 s if the page is still open; value = furthest funnel index reached (0 = none)
+//   f60:<k>:leave            pagehide / visibility hidden inside the window, once; value = ms since t0
+//   f60:<k>:leave_step:<s>   with leave: the last step sent before it (or 'none'); then ANALYTICS.flush()
 // Nothing is sampled or coalesced; an action after the window sends nothing.
-const F30_STEPS = ['first_move', 'first_press', 'point1', 'point2', 'line_drag', 'line_delete', 'reject_limit',
+const F60_STEPS = ['first_move', 'first_press', 'point1', 'point2', 'line_drag', 'line_delete', 'reject_limit',
     'run', 'pause', 'offmap', 'restart', 'win', 'menu_open', 'map_open', 'level_change', 'hidden']
-const F30_WINDOW_MS = 30000
+const F60_WINDOW_MS = 60000
 // TASK-240: presses and heartbeat inside the same window (nothing sampled, throttled or coalesced):
-//   f30:press:<target>:<gx>_<gy>  every mousedown / touchstart; value = ms since t0; gx = floor(x / 40),
+//   f60:press:<target>:<gx>_<gy>  every mousedown / touchstart; value = ms since t0; gx = floor(x / 40),
 //                                 gy = floor(y / 40) on the logical 1280x800 field (clamped to the edge cell).
-//                                 target (index.html f30PressTarget, decided before any game handler runs):
+//                                 target (index.html f60PressTarget, decided before any game handler runs):
 //                                 hud_play, hud_menu, hud_restart, hud_speed, bin, line_end, line, ball, flag,
 //                                 field, menu (pause menu open), map (route map open), other (completion window,
 //                                 editor, play-test edit box, outside the field)
-//   f30:hb:<s>:moved | idle | visible | step   at s = 5, 10, 15, 20, 25, 30 s after t0 while the page is open
+//   f60:hb:<s>:moved | idle | visible | step   at s = 5, 10, ..., 60 s after t0 (12 beats) while the page is open
 //                                 (not after a pagehide): moved = pointer path length in logical px since the
 //                                 previous beat (rounded; a touchstart starts a new path, every other pointer event
 //                                 adds its distance from the previous pointer position); idle = ms since the last
 //                                 pointer or key input (or since t0) at the beat's nominal time; visible = 1 / 0;
 //                                 step = furthest funnel index
-const F30_CELL = 40
-const F30_BEATS = [5, 10, 15, 20, 25, 30]
+// TASK-312: more detail inside the same window (every occurrence, nothing sampled; cells as f60:press):
+//   f60:hb:<s>:hover:<target>     with every beat (no value): the press target (f60PressTarget) at the last pointer
+//                                 position (mouse or touch, logical px); 'none' before any pointer input
+//   f60:pt:<point1|point2|drag>:<gx>_<gy>:<x>_<y>   value = ms since t0; point1 = a line's first point, point2 = the
+//                                 placed line's second point, drag = the pointer at an accepted or refused line drop;
+//                                 <x>_<y> = the exact logical px, rounded
+//   f60:run:<win|offmap|restart|abandon>:<gx>_<gy>  a run (TELEMETRY.run until its end) ends; cell = the ball's last
+//                                 position (before an off-map / restart reset); value = run time in ms. Skip, editor
+//                                 and play-test exits end a run without an event
+//   f60:key:<arrow|letter|digit|space|enter|escape|other>  every keydown; value = ms since t0
+//   f60:rclick:<gx>_<gy>          every contextmenu (right click / long press); value = ms since t0
+//   f60:resize:<lt480|lt768|lt1024|lt1440|ge1440>  every window resize (innerWidth bucket, as ctx:vw); value = ms
+//   f60:orient:<portrait|landscape>  matchMedia('(orientation: portrait)') change; value = ms since t0
+//   f60:wheel                     every wheel event without ctrlKey; value = ms since t0
+//   f60:pinch                     a pinch-zoom attempt: a touchstart that brings the touches to 2 or more, or a
+//                                 wheel event with ctrlKey (trackpad pinch); value = ms since t0
+const F60_CELL = 40
+const F60_BEATS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+const F60_KEYS = ['arrow', 'letter', 'digit', 'space', 'enter', 'escape', 'other']
 const TELEMETRY = (function()
 {
     let stats = {}
@@ -228,6 +247,7 @@ const TELEMETRY = (function()
             return void end(null)
         design(a.srcId, 'abandon', attemptSecs(a))
         ++entry(a.srcId).abandons
+        f60RunEnd('abandon') // TASK-312
         end('Fail', 'abandon')
     }
     function start(reason)
@@ -381,72 +401,112 @@ const TELEMETRY = (function()
             return true // a cross-origin top throws
         }
     }
-    // TASK-239: first-30 funnel state (see F30_STEPS)
-    const f30 = {sent: {}, last: 'none', furthest: 0, left: false, ended: false, closed: false}
+    // TASK-239: first-60 funnel state (see F60_STEPS)
+    const f60 = {sent: {}, last: 'none', furthest: 0, left: false, ended: false, closed: false}
     // TASK-240: pointer path since the previous beat, last pointer position, last input time (performance.now())
-    const f30In = {moved: 0, at: null, inputAt: null, beats: []}
-    function f30Kind()
+    const f60In = {moved: 0, at: null, inputAt: null, beats: []}
+    function f60Kind()
     {
         return firstVisitor == 'ret' ? 'ret' : 'new'
     }
-    function f30Since()
+    function f60Since()
     {
         return t0 === null ? null : Math.round(performance.now() - t0)
     }
-    function f30Open()
+    function f60Open()
     {
-        const t = f30Since()
-        return t !== null && t <= F30_WINDOW_MS && !f30.ended && !f30.closed
+        const t = f60Since()
+        return t !== null && t <= F60_WINDOW_MS && !f60.ended && !f60.closed
     }
-    function f30Step(step)
+    function f60Step(step)
     {
-        const i = F30_STEPS.indexOf(step)
-        if (i < 0 || f30.sent[step] !== undefined || !f30Open())
+        const i = F60_STEPS.indexOf(step)
+        if (i < 0 || f60.sent[step] !== undefined || !f60Open())
             return
-        const t = f30Since()
-        f30.sent[step] = t
-        f30.last = step
-        f30.furthest = Math.max(f30.furthest, i + 1)
-        ANALYTICS.design('f30:' + f30Kind() + ':' + step, t)
+        const t = f60Since()
+        f60.sent[step] = t
+        f60.last = step
+        f60.furthest = Math.max(f60.furthest, i + 1)
+        ANALYTICS.design('f60:' + f60Kind() + ':' + step, t)
     }
     // leave + leave_step once (inside the window); flush is left to the caller
-    function f30Leave()
+    function f60Leave()
     {
-        if (f30.left || !f30Open())
+        if (f60.left || !f60Open())
             return false
-        f30.left = true
-        ANALYTICS.design('f30:' + f30Kind() + ':leave', f30Since())
-        ANALYTICS.design('f30:' + f30Kind() + ':leave_step:' + f30.last)
+        f60.left = true
+        ANALYTICS.design('f60:' + f60Kind() + ':leave', f60Since())
+        ANALYTICS.design('f60:' + f60Kind() + ':leave_step:' + f60.last)
         return true
     }
-    function f30End()
+    function f60End()
     {
-        if (f30.ended || f30.closed)
+        if (f60.ended || f60.closed)
             return
-        ANALYTICS.design('f30:' + f30Kind() + ':end', f30.furthest)
-        f30.ended = true
+        ANALYTICS.design('f60:' + f60Kind() + ':end', f60.furthest)
+        f60.ended = true
     }
     // TASK-240: heartbeat s (seconds after t0); only while the page is open (no pagehide, before 'end')
-    function f30Beat(s)
+    function f60Beat(s)
     {
-        if (f30.closed || f30.ended || t0 === null)
+        if (f60.closed || f60.ended || t0 === null)
             return
         // idle is measured at the beat's nominal time t0 + s (a timer can fire a few ms late; an input in that
         // gap counts as idle 0), so the value does not depend on timer latency
         const at = t0 + s * 1000
-        const since = f30In.inputAt === null || f30In.inputAt < t0 ? t0 : f30In.inputAt
-        const id = 'f30:hb:' + s + ':'
-        ANALYTICS.design(id + 'moved', Math.round(f30In.moved))
+        const since = f60In.inputAt === null || f60In.inputAt < t0 ? t0 : f60In.inputAt
+        const id = 'f60:hb:' + s + ':'
+        ANALYTICS.design(id + 'moved', Math.round(f60In.moved))
         ANALYTICS.design(id + 'idle', Math.max(0, Math.round(at - since)))
         ANALYTICS.design(id + 'visible', document.visibilityState === 'hidden' ? 0 : 1)
-        ANALYTICS.design(id + 'step', f30.furthest)
-        f30In.moved = 0
-        f30In.beats.push([s, performance.now() - at]) // [beat, timer latency ms] (f30State, test evidence)
+        ANALYTICS.design(id + 'step', f60.furthest)
+        ANALYTICS.design(id + 'hover:' + f60Hover()) // TASK-312
+        f60In.moved = 0
+        f60In.beats.push([s, performance.now() - at]) // [beat, timer latency ms] (f60State, test evidence)
     }
-    function f30Cell(v, max)
+    function f60Cell(v, max)
     {
-        const c = Math.floor((typeof v == 'number' && isFinite(v) ? v : 0) / F30_CELL)
-        return Math.max(0, Math.min(Math.floor(max / F30_CELL) - 1, c))
+        const c = Math.floor((typeof v == 'number' && isFinite(v) ? v : 0) / F60_CELL)
+        return Math.max(0, Math.min(Math.floor(max / F60_CELL) - 1, c))
+    }
+    // TASK-312: '<gx>_<gy>' of a logical point (f60:press cells)
+    function f60CellId(x, y)
+    {
+        return f60Cell(x, 1280) + '_' + f60Cell(y, 800)
+    }
+    function f60Px(v)
+    {
+        return typeof v == 'number' && isFinite(v) ? String(Math.round(v)) : '0'
+    }
+    // TASK-312: the press target under the last pointer position ('none' before any pointer input)
+    function f60Hover()
+    {
+        if (!f60In.at || typeof f60PressTarget != 'function')
+            return 'none'
+        try
+        {
+            return f60PressTarget(f60In.at)
+        }
+        catch (e)
+        {
+            return 'none'
+        }
+    }
+    // TASK-312: the open run ({at: performance.now() at TELEMETRY.run, reset: ball [x, y] before a reset or null})
+    let f60RunState = null
+    function f60RunEnd(outcome)
+    {
+        const r = f60RunState
+        f60RunState = null
+        if (!r || !outcome || !f60Open())
+            return
+        const b = r.reset || (typeof ball != 'undefined' && ball ? [ball.posX, ball.posY] : [0, 0])
+        ANALYTICS.design('f60:run:' + outcome + ':' + f60CellId(b[0], b[1]), Math.round(performance.now() - r.at))
+    }
+    function f60Detail(id)
+    {
+        if (f60Open())
+            ANALYTICS.design('f60:' + id, f60Since())
     }
     function sendLoad()
     {
@@ -501,10 +561,10 @@ const TELEMETRY = (function()
             if (firstVisitor === null)
                 firstVisitor = 'new'
             sendLoad()
-            f30In.moved = 0 // TASK-240: the first beat's path starts at t0
-            for (const b of F30_BEATS)
-                setTimeout(function() { f30Beat(b) }, b * 1000) // TASK-240: before 'end' at 30 s (same delay, earlier timer)
-            setTimeout(f30End, F30_WINDOW_MS) // TASK-239: f30:<k>:end at t0+30 s
+            f60In.moved = 0 // TASK-240: the first beat's path starts at t0
+            for (const b of F60_BEATS)
+                setTimeout(function() { f60Beat(b) }, b * 1000) // TASK-240: before 'end' at 60 s (same delay, earlier timer)
+            setTimeout(f60End, F60_WINDOW_MS) // TASK-239: f60:<k>:end at t0+60 s (TASK-312)
             if (firstVisitor == 'new')
             {
                 try
@@ -520,38 +580,62 @@ const TELEMETRY = (function()
         firstVisitor() { return firstVisitor },
         sinceT0() { return t0 === null ? null : Math.round(performance.now() - t0) },
         loadMarks() { return Object.assign({}, loadMarks) },
-        // TASK-239: first-30 funnel step (F30_STEPS); sent once, only inside the window
-        f30: f30Step,
+        // TASK-239: first-60 funnel step (F60_STEPS); sent once, only inside the window
+        f60: f60Step,
         // visibilitychange to hidden: leave (+ leave_step), the 'hidden' step, then flush
-        f30Hidden()
+        f60Hidden()
         {
-            f30Leave()
-            f30Step('hidden')
+            f60Leave()
+            f60Step('hidden')
             ANALYTICS.flush()
         },
         // pagehide: leave (+ leave_step) inside the window; no 'end' after it (the caller flushes)
-        f30PageHide()
+        f60PageHide()
         {
-            f30Leave()
-            f30.closed = true
+            f60Leave()
+            f60.closed = true
         },
-        f30State() { return JSON.parse(JSON.stringify(Object.assign({}, f30, {input: f30In, t0: t0}))) },
-        // TASK-240: a mousedown / touchstart at logical (x, y) on target (index.html f30PressTarget)
-        f30Press(target, x, y)
+        f60State() { return JSON.parse(JSON.stringify(Object.assign({}, f60, {input: f60In, t0: t0, run: f60RunState}))) },
+        // TASK-240: a mousedown / touchstart at logical (x, y) on target (index.html f60PressTarget)
+        f60Press(target, x, y)
         {
-            if (!f30Open())
+            if (!f60Open())
                 return
-            ANALYTICS.design('f30:press:' + target + ':' + f30Cell(x, 1280) + '_' + f30Cell(y, 800), f30Since())
+            ANALYTICS.design('f60:press:' + target + ':' + f60CellId(x, y), f60Since())
         },
-        // TASK-240: a pointer event at logical (x, y); newPath (touchstart) starts a new path; key input passes no point
-        f30Input(x, y, newPath)
+        // TASK-312: a line point (point1 / point2) or a line drop (drag) at logical (x, y)
+        f60Pt(kind, x, y)
         {
-            f30In.inputAt = performance.now()
+            f60Detail('pt:' + kind + ':' + f60CellId(x, y) + ':' + f60Px(x) + '_' + f60Px(y))
+        },
+        // TASK-312: the ball's position just before restartKeepLines resets it (the run's last cell)
+        f60BallReset(x, y)
+        {
+            if (f60RunState)
+                f60RunState.reset = [x, y]
+        },
+        // TASK-312: a keydown (KeyboardEvent.key)
+        f60Key(key)
+        {
+            const k = String(key)
+            const c = /^Arrow/.test(k) ? 'arrow' : /^[A-Za-z]$/.test(k) ? 'letter' : /^[0-9]$/.test(k) ? 'digit'
+                : k == ' ' || k == 'Spacebar' ? 'space' : k == 'Enter' ? 'enter' : k == 'Escape' || k == 'Esc' ? 'escape' : 'other'
+            f60Detail('key:' + c)
+        },
+        f60RightClick(x, y) { f60Detail('rclick:' + f60CellId(x, y)) },
+        f60Resize(w) { f60Detail('resize:' + viewportBucket(w)) },
+        f60Orient(portrait) { f60Detail('orient:' + (portrait ? 'portrait' : 'landscape')) },
+        f60Wheel(ctrl) { f60Detail(ctrl ? 'pinch' : 'wheel') },
+        f60Pinch() { f60Detail('pinch') },
+        // TASK-240: a pointer event at logical (x, y); newPath (touchstart) starts a new path; key input passes no point
+        f60Input(x, y, newPath)
+        {
+            f60In.inputAt = performance.now()
             if (x === undefined)
                 return
-            if (!newPath && f30In.at)
-                f30In.moved += Math.hypot(x - f30In.at[0], y - f30In.at[1])
-            f30In.at = [x, y]
+            if (!newPath && f60In.at)
+                f60In.moved += Math.hypot(x - f60In.at[0], y - f60In.at[1])
+            f60In.at = [x, y]
         },
         editor: editorEvent,
         playtest: ptEvent,
@@ -651,8 +735,9 @@ const TELEMETRY = (function()
         levelStart(reason)
         {
             if (reason == 'map' || reason == 'next' || reason == 'skip')
-                f30Step('level_change') // TASK-239
-            start(reason)
+                f60Step('level_change') // TASK-239
+            start(reason) // an unwon run is abandoned in leave() (TASK-312: f60:run:abandon)
+            f60RunState = null // TASK-312: a new level, no open run
         },
         // a button. name: run, pause, restart, menu_open, menu_close, resume, map_open, map_close, map_level,
         // preview_play, next_level, speed_on, speed_off, editor_open, map_editor, line_delete_bin; value: srcId for map_level
@@ -660,7 +745,7 @@ const TELEMETRY = (function()
         ui(name, value)
         {
             if (name == 'pause' || name == 'menu_open' || name == 'map_open')
-                f30Step(name) // TASK-239
+                f60Step(name) // TASK-239
             if (ptActive() && !drawMap)
             {
                 if (name == 'speed_on' || name == 'speed_off')
@@ -674,7 +759,9 @@ const TELEMETRY = (function()
         // l = the placed Line (TASK-311: geo; l.telemetryIdx = its place index for later drags)
         linePlaced(l)
         {
-            f30Step('point2') // TASK-239
+            f60Step('point2') // TASK-239
+            if (l)
+                TELEMETRY.f60Pt('point2', l.posX2, l.posY2) // TASK-312
             if (ptActive())
                 return void ptEvent('line_place', ++pt.a.placed)
             if (!active())
@@ -688,18 +775,20 @@ const TELEMETRY = (function()
                 lineGeo(l, idx)
             }
         },
-        lineDeleted() { f30Step('line_delete'); ptActive() ? ptEvent('line_delete') : lineEvent('delete') },
+        lineDeleted() { f60Step('line_delete'); ptActive() ? ptEvent('line_delete') : lineEvent('delete') },
         // l = the dragged Line after the drop (TASK-311: geo of an accepted drop)
         lineDragged(accepted, l)
         {
-            f30Step('line_drag')
+            f60Step('line_drag')
+            if (f60In.at)
+                TELEMETRY.f60Pt('drag', f60In.at[0], f60In.at[1]) // TASK-312: the pointer at the drop
             if (ptActive())
                 return void ptEvent('line_drag', accepted ? 1 : 0)
             lineEvent('drag', accepted ? 1 : 0)
             if (accepted)
                 lineGeo(l, l && l.telemetryIdx || 0)
         },
-        lineRejectLimit() { f30Step('reject_limit'); lineEvent('reject_limit') },
+        lineRejectLimit() { f60Step('reject_limit'); lineEvent('reject_limit') },
         // frame time (ms, capped by the caller); counts only while playing(); sends every milestone crossed
         tick(ms)
         {
@@ -750,7 +839,9 @@ const TELEMETRY = (function()
         // players = player lines on the field -> lines:<srcId>:used
         run(players)
         {
-            f30Step('run') // TASK-239
+            f60Step('run') // TASK-239
+            if (!f60RunState)
+                f60RunState = {at: performance.now(), reset: null} // TASK-312: a resumed run keeps its start
             if (ptActive())
             {
                 ptEvent('run')
@@ -773,7 +864,8 @@ const TELEMETRY = (function()
         // first win of the open attempt (index.html gameMechanics, real levels only)
         win()
         {
-            f30Step('win') // TASK-239
+            f60Step('win') // TASK-239
+            f60RunEnd('win') // TASK-312
             if (ptActive())
             {
                 if (!pt.a.won)
@@ -800,7 +892,8 @@ const TELEMETRY = (function()
         // after the automatic off-map restart: Fail + fail:offmap, then a new attempt (nothing behind a win window)
         offMap()
         {
-            f30Step('offmap') // TASK-239
+            f60Step('offmap') // TASK-239
+            f60RunEnd('offmap') // TASK-312
             if (ptActive())
             {
                 if (!pt.a.won)
@@ -821,7 +914,8 @@ const TELEMETRY = (function()
         // after a restart button: 'restart' (+ Fail for an unwon attempt), then a new attempt
         restart()
         {
-            f30Step('restart') // TASK-239
+            f60Step('restart') // TASK-239
+            f60RunEnd('restart') // TASK-312
             if (ptActive())
             {
                 ptEvent('restart')
@@ -850,6 +944,7 @@ const TELEMETRY = (function()
         // (no abandon) and counts in skips; a won attempt just ends
         skip()
         {
+            f60RunState = null // TASK-312: a skipped run ends without an f60:run event
             const a = open()
             if (!active() || !a || a.won)
                 return void end(null)
@@ -860,6 +955,7 @@ const TELEMETRY = (function()
         // the editor opens: the attempt ends without an event
         close()
         {
+            f60RunState = null // TASK-312: editor opened: the run ends without an f60:run event
             end(null)
         },
     }

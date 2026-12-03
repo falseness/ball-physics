@@ -202,7 +202,8 @@ function startLineAtEnd(coords)
         return false
     selectionClear()
     line = new Line(p[0], p[1], p[0], p[1], dotRadius, '#0000ff', 'line')
-    TELEMETRY.f30('point1') // TASK-239: a line's first point (at a player line end)
+    TELEMETRY.f60('point1') // TASK-239: a line's first point (at a player line end)
+    TELEMETRY.f60Pt('point1', line.posX, line.posY) // TASK-312
     linesK++
     return true
 }
