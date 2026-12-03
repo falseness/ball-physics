@@ -130,6 +130,14 @@ pfin = [l for l in pl2 if not l.startswith('exit=')]
 pok = [l for l in pl2 if l.startswith('ok ')]
 chk(ok0('ga_pending') and bool(pfin) and pfin[-1] == 'PASS' and len(pok) == 15 and not any(l.startswith('FAIL') for l in pl2),
     f'ga_pending 15 ok assertions {len(pok) == 15}, final PASS {bool(pfin) and pfin[-1] == "PASS"}, {ex("ga_pending")}')
+sec('tests/platform/ga_unload_cancel.py (TASK-325: beforeunload without pagehide: session reopened on input, no duplicate end rows)')
+ul = lines('ga_unload_cancel'); out += ['  ga_unload_cancel: ' + l[:200] for l in ul if re.match(r'^(ok |FAIL|PASS$|MISSING)', l)]
+ufin = [l for l in ul if not l.startswith('exit=')]
+uok = {l.split(':')[0][3:] for l in ul if l.startswith('ok ')}
+UNEED = {'sessionClosedAtBeforeunload', 'reopenedOnInput', 'newSessionId', 's1SessionEndOnce', 's1LevelsSeenOnce', 's1PlayTotalOnce',
+         's2SessionEndOnceAtClose', 'noDuplicateUuids', 'everyEventsBodyHmacOk', 'noPageErrors'}
+chk(ok0('ga_unload_cancel') and bool(ufin) and ufin[-1] == 'PASS' and UNEED <= uok and not any(l.startswith('FAIL') for l in ul),
+    f'ga_unload_cancel {len(UNEED & uok)}/{len(UNEED)} ok assertions, final PASS {bool(ufin) and ufin[-1] == "PASS"}, {ex("ga_unload_cancel")}')
 sec('node tests/physics/edge_cases.mjs')
 out += ['  ' + l for l in lines('edge') if l.startswith(('PASS', 'FAIL', 'ALL'))]
 chk(ok0('edge') and 'ALL PASS' in lines('edge'), f'edge_cases {ex("edge")}')

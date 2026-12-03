@@ -493,6 +493,10 @@ blocked storage keeps them in memory only.
   uuids). A page killed before pagehide leaves the end set in the saved store; the next visit sends it (no SDK
   regenerated `session_end`: the session row left the saved sessions table with it). No pagehide after beforeunload
   (a canceled or download navigation): the next pointerdown/keydown opens a new session (as the bfcache pageshow).
+  Check (TASK-325): `tests/platform/ga_unload_cancel.py` (row `ga_unload_cancel` of tests/regression/run_checks.sh,
+  both modes; local relay stub): synthetic beforeunload, click, 20 s, close: session closed then reopened with a new
+  GA session id, the old session's `session_end`, `session:levels_seen`, `session:play_total` each received once,
+  the new session's `session_end` once at close, no duplicate uuids, every body HMAC-signed.
   bigclose: `keepaliveBytesAtCloseLe60000` (every close body, all in flight at once) replaces
   `keepaliveBytesAfterPagehideLe60000`; `sessionEndSentAtCloseFirst` accepts, when page 1 sent no body after
   pagehide, page 1's `session_end` left over in the saved store; new `pagehideRowsReceivedOnce` (page 1's
