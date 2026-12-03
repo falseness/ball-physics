@@ -118,6 +118,12 @@ tl = lines('tap_audit_selftest'); ta = [l for l in tl if re.fullmatch(r'(\d+)/\1
 tfin = [l for l in tl if not l.startswith('exit=')]; tpass = bool(tfin) and tfin[-1] == 'PASS'
 out += ['  tap_audit_selftest: ' + l[:200] for l in tl if re.match(r'^(\d+/\d+ assertions passed|PASS$|FAIL|MISSING)', l)]
 chk(ok0('tap_audit_selftest') and bool(ta) and tpass, f'tap_audit_selftest N/N assertions passed {bool(ta)}, final PASS {tpass}, {ex("tap_audit_selftest")}')
+sec('tests/platform/ga_endcap.py (TASK-319: session_end length capped at 86400 s in the close batch)')
+gl = lines('ga_endcap'); out += ['  ga_endcap: ' + l[:200] for l in gl if re.match(r'^(ok |FAIL|PASS$|MISSING)', l)]
+gfin = [l for l in gl if not l.startswith('exit=')]
+gok = [l for l in gl if l.startswith('ok ')]
+chk(ok0('ga_endcap') and bool(gfin) and gfin[-1] == 'PASS' and len(gok) == 7 and not any(l.startswith('FAIL') for l in gl),
+    f'ga_endcap 7 ok assertions {len(gok) == 7}, final PASS {bool(gfin) and gfin[-1] == "PASS"}, {ex("ga_endcap")}')
 sec('node tests/physics/edge_cases.mjs')
 out += ['  ' + l for l in lines('edge') if l.startswith(('PASS', 'FAIL', 'ALL'))]
 chk(ok0('edge') and 'ALL PASS' in lines('edge'), f'edge_cases {ex("edge")}')

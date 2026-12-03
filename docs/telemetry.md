@@ -516,6 +516,17 @@ one the client signed (cut short, empty) is rejected. The rules that keep real u
   answer and its rows stayed marked in the saved store, so the next visit sent them again (duplicates). Now no
   `/events` XHR is ever in flight and every send is persist-before-send. Anything else (init) uses the SDK's XHR.
   Evidence: artifacts/TASK-291/bigclose_heavy.txt (5/5 pass under 24 busy loops, 2/2 idle, 0 duplicates).
+  **session_end length capped at 86400 s** (TASK-319): every `session_end` row the backend sends (`rowJson`, so
+  the close batch and the SDK's timed sends through `useKeepaliveSends` alike) carries `length` = min(length,
+  `SESSION_END_MAX` = 86400); other fields and rows are unchanged. Why: GA answers HTTP 400 to a whole `/events`
+  batch holding a `session_end` with length over 86400 s (probed through the relay, artifacts/TASK-319/probe.json:
+  86400 -> 200, 86401 and 99875 -> 400) and the SDK never resends after a 400. A tab left open for more than a day
+  stores such a `session_end`, and since `session_end` rows go first in our batches, the current session's game
+  events in the same batch were lost with it (TASK-317: 44 uuids on 2026-11-30 / 12-02, never accepted later). The
+  play time of such a session reads as 24 h in reports. Check: `tests/platform/ga_endcap.py` (row `ga_endcap` of
+  tests/regression/run_checks.sh, both modes: a stored `session_end` of length 100000 + 3 design rows, page closed
+  against the bigclose.py stub; the body holds `length` 86400 and the design rows unchanged); `--live` sends the
+  same through the relay and checks the tap (status 200, every uuid).
 - **Relay `truncated` status** (`/usr/local/bin/ga_tap.py`, TASK-285): a body with fewer bytes than its
   Content-Length (EOF, reset, or no bytes for 15 s) is never forwarded to GA (it could only get 401). The client
   gets 400 and the tap records `"status": "truncated"`, `expected_bytes`, `received_bytes`, `error` and the partial

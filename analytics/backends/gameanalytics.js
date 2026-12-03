@@ -80,6 +80,12 @@ var ANALYTICS_BACKEND = (function()
     // Bytes a flush on hide leaves for the pagehide batch that usually
     // follows it (session_end and the health event, ~1 KB)
     const END_RESERVE = 4000
+    // TASK-319: GameAnalytics answers 400 to a whole /events batch holding a
+    // session_end with length over 86400 s (probed through the relay), and
+    // the SDK does not resend after a 400. A tab left open for over a day
+    // stores such a session_end, and the close batch sends session_end rows
+    // first: every session_end row sent here carries min(length, this)
+    const SESSION_END_MAX = 86400
 
     function own(table, key)
     {
@@ -246,6 +252,9 @@ var ANALYTICS_BACKEND = (function()
         if (ev.client_ts && validators && typeof validators.validateClientTs === 'function'
             && !validators.validateClientTs(ev.client_ts))
             delete ev.client_ts
+        // TASK-319: session_end length capped (see SESSION_END_MAX)
+        if (ev.category === 'session_end' && typeof ev.length === 'number' && ev.length > SESSION_END_MAX)
+            ev.length = SESSION_END_MAX
         return JSON.stringify(ev)
     }
 
