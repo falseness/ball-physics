@@ -64,6 +64,19 @@ var ANALYTICS_BACKEND = (function()
     const PENDING_MAX = 200
     const POLL_MS = 250, POLL_FOR_MS = 60000
     const pending = []
+    // TASK-320: calls past PENDING_MAX while the SDK is not live (counted,
+    // sent as one design event 'session:pending_drop' with the count)
+    let dropped = 0
+    // TASK-320: a page that unloads before the init request answers saves
+    // `pending` under this PLATFORM.storage key ({v: 1, calls: [[fn, args,
+    // client ms], ...], dropped}); the next visit takes it out of storage at
+    // initialize (the key is set to '') and sends it once the SDK is live,
+    // before that page's own pending calls
+    const CARRY_STORE = 'bp.ga_pending.v1'
+    // the saved calls read at initialize / restart; null until read
+    let carried = null
+    // goLive() waited for the saved calls to be read
+    let liveWanted = false
     let initialized = false
     let ready = false
     let live = false
@@ -134,14 +147,107 @@ var ANALYTICS_BACKEND = (function()
         if (live)
             return deliver(fn, args)
         if (pending.length < PENDING_MAX)
-            pending.push([fn, args])
+            pending.push([fn, args, Date.now()])
+        else
+            dropped++
+    }
+
+    function storage()
+    {
+        return typeof PLATFORM === 'object' && PLATFORM && PLATFORM.storage || null
+    }
+
+    // {calls, dropped} from the stored string; garbage = nothing saved
+    function parseCarry(text)
+    {
+        const empty = {calls: [], dropped: 0}
+        if (typeof text !== 'string' || !text)
+            return empty
+        try
+        {
+            const v = JSON.parse(text)
+            const calls = v && Array.isArray(v.calls) ? v.calls.filter(c => Array.isArray(c) &&
+                typeof c[0] === 'string' && /^add\w+Event$/.test(c[0]) && Array.isArray(c[1])) : []
+            const n = v && typeof v.dropped === 'number' && v.dropped > 0 ? Math.floor(v.dropped) : 0
+            return {calls: calls.slice(0, PENDING_MAX), dropped: n + Math.max(0, calls.length - PENDING_MAX)}
+        }
+        catch (e)
+        {
+            return empty
+        }
+    }
+
+    // Reads the calls a previous page saved and removes them from storage at
+    // once (this page saves them again if it too unloads before going live)
+    function loadCarried()
+    {
+        carried = null
+        const store = storage()
+        const done = values =>
+        {
+            if (carried)
+                return
+            carried = parseCarry(values && values[CARRY_STORE])
+            if (carried.calls.length || carried.dropped)
+                store.setMany({[CARRY_STORE]: ''})
+            if (liveWanted)
+                goLive()
+        }
+        if (!store)
+            return done(null)
+        try
+        {
+            Promise.resolve(store.getMany([CARRY_STORE])).then(done, () => done(null))
+        }
+        catch (e)
+        {
+            done(null)
+        }
+    }
+
+    // endNow before the SDK is live: the calls read from storage, then this
+    // page's pending calls (oldest first, at most PENDING_MAX; the rest are
+    // counted) go to storage for the next visit
+    function saveCarried()
+    {
+        const old = carried || {calls: [], dropped: 0}
+        const all = old.calls.concat(pending.splice(0))
+        const kept = all.slice(0, PENDING_MAX)
+        const n = old.dropped + dropped + all.length - kept.length
+        carried = {calls: [], dropped: 0}
+        dropped = 0
+        const store = storage()
+        if (!store || !kept.length && !n)
+            return
+        try
+        {
+            store.setMany({[CARRY_STORE]: JSON.stringify({v: 1, calls: kept, dropped: n})})
+        }
+        catch (e)
+        {
+            warn('saveCarried', e)
+        }
     }
 
     function goLive()
     {
         if (live || ended)
             return
+        if (!carried)
+        {
+            liveWanted = true
+            return
+        }
+        liveWanted = false
         live = true
+        const old = carried
+        carried = {calls: [], dropped: 0}
+        for (const [fn, args] of old.calls)
+            deliver(fn, args)
+        const n = old.dropped + dropped
+        dropped = 0
+        if (n > 0)
+            deliver('addDesignEvent', ['session:pending_drop', n])
         for (const [fn, args] of pending.splice(0))
             deliver(fn, args)
     }
@@ -508,6 +614,9 @@ var ANALYTICS_BACKEND = (function()
         if (!live)
         {
             ended = ready
+            liveWanted = false
+            if (ready)
+                saveCarried()
             return
         }
         deliver('endSession', [])
@@ -526,7 +635,10 @@ var ANALYTICS_BACKEND = (function()
     {
         ended = false
         if (!live)
+        {
+            loadCarried()
             return waitUntilReady()
+        }
         live = false
         deliver('startSession', [])
         const state = internal('state.GAState')
@@ -569,6 +681,7 @@ var ANALYTICS_BACKEND = (function()
             const source = cfg.analyticsSource || cfg.platform
             const build = ((testRun ? 'test-' : '') + (release && source ? source + '-' + release : release)).slice(0, 32)
             ready = true
+            loadCarried()
             if (build)
                 deliver('configureBuild', [build])
             useCollectorHost()

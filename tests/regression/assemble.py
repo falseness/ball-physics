@@ -124,6 +124,12 @@ gfin = [l for l in gl if not l.startswith('exit=')]
 gok = [l for l in gl if l.startswith('ok ')]
 chk(ok0('ga_endcap') and bool(gfin) and gfin[-1] == 'PASS' and len(gok) == 7 and not any(l.startswith('FAIL') for l in gl),
     f'ga_endcap 7 ok assertions {len(gok) == 7}, final PASS {bool(gfin) and gfin[-1] == "PASS"}, {ex("ga_endcap")}')
+sec('tests/platform/ga_pending.py (TASK-320: calls made before the GA init answers replayed once on the next visit)')
+pl2 = lines('ga_pending'); out += ['  ga_pending: ' + l[:200] for l in pl2 if re.match(r'^(ok |FAIL|PASS$|MISSING)', l)]
+pfin = [l for l in pl2 if not l.startswith('exit=')]
+pok = [l for l in pl2 if l.startswith('ok ')]
+chk(ok0('ga_pending') and bool(pfin) and pfin[-1] == 'PASS' and len(pok) == 15 and not any(l.startswith('FAIL') for l in pl2),
+    f'ga_pending 15 ok assertions {len(pok) == 15}, final PASS {bool(pfin) and pfin[-1] == "PASS"}, {ex("ga_pending")}')
 sec('node tests/physics/edge_cases.mjs')
 out += ['  ' + l for l in lines('edge') if l.startswith(('PASS', 'FAIL', 'ALL'))]
 chk(ok0('edge') and 'ALL PASS' in lines('edge'), f'edge_cases {ex("edge")}')

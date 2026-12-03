@@ -112,6 +112,7 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 | `session:levels_seen` | `pagehide` (before `flush` / `endSession`); TASK-311: once per facade session | distinct srcIds with an attempt this session | TASK-192 |
 | `screen:<pause\|map\|win\|editor>:<ctx>` | a visit to that screen ends (another screen is shown, or `pagehide` while on it, before `session:screen_total`); `<ctx>` = `L<srcId>` of the current level when the visit started, `new` in a blank route-map editor session (also its play-tests) | visible seconds of the visit (0.01) | TASK-313 |
 | `session:screen_total:<pause\|map\|win\|editor\|play>` | `pagehide`, after `play_total`, in this order; once per facade session | visible seconds on that screen this session (0.01; 0 = none) | TASK-313 |
+| `session:pending_drop` | the backend goes live (GA init answered) after more than 200 (`PENDING_MAX`) calls waited for it, on this page or saved by earlier pages that unloaded before going live; once per such go-live, before this page's own held calls | calls not kept (past the 200 oldest) | TASK-320 |
 | `error:js:<error\|promise>` | right after the facade `addErrorEvent` of a reported JS error (`error` = window `error`, `promise` = `unhandledrejection`) | JS errors reported so far this session, this one included | TASK-311 |
 | `error:js:suppressed` | `pagehide`, after `play_total`, when this session had errors over the caps (a 4th+ copy of a message, or over 100 errors) | errors not reported this session | TASK-311 |
 | `editor:open:<ctx>:<from>` | the editor opens; `<from>` = `menu` (pause menu button), `win` (completion window button) or `map` (the route map's `editor` button, TASK-258: a blank level, so `<ctx>` = `new` for every `editor:` event of that session; its `exit` returns to the map and changes no level) | - | TASK-232 |
@@ -417,8 +418,9 @@ blocked storage keeps them in memory only.
   it = the page stopped reading the body; `live.json` `netlog`). telemetry_gaps waits 30 s after the 105 thrown errors (step `cap thrown`) so the
   SDK's timed sends carry the 200 error rows (more than one 60 000-byte close batch takes), and before each reload /
   navigation of its sessions page (step `sessions load`) until the SDK's init answered
-  (`isRemoteConfigsReady()`): a page unloaded before that loses the events the backend holds in memory until the SDK
-  is ready (a known start-up gap, seen as a whole missing first load in one run).
+  (`isRemoteConfigsReady()`): before TASK-320 a page unloaded before that lost the events the backend holds in memory
+  until the SDK is ready (seen as a whole missing first load in one run); now they are saved and replayed on the next
+  visit (see "Pre-init calls replayed" below), the wait still keeps each page's events in its own page.
 - `python3 tests/platform/tap_split_check.py --out FILE` (TASK-194, on the relay host): the tap (`/usr/local/bin/ga_tap.py`)
   writes one file per game key, `events-<key>-<UTC day>.jsonl` (key from `/v2/<key>/...` or `?game_key=`; none ->
   `events-unknown-<day>.jsonl`); the old combined `events-<day>.jsonl` files are no longer written. Sends one signed
@@ -527,6 +529,26 @@ one the client signed (cut short, empty) is rejected. The rules that keep real u
   tests/regression/run_checks.sh, both modes: a stored `session_end` of length 100000 + 3 design rows, page closed
   against the bigclose.py stub; the body holds `length` 86400 and the design rows unchanged); `--live` sends the
   same through the relay and checks the tap (status 200, every uuid).
+  **Pre-init calls replayed** (TASK-320): until GA's init request answers, the backend holds every add*Event call
+  in memory (`pending`, the 200 oldest kept: `PENDING_MAX`; the calls past it are counted). Before TASK-320 a page
+  that unloaded first (a quick bounce on a slow network: exactly the first-60-seconds player) lost them all
+  (TASK-316 live_run2: a whole first page). Now `endNow()` (pagehide / facade `endSession`) before the SDK is live
+  saves them through `PLATFORM.storage` under the key `bp.ga_pending.v1` as
+  `{v: 1, calls: [[fn, args, client ms], ...], dropped: n}` (at most 200 calls, oldest first). The next visit reads
+  the key at `initialize` (and at a back/forward-cache `restart` that was not live) and sets it to `''` at once, so
+  a saved call is never sent twice (a page that itself unloads before going live saves the read calls again, ahead
+  of its own, under the same 200 cap). When that page goes live the saved calls go to the SDK first, in their
+  order, then one design event `session:pending_drop` with value = calls not kept (saved count + this page's own
+  overflow; only when > 0), then the page's own held calls. Replayed events arrive in the **next visit's session**
+  (its session_id, build and `client_ts`): the SDK has no way to set an event's client time, so the stored client
+  ms is kept only in the saved JSON, not sent; session/level reports put such events in the later session (a
+  `load:*` / `ctx:*` / `f60:new:leave` set of a bounced page shows up as a second set in the next session). Nothing
+  is saved when the page was live (the SDK's own store already persists its rows) or the visitor never comes back.
+  A remote storage backend (Playgama) may not finish the write during pagehide; the local backend writes
+  synchronously. Check: `tests/platform/ga_pending.py` (row `ga_pending` of tests/regression/run_checks.sh, both
+  modes; bigclose.py stub holding the init request: index.html page 1 never live, page 2 rows == page-1 calls +
+  page-2 calls, page 3 rows == its own calls; backend-only page tests/platform/ga_pending.html with 250 pre-init
+  calls -> pend:d0..d199 once + `session:pending_drop` 50, replay before the page's own call).
 - **Relay `truncated` status** (`/usr/local/bin/ga_tap.py`, TASK-285): a body with fewer bytes than its
   Content-Length (EOF, reset, or no bytes for 15 s) is never forwarded to GA (it could only get 401). The client
   gets 400 and the tap records `"status": "truncated"`, `expected_bytes`, `received_bytes`, `error` and the partial
