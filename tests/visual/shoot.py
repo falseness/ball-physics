@@ -660,11 +660,12 @@ LEVEL23_MAX_FRAMES = 1500
 # integer coordinates. TASK-251: unchanged on the new roof (478,630)-(560,690); still the 'proper' speed-panel route
 # of tools/route_check.py pred24 (artifacts/TASK-251/reference.json).
 # TASK-329 (user: "also 2 lines in 15 level", display 15 = srcId 24): lineK 3 -> 2, so the 3-line reference above is
-# refused. A bounded 2-line search (tools/level_search.py --level 23, 983 candidates / 804 valid: drop-one-of-3
-# variants, perturbed, ref line 1 + random backboards, two random lines) found no win (artifacts/TASK-329); the user
-# chose 2 lines. LEVEL24_LINES is now the old reference without its line 3 (the ball goes A->B into the upper lane and
-# then off the field: nothing sends it back left into the pocket) and sc_level24 is a limit check.
-LEVEL24_LINES = [((170, 476), (620, 513)), ((790, 610), (730, 714))]
+# refused. A bounded 2-line search (artifacts/TASK-329, 983 candidates) found no win, but a real player won with 2 lines
+# (TASK-331 telemetry: (222,429)-(427,777); (560,760)-(1259,33), fragile: win frame 1802, 7 of 16 +-2 px variants).
+# TASK-333: tools/level_search.py --mode local (--delta 2) around that win and its winning variants (11 centres,
+# artifacts/TASK-333/search.log): LEVEL24_LINES is the centre with the most winning +-2 px variants (11 of 16, win
+# frame 386, A->B, B->A, A->B; tie with ...(1259,31) broken by the smaller coordinates). Keep these exact coordinates.
+LEVEL24_LINES = [((224, 429), (427, 777)), ((560, 760), (1257, 33))]
 LEVEL24_MAX_FRAMES = 1500
 
 # TASK-300: the srcId 25 reference solution was removed with the level (TASK-299).
@@ -900,8 +901,8 @@ def sc_level23(page, info):
 
 
 def sc_level24(page, info):
-    # TASK-329: srcId 24 allows 2 lines and no 2-line win was found: 2 accepted, a 3rd refused (limit_check)
-    limit_check(page, info, 24, LEVEL24_LINES, LEVEL24_EXTRA_LINE, LEVEL24_MAX_FRAMES, 'level24')
+    # TASK-333: a 2-line win again (TASK-329 had made it a limit check; real-player win found by TASK-331)
+    play_solution(page, info, 24, LEVEL24_LINES, LEVEL24_MAX_FRAMES, 'level24')
 
 
 def sc_level26(page, info):
@@ -910,12 +911,11 @@ def sc_level26(page, info):
 
 LEVEL31_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-328: the 4th line its limit check drew (unused since TASK-332)
 LEVEL31_STILL_FRAMES = 60
-LEVEL24_EXTRA_LINE = ((900, 600), (1100, 650))  # TASK-329: the 3rd line the level24 limit check tries to draw
 LIMIT_STILL_FRAMES = LEVEL31_STILL_FRAMES
 
 
 def limit_check(page, info, src, segments, extra_line, max_frames, key):
-    # TASK-328 (generalised in TASK-329): a level whose lineK was lowered with no known win at the new count. The
+    # TASK-328 (generalised in TASK-329; unused since TASK-333, kept for a future lineK cut without a known win). The
     # lineK lines of `segments` are accepted (the last one starts physics by itself), one more (extra_line) is
     # refused, and the run ends win, off (the ball leaves the field: the game's off-map restart) or still
     # (LIMIT_STILL_FRAMES frames without moving) within max_frames physics frames; a page error fails the scenario

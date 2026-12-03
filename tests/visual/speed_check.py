@@ -11,7 +11,7 @@ until the run ends: a win (levelCompletedWindow) or an off-map restart (levelSta
 Every trailRecord call is logged (trailFrame / trailSeg zeroed after placement).
 Asserted per level (exact float equality):
   - 3x state (x, y, vx, vy) after frame k == 1x state after frame min(3k, F1) for every k (F1 = 1x framesToEnd);
-  - same outcome; framesToEnd3x == ceil(F1 / 3); identical trail point lists.
+  - same outcome (TASK-333: and the level's 'expect' outcome if set, srcId 24: win); framesToEnd3x == ceil(F1 / 3); identical trail point lists.
 Writes one compact JSON; exit 1 on any failure or page error.
 """
 import argparse
@@ -30,9 +30,9 @@ MAX = 3000
 LEVELS = [
     {'srcId': 1, 'kind': 'plain', 'lines': [((640, 170), (330, 330))]},
     {'srcId': 12, 'kind': 'portal', 'lines': [((312, 214), (388, 240))]},  # shoot.LEVEL12_LINE
-    {'srcId': 24, 'kind': 'portal+shelf',
-     # TASK-329: srcId 24 lineK 3 -> 2 (the old 3rd line is refused); 2-line shoot.LEVEL24_LINES, ends offmap
-     'lines': [((170, 476), (620, 513)), ((790, 610), (730, 714))]},  # shoot.LEVEL24_LINES
+    {'srcId': 24, 'kind': 'portal+shelf', 'expect': 'win',
+     # TASK-329: srcId 24 lineK 3 -> 2; TASK-333: the 2-line win shoot.LEVEL24_LINES (win frame 386 < MAX)
+     'lines': [((224, 429), (427, 777)), ((560, 760), (1257, 33))]},  # shoot.LEVEL24_LINES
 ]
 
 RUN = """([src, segs, mul, max]) => {
@@ -94,6 +94,8 @@ def check(L, r1, r3):
         fails.append('state mismatches: %d, first %s' % (state_mm, first))
     if r1['end'] != r3['end']:
         fails.append('outcome differs: %s vs %s' % (r1['end'], r3['end']))
+    if L.get('expect') and (r1['end'], r3['end']) != (L['expect'], L['expect']):  # TASK-333: srcId 24 must win
+        fails.append('expected %s at 1x and 3x, got %s / %s' % (L['expect'], r1['end'], r3['end']))
     if F3 != math.ceil(F1 / 3):
         fails.append('framesToEnd3x %d != ceil(%d / 3)' % (F3, F1))
     trail_eq = r1['trail'] == r3['trail']

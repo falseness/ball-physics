@@ -422,7 +422,7 @@ null, // srcId 14: removed (TASK-247)
     unlock: 0
 },
 {
-    // Level 24, 'pick the half' (TASK-143, lineK 3): a teleport keeps the ball's offset along the opening but
+    // Level 24, 'pick the half' (TASK-143, lineK 2 since TASK-329): a teleport keeps the ball's offset along the opening but
     // mirrors it (a ball touching A at s along A's opening leaves B at -s), so WHERE the ball goes into A decides
     // where it comes out of B. B is on the left wall x = 60 (facing right), and a long shelf y = 360 starts right at
     // B's centre and splits B's mouth into two lanes: the upper lane leads above the shelf to the flag, the lower
@@ -430,8 +430,9 @@ null, // srcId 14: removed (TASK-247)
     // floor pad at the bottom (facing up), 400 px lower than B. The ball starts on a pad to the left of A (it bounces
     // in place there until a line moves it); rolled off its pad it drops onto A's LEFT half, which is the tunnel
     // lane. A's right half (the upper lane) is under a small roof, so it can only be reached from the right: one line
-    // carries the ball past A, a second banks it back left under the roof into A's right half, and the flag, in a
-    // pocket under the ceiling that is open only to the right, needs a third line that sends the ball back left.
+    // carries the ball past A, a second banks it back left under the roof into A's right half; the flag is in a
+    // pocket under the ceiling that is open only to the right. The TASK-143 design used a third line to send the
+    // ball back left; TASK-333's 2-line win (shoot.py LEVEL24_LINES, from a real player's) does it with teleports.
     // TASK-251: the roof (line 6) now hangs from just above A's centre down to the right, (478,630)-(560,690). Before,
     // a ball merely tipped off the pad fell onto A's centre (blocked: the exit would overlap the shelf), bounced up
     // against the flat roof and dropped back into A's right half, so the level was won without the speed panel

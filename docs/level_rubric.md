@@ -108,9 +108,11 @@ replaced it with a real player's 3-line win from telemetry (TASK-331 audit: (122
 LEVEL31_LINES comment).
 
 TASK-329 (user: "also 2 lines in 15 level", display 15 = srcId 24 'pick the half') changed srcId 24's `lineK` from 3
-to 2 and nothing else (srcId 24 is not frozen). A bounded 2-line search found no win, so `LEVEL24_LINES` is the old
-reference minus its line 3 and `level24` is a limit check (as `level31` was until TASK-332). The old 3-line reference is now refused by
-`route_check.py` (valid 0, "invalid placement"), so its example below uses the 2-line `LEVEL24_LINES` (not won, end off).
+to 2 and nothing else (srcId 24 is not frozen). A bounded 2-line search found no win, so `level24` was briefly a limit
+check; the TASK-331 audit then found a real player's fragile 2-line win in telemetry, and TASK-333 ran a `level_search.py
+--mode local --delta 2` around it: `LEVEL24_LINES` = (224,429)-(427,777), (560,760)-(1257,33), win frame 386 via A->B,
+B->A, A->B, 11 of its 16 +-2 px variants win, so `level24` is a win scenario again. The old 3-line reference is refused
+by `route_check.py` (valid 0, "invalid placement"); the example below uses the 2-line `LEVEL24_LINES`.
 
 `node tests/levels/frozen_check.mjs` (also in `tests/regression/run_checks.sh`, preview and full) compares a sha256 of
 each normalised definition with `tests/levels/frozen.json` and exits 1 naming the srcId on any change. Under the
@@ -155,7 +157,7 @@ all lineK lines) finds wins and none of them is easy. Predicates test the route,
 
 Run it (`--level` is the srcId, not the play-order index):
 
-    python3 tools/route_check.py --level 24 --lines '170,476,620,513;790,610,730,714'
+    python3 tools/route_check.py --level 24 --lines '224,429,427,777;560,760,1257,33'
     python3 tools/route_check.py --level 24 --lines-file wins.jsonl --out res.jsonl   # batch, rows with "lines" or "c"
 
 Output is compact JSON `{win, frame, proper, reasons, end, lines, teleports, runs}`; `--trace FILE` writes the
@@ -164,5 +166,5 @@ add a level by writing `predN(row) -> (ok, reasons, runs)`.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
-merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused and no 2-line win is known. (srcId 32, removed by
+merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by
 TASK-299, was unaffected.) Until `pred24` is adapted to bouncing contact, treat its 'easy' verdicts as unreliable.
