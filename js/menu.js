@@ -2,7 +2,8 @@
 // source of the panel and button rects: menu() / levelCompleted() draw from it and handleClick (index.html)
 // hit-tests the same rects. Panel: logo area (js/logo.js, box +10..+390 x +5..+285), then for 'win' the
 // 'Level completed!' row, then the buttons (MENU_BTN_W x MENU_BTN_H, MENU_BTN_STEP apart) and a bottom margin;
-// the panel is centred on the logical field (GAME_W / 2, GAME_H / 2).
+// the panel is centred horizontally on the logical field (GAME_W / 2); TASK-337: vertically the block from the
+// tab's top to the panel's bottom is centred in GAME_H (gap above the tab == gap below the panel, +-1 px rounding).
 const MENU_W = 400, MENU_BTN_W = 250, MENU_BTN_H = 50, MENU_BTN_STEP = 85, MENU_LOGO_H = 285, MENU_PAD = 20
 // kind 'pause': resume / restart / skip level / Levels / editor (TASK-260; 'skip level' only when a next level
 // exists in play order and not in a play-test, otherwise the row is dropped and the panel shrinks).
@@ -45,7 +46,7 @@ function menuLayout(kind)
     for (const id of ids)
         rows.push(['button', id])
     const h = MENU_LOGO_H + MENU_PAD / 2 + rows.length * MENU_BTN_STEP - (MENU_BTN_STEP - MENU_BTN_H) + MENU_PAD
-    const x = Math.round((GAME_W - MENU_W) / 2), y = Math.round((GAME_H - h) / 2)
+    const x = Math.round((GAME_W - MENU_W) / 2), y = Math.round((GAME_H - h - MENU_TAB_H + MENU_TAB_OVERLAP) / 2) + MENU_TAB_H - MENU_TAB_OVERLAP
     const bx = x + (MENU_W - MENU_BTN_W) / 2
     const tab = [x + (MENU_W - MENU_TAB_W) / 2, y + MENU_TAB_OVERLAP - MENU_TAB_H, MENU_TAB_W, MENU_TAB_H]
     const out = {panel: [x, y, MENU_W, h], tab, tabLabel: menuTabLabel(), logo: [x + 10, y + 5, MENU_W - 20, MENU_LOGO_H - 5], buttons: [], labels: []}

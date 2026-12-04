@@ -3616,6 +3616,7 @@ def sc_telemetry_first60(page, info):
 # TASK-260: pause order resume / restart / skip level / Levels / editor; pauseLast (the last level in play order) and
 # pausePlaytest (a play-test of srcId 1) drop the skip row (layout only, pause_last.png / pause_playtest.png); skip.json:
 # 'skip level' from srcId 1 with one placed line (next level, not solved, draft kept, map lamp, skip telemetry).
+# TASK-337: layout_check's vertical check is gapTop (tab top) == gapBottom (800 - panel bottom) +-1 px, x centre 640 +-0.5.
 MENU_IDS = {'pause': ['resume', 'restart', 'skip level', 'Levels', 'editor'],
             'pauseLast': ['resume', 'restart', 'Levels', 'editor'],
             'pausePlaytest': ['resume', 'restart', 'Levels', 'editor'],
@@ -3647,10 +3648,13 @@ def layout_check(L, want_ids, want_labels=None):
     sizes = sorted({(r[2], r[3]) for r in rs})
     steps = sorted({rs[i + 1][1] - rs[i][1] for i in range(len(rs) - 1)})
     labels = [t['text'] for t in L['labels']]
-    ok = (abs(c[0] - 640) <= 1 and abs(c[1] - 400) <= 1 and ids == want_ids and not overlaps and not logo and inside
-          and sizes == [(250, 50)] and steps == [85] and (want_labels is None or labels == want_labels))
-    return {'centre': c, 'ids': ids, 'labels': labels, 'overlaps': overlaps, 'logoOverlaps': logo, 'insidePanel': inside,
-            'sizes': sizes, 'steps': steps, 'pass': bool(ok)}
+    # TASK-337: the block from the tab's top to the panel's bottom is centred in the 800 px field height
+    gap_top = L['tab'][1]
+    gap_bottom = 800 - (P[1] + P[3])
+    ok = (abs(c[0] - 640) <= 0.5 and abs(gap_top - gap_bottom) <= 1 and ids == want_ids and not overlaps and not logo
+          and inside and sizes == [(250, 50)] and steps == [85] and (want_labels is None or labels == want_labels))
+    return {'centre': c, 'gapTop': gap_top, 'gapBottom': gap_bottom, 'ids': ids, 'labels': labels, 'overlaps': overlaps,
+            'logoOverlaps': logo, 'insidePanel': inside, 'sizes': sizes, 'steps': steps, 'pass': bool(ok)}
 
 
 def menu_win_now(p):
