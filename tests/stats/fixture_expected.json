@@ -10,8 +10,8 @@
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-21.jsonl",
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-22.jsonl"
  ],
- "lines": 27,
- "records": 22,
+ "lines": 28,
+ "records": 23,
  "other_key_records": 1,
  "no_body_records": 1,
  "excluded_test_records": 1,
@@ -24,7 +24,7 @@
  "unparsed_lines": [
   "events-6254c0dd9e9a91ef0e680ee697f8c1a8-2026-11-21.jsonl:3"
  ],
- "events": 664,
+ "events": 667,
  "duplicate_events": 8,
  "unknown_events": {
   "edit:zzzz:attempt": 1,
@@ -240,6 +240,7 @@
     "play_total": 0,
     "milestones": 1
    },
+   "rotate_prompt": {},
    "sessions_without_end": 0,
    "js_errors": {
     "events": 0,
@@ -442,6 +443,7 @@
     "play_total": 0,
     "milestones": 2
    },
+   "rotate_prompt": {},
    "sessions_without_end": 0,
    "js_errors": {
     "events": 0,
@@ -540,6 +542,7 @@
     "play_total": 0,
     "milestones": 1
    },
+   "rotate_prompt": {},
    "sessions_without_end": 0,
    "js_errors": {
     "events": 0,
@@ -603,6 +606,7 @@
     "play_total": 0,
     "milestones": 1
    },
+   "rotate_prompt": {},
    "sessions_without_end": 1,
    "js_errors": {
     "events": 0,
@@ -666,6 +670,7 @@
     "play_total": 0,
     "milestones": 1
    },
+   "rotate_prompt": {},
    "sessions_without_end": 1,
    "js_errors": {
     "events": 0,
@@ -739,6 +744,7 @@
     "play_total": 0,
     "milestones": 2
    },
+   "rotate_prompt": {},
    "sessions_without_end": 2,
    "js_errors": {
     "events": 0,
@@ -802,6 +808,7 @@
     "play_total": 0,
     "milestones": 1
    },
+   "rotate_prompt": {},
    "sessions_without_end": 1,
    "js_errors": {
     "events": 0,
@@ -1036,6 +1043,7 @@
     "play_total": 1,
     "milestones": 1
    },
+   "rotate_prompt": {},
    "sessions_without_end": 1,
    "js_errors": {
     "events": 3,
@@ -1060,7 +1068,7 @@
   },
   "user-j": {
    "first_seen": "2026-11-22T10:00:00.000Z",
-   "last_seen": "2026-11-22T10:00:00.000Z",
+   "last_seen": "2026-11-22T16:00:00.000Z",
    "inits": 0,
    "builds": [
     "1.0.3"
@@ -1071,7 +1079,7 @@
      "session_id": "sj1",
      "build": "1.0.3",
      "first_ts": "2026-11-22T10:00:00.000Z",
-     "events": 88,
+     "events": 91,
      "play_seconds": 0,
      "length": 0,
      "play_total": 12.5,
@@ -1168,6 +1176,11 @@
    "play_total_source": {
     "play_total": 1,
     "milestones": 0
+   },
+   "rotate_prompt": {
+    "L2": 1,
+    "editor": 1,
+    "map": 1
    },
    "sessions_without_end": 1,
    "js_errors": {

@@ -19,6 +19,7 @@ pause / map / win / editor screen visits, line geometries, 3 JS errors with 2 me
 session_end, one malformed screen: id) + si2 (no session_end, no play_total: milestones only, skips L2); user-j sj1
 (f60 ret visitor on touch: menu, keys, restart, right click, leaves at 22 s, route-map editor screen, suppressed
 errors, no session_end).
+TASK-341: user-j sj1 rotate prompt shows ui:rotate_prompt:L2 / :map / :editor (2026-11-22 16:00 batch).
 Expected report: tests/stats/fixture_expected.json (written by hand, not by this script).
 """
 import json, os
@@ -229,6 +230,10 @@ j1 = J1(['user'] + boot60([80, 150, -1, 160, 170, 180, 200, 210, 30, 25], 'reloa
            ('session:screen_total:pause', 5.0), ('session:screen_total:map', 2.0), ('session:screen_total:win', 0),
            ('session:screen_total:editor', 3.5), ('session:screen_total:play', 17.0)])
 
+# TASK-341: user-j sj1 sees the portrait rotate prompt (TASK-338) on L2, on the route map and in the editor.
+# Built last so every earlier event keeps its uuid / client_ts.
+j2 = J1(['ui:rotate_prompt:L2', 'ui:rotate_prompt:map', 'ui:rotate_prompt:editor'])
+
 files = {
     'events-2026-11-19.jsonl': [  # old combined file: only lines whose path holds KEY count
         rec('2026-11-19T09:00:00.000Z', f'/remote_configs/v1/init?game_key={KEY}&interval_seconds=0',
@@ -261,7 +266,8 @@ files = {
     f'events-{KEY}-2026-11-22.jsonl': [  # TASK-314
         rec('2026-11-22T09:00:00.000Z', EV, i1),
         rec('2026-11-22T10:00:00.000Z', EV, j1),
-        rec('2026-11-22T15:00:00.000Z', EV, i2)],
+        rec('2026-11-22T15:00:00.000Z', EV, i2),
+        rec('2026-11-22T16:00:00.000Z', EV, j2)],  # TASK-341
     f'events-{OTHER}-2026-11-20.jsonl': [rec('2026-11-20T11:00:00.000Z', f'/v2/{OTHER}/events', g1)],
 }
 os.makedirs(D, exist_ok=True)

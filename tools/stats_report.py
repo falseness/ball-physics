@@ -14,6 +14,9 @@ Records without a body (GET / OPTIONS preflights) are counted as 'no_body_record
 TASK-285: uploads the relay cut off (record status 'truncated', never forwarded to GA) are counted as 'truncated' (total,
 test traffic included) and 'truncated_by_day' {day: n}, before any other check; their partial bodies are not read. Events are de-duplicated by event_uuid (an SDK retry can send a batch twice).
 
+TASK-341: ui:rotate_prompt:<rctx> (TASK-338, rctx L<srcId> | map | editor) is counted per user and context in
+users.<uid>.rotate_prompt {rctx: shows} (+ a 'Rotate prompt shows' line in report.md), never as a button.
+
 Writes DIR/report.json (compact) and DIR/report.md. Event ids: docs/telemetry.md.
 """
 import argparse, glob, json, os, re, statistics, sys
@@ -23,6 +26,7 @@ DAY = r'(\d{4}-\d{2}-\d{2})'
 LEVEL_RE = re.compile(r'^level:(\d+):(attempt|win|win_attempt|first_win|fail:offmap|restart|abandon|skip)$')
 LINES_RE = re.compile(r'^lines:(\d+):(place|delete|drag|reject_limit|used)$')
 UI_RE = re.compile(r'^ui:([a-z_]+):(L\d+|map)$')
+ROTATE_RE = re.compile(r'^ui:rotate_prompt:(L\d+|map|editor)$')  # TASK-341: TASK-338 rotate prompt shows, not a button
 SESSION_RE = re.compile(r'^session:(play_seconds|hide|levels_seen|play_total)$')  # TASK-314: + play_total (TASK-311)
 # TASK-314: rows of TASK-311 / TASK-313 read by the report
 END_RE = re.compile(r'^level:(\d+):end_seconds:(win|offmap|restart|abandon|skip)$')
@@ -225,7 +229,7 @@ def editor_event(ed, eid, val, elevels):
 
 def new_user():
     return {'first_seen': None, 'last_seen': None, 'inits': 0, 'builds': [], 'sessions': 0, 'session_list': [],
-            'levels_tried': [], 'levels': {}, 'buttons': {}, 'button_ctx': {}, 'play_seconds': 0,
+            'levels_tried': [], 'levels': {}, 'buttons': {}, 'button_ctx': {}, 'rotate_prompt': {}, 'play_seconds': 0,
             'session_seconds': 0, 'hides': 0, 'levels_seen_max': 0, 'totals': {},
             # TASK-314: play time (play_total, else milestones), sessions without session_end, JS errors, screen time
             'play_total_seconds': 0, 'play_total_source': {'play_total': 0, 'milestones': 0}, 'sessions_without_end': 0,
@@ -383,6 +387,10 @@ def build_report(root, key, since=None, until=None, include_test=False):
                         else:
                             ln[kind] += 1
                         continue
+                    m = ROTATE_RE.match(eid)
+                    if m:  # TASK-341: before UI_RE, never a button
+                        u['rotate_prompt'][m.group(1)] = u['rotate_prompt'].get(m.group(1), 0) + 1
+                        continue
                     m = UI_RE.match(eid)
                     if m:
                         u['buttons'][m.group(1)] = u['buttons'].get(m.group(1), 0) + 1
@@ -438,6 +446,7 @@ def build_report(root, key, since=None, until=None, include_test=False):
         u['levels'] = {k: u['levels'][k] for k in sorted(u['levels'], key=num)}
         u['levels_tried'] = [int(k) for k, lv in u['levels'].items() if lv['attempts'] > 0]
         u['buttons'] = dict(sorted(u['buttons'].items()))
+        u['rotate_prompt'] = dict(sorted(u['rotate_prompt'].items()))
         u['js_errors']['by_message'] = dict(sorted(u['js_errors']['by_message'].items()))
         u['js_errors']['by_kind'] = dict(sorted(u['js_errors']['by_kind'].items()))
         for lv in u['levels'].values():
@@ -836,6 +845,8 @@ def markdown(rep):
             o.append('')
         if u['buttons']:
             o += ['Buttons: ' + ', '.join(f"{b} {c}" for b, c in u['buttons'].items()), '']
+        if sum(u['rotate_prompt'].values()) > 0:  # TASK-341
+            o += ['Rotate prompt shows: ' + ', '.join(f"{c} {n}" for c, n in u['rotate_prompt'].items()), '']
     o += editor_markdown(rep.get('editor') or {'users': {}, 'levels': {}})
     o += first30_markdown(rep.get('first30') or first30_section([]))
     if rep.get('first60'):  # TASK-312
