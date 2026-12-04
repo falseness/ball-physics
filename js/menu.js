@@ -97,8 +97,9 @@ function drawMenuLayout(kind)
 // Leaves a centred THEME-font text state behind (levelCompleted() relies on it).
 function eclipse()
 {
+    let r = bgWindowRect()   // TASK-336: the whole window, so the margins dim with the field
     ctx.fillStyle = 'rgba(4,15,30,0.62)'
-    ctx.fillRect(0, 0, GAME_W, GAME_H)
+    ctx.fillRect(r.x, r.y, r.w, r.h)
     ctx.font = "30px " + THEME.fontStack
     ctx.textAlign = "center"
     ctx.textBaseline = "alphabetic"

@@ -249,7 +249,7 @@ function mapRender(g)
         platforms: 0, obstacles: 0, portals: 0, ball: null, slots: {} }
     // background, dimmed a little so the lamp and flags carry the light
     if (bgCanvas) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bgCanvas, 0, 0); g.restore() }
-    g.save(); g.fillStyle = 'rgba(2,8,18,0.32)'; g.fillRect(0, 0, GAME_W, GAME_H); g.restore()
+    { const r = bgWindowRect(); g.save(); g.fillStyle = 'rgba(2,8,18,0.32)'; g.fillRect(r.x, r.y, r.w, r.h); g.restore() }
     const nextSlot = Object.keys(assign).find(id => assign[id] === next)
     if (nextSlot)
     {
