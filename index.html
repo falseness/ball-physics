@@ -23,10 +23,34 @@
             margin:0;
             overflow:hidden;
         }
+        /* TASK-338 (port of grapnelninja's rotate prompt): a touch-first device held upright does not play.
+           The canvas is hidden and a full-window prompt on the game's navy asks to rotate the phone. Desktop
+           windows taller than wide (fine pointer, not a touch phone) are not blocked. */
+        #rotate-prompt { display: none; }
+        @media (pointer: coarse) and (orientation: portrait) {
+            #canvas { visibility: hidden; }
+            #rotate-prompt {
+                position: fixed; inset: 0; z-index: 2; display: flex;
+                align-items: center; justify-content: center;
+                box-sizing: border-box; padding: 32px; text-align: center;
+                background: #071a30; color: #e9f6ff; font: 24px/1.5 'Finger Paint', cursive, sans-serif;
+            }
+        }
+        /* The same for a phone that reports a fine pointer (html.touch-phone, isTouchFirstDevice below) */
+        @media (orientation: portrait) {
+            html.touch-phone #canvas { visibility: hidden; }
+            html.touch-phone #rotate-prompt {
+                position: fixed; inset: 0; z-index: 2; display: flex;
+                align-items: center; justify-content: center;
+                box-sizing: border-box; padding: 32px; text-align: center;
+                background: #071a30; color: #e9f6ff; font: 24px/1.5 'Finger Paint', cursive, sans-serif;
+            }
+        }
     </style>
 </head>
 <body>
     <canvas id = "canvas" width = "1280" height = "800"></canvas>
+    <div id = "rotate-prompt" role = "status">Rotate your phone to landscape to play. Your game is paused.</div>
     <script src = "platform/backends/local.js"></script>
     <script src = "platform.js"></script>
     <script src = "js/buildinfo.js"></script>
@@ -255,6 +279,8 @@
         }
         document.addEventListener('click', function(event)
         {
+            if (rotatePromptShown)
+                return // TASK-338: portrait phone, the rotate prompt covers the game
             if (suppressClick)
             {
                 suppressClick = false // the click that ends a player-line end drag does nothing
@@ -450,6 +476,8 @@
         // end (editable state) drags that end (select.js).
         document.addEventListener('mousedown', function(event)
         {
+            if (rotatePromptShown)
+                return // TASK-338
             if (editorMode)
                 return editorMouseDown(mouseCoords(event))
             suppressClick = false
@@ -460,6 +488,8 @@
         })
         document.addEventListener('mouseup', function(event)
         {
+            if (rotatePromptShown)
+                return // TASK-338
             if (editorMode)
                 return editorMouseUp(mouseCoords(event))
             if (endDrag && dragDrop(mouseCoords(event)))
@@ -467,6 +497,8 @@
         })
         document.addEventListener('mousemove', function(event)
         {
+            if (rotatePromptShown)
+                return // TASK-338
             if (editorMode)
             {
                 // primary button no longer down: the mouseup was lost (window lost focus, released
@@ -532,6 +564,8 @@
         canvas.addEventListener('touchstart', function(event)
         {
             event.preventDefault()
+            if (rotatePromptShown)
+                return void (touch = null) // TASK-338
             if (touch)
                 return // ignore extra fingers
             let t = event.changedTouches[0]
@@ -554,6 +588,8 @@
         canvas.addEventListener('touchmove', function(event)
         {
             event.preventDefault()
+            if (rotatePromptShown)
+                return void (touch = null) // TASK-338
             if (!touch)
                 return
             let t = findTouch(event.changedTouches)
@@ -568,6 +604,8 @@
         canvas.addEventListener('touchend', function(event)
         {
             event.preventDefault()
+            if (rotatePromptShown)
+                return void (touch = null) // TASK-338
             if (!touch)
                 return
             let t = findTouch(event.changedTouches)
@@ -610,6 +648,54 @@
                 editorCancelDrag()
             dragCancel() // an end drag is reverted
         }, {passive: false})
+        // TASK-338: no portrait play on phones (port of grapnelninja gameoptions.js isTouchFirstDevice /
+        // isViewRotated and its #rotate-prompt). A touch-first device: a coarse primary pointer, or touch points
+        // with a phone-sized screen (short side <= PHONE_SCREEN_MAX_CSS_PX; some in-app browsers and "Desktop site"
+        // report a fine pointer), marked html.touch-phone for the CSS. Held upright (innerWidth < innerHeight) the
+        // canvas is hidden and inert (CSS @media rules in <head>), every pointer handler ignores input, and a level
+        // being played opens the pause menu so the player comes back to it after rotating. Desktop windows taller
+        // than wide are not blocked (fitCanvas fills the top / bottom with the background).
+        const coarsePointerQuery = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null
+        const PHONE_SCREEN_MAX_CSS_PX = 600
+        const touchPhoneScreen = typeof navigator != 'undefined' && navigator.maxTouchPoints > 0 &&
+            typeof screen != 'undefined' && Math.min(screen.width, screen.height) <= PHONE_SCREEN_MAX_CSS_PX
+        if (touchPhoneScreen)
+            document.documentElement.classList.add('touch-phone')
+        function isTouchFirstDevice()
+        {
+            return !!(coarsePointerQuery && coarsePointerQuery.matches) || touchPhoneScreen
+        }
+        function isViewRotated()
+        {
+            return isTouchFirstDevice() && window.innerWidth < window.innerHeight
+        }
+        let rotatePromptShown = false
+        // On every resize (and once at the end of boot): show / hide the prompt state; one ui:rotate_prompt per show
+        function updateOrientation()
+        {
+            const rotated = isViewRotated()
+            canvas.inert = rotated
+            if (rotated == rotatePromptShown)
+                return
+            rotatePromptShown = rotated
+            if (!rotated)
+                return
+            // an unfinished press is dropped (an end drag is reverted, an editor drag cancelled)
+            touch = null
+            if (editorMode)
+                editorCancelDrag()
+            else
+                dragCancel()
+            if (!drawMap && !editorMode && !drawMenu && !levelCompletedWindow)
+            {
+                // a level on screen: the pause menu, as the HUD menu icon opens it
+                selectionClear()
+                drawMenu = true
+                drawMenuIcon = false
+                physics = false
+            }
+            TELEMETRY.rotatePrompt()
+        }
         function gamePhysics()
         {
             ball.physics()
@@ -915,6 +1001,8 @@
             await fontsReady
             TELEMETRY.loadMark('fonts')
             bootComplete = true
+            window.addEventListener('resize', updateOrientation) // TASK-338
+            updateOrientation()
             requestAnimationFrame(gameLoop)
         }
         // TASK-238: boot starts once DOMContentLoaded has finished (load:dom <= load:boot)

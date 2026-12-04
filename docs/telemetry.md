@@ -100,6 +100,7 @@ is opened from the level. Leaving an unwon attempt by opening the map, by 'next 
 | `ui:speed_off:<ctx>` | the HUD speed box switches back to 1x | - | TASK-192 |
 | `ui:editor_open:<ctx>` | the editor button, under 'restart' (pause menu or completion window; the small logo-frame editor button is gone, TASK-255; not in play-tests) | - | TASK-192 |
 | `ui:line_delete_bin:<ctx>` | the bin of a selected player line | - | TASK-192 |
+| `ui:rotate_prompt:<rctx>` | the portrait-phone rotate prompt is shown (a touch-first device: coarse primary pointer, or touch points with a screen short side <= 600 CSS px; window taller than wide), once per show, on every resize into portrait and at boot when the page opens in portrait; a level on screen gets the pause menu (no `ui:menu_open`). `<rctx>` = `L<srcId>`, `map`, or `editor` (editor and its play-tests); sent in every state, play-tests included. Covered by the `portrait_prompt` shoot scenario | - | TASK-338 |
 | `lines:<srcId>:place` | a player line is placed (second click / touch release) | the line's index in this attempt (1, 2, ...) | TASK-192 |
 | `lines:<srcId>:delete` | a player line is deleted with the bin (after `ui:line_delete_bin`) | - | TASK-192 |
 | `lines:<srcId>:drag` | a player line end is dragged and dropped | 1 = drop accepted, 0 = rejected (end put back) | TASK-192 |

@@ -826,6 +826,15 @@ const TELEMETRY = (function()
             if (uiActive())
                 ANALYTICS.design('ui:' + name + ':' + ctxSegment(), value)
         },
+        // TASK-338: the portrait-phone rotate prompt was shown (index.html updateOrientation): ui:rotate_prompt:<ctx>,
+        // ctx = editor (editor or play-test), map, or L<srcId>; sent in every state, once per show
+        rotatePrompt()
+        {
+            if (typeof ANALYTICS === 'undefined' || levels[thisLevel] === undefined)
+                return
+            const ctx = editorMode || playtestLevel ? 'editor' : ctxSegment()
+            ANALYTICS.design('ui:rotate_prompt:' + ctx)
+        },
         // line events (see the header); place() numbers the lines placed in the open attempt
         // l = the placed Line (TASK-311: geo; l.telemetryIdx = its place index for later drags)
         linePlaced(l)

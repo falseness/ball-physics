@@ -1838,7 +1838,7 @@ TELEMETRY_STEP_HOOK = None  # telemetry_ui / telemetry_editor: called with (page
 
 
 @contextlib.contextmanager
-def telemetry_page(page, errors, init=None, boot_timeout=15000, wait_boot=True, **ctx_options):
+def telemetry_page(page, errors, init=None, boot_timeout=15000, wait_boot=True, viewport=None, **ctx_options):
     # own context on a local http server; index.html with the GA SDK tag dropped and the none backend swapped in
     sys.path.insert(0, os.path.join(ROOT, 'tests', 'platform'))
     import test_analytics as ta
@@ -1857,7 +1857,7 @@ def telemetry_page(page, errors, init=None, boot_timeout=15000, wait_boot=True, 
     def buildinfo(route):
         resp = route.fetch()
         route.fulfill(response=resp, body=ta.stamp_build.stamped(resp.text(), TELEMETRY_BUILD))
-    ctx = page.context.browser.new_context(viewport=VIEWPORT, **ctx_options)
+    ctx = page.context.browser.new_context(viewport=viewport or VIEWPORT, **ctx_options)  # TASK-338: viewport
     try:
         if TELEMETRY_BACKEND == 'none':
             ctx.route('**/index.html', rewrite)
@@ -1994,6 +1994,7 @@ def telemetry_doc_ids():
             elif ':' in toks[0]:
                 ph = {'<srcId>': r'\d+',  # TASK-258: <ctx> new, <from> map
                       '<ctx>': r'(L\d+|map|new)', '<from>': '(menu|win|map)', '<h>': '[0-9a-f]{8}',
+                      '<rctx>': r'(L\d+|map|editor)',  # TASK-338: ui:rotate_prompt
                       '<code>': '[a-z0-9_]{1,64}',  # TASK-232; TASK-234 <code>
                       # TASK-241: first-30 rows (load: / ctx: / f30:)
                       '<k>': '(new|ret)', '<step>': '(' + '|'.join(F30_STEPS + ['none']) + ')',
@@ -2021,6 +2022,11 @@ def gaps_row(r):
     return r['row'].startswith('`error:js') or (r['kind'] == 'facade' and r['fn'] == 'addErrorEvent')
 
 
+def rotate_row(r):
+    # TASK-338: ui:rotate_prompt needs a portrait phone context: covered by the portrait_prompt log only
+    return r['row'].startswith('`ui:rotate_prompt')
+
+
 def telemetry_coverage(logs, editor=False, first30=False):
     # TASK-232: editor: rows are covered by telemetry_editor's own log (editor=True), all other rows by levels + ui
     # TASK-236: editor=None = every catalogue row (editor:/edit: included) against all the logs given
@@ -2030,6 +2036,8 @@ def telemetry_coverage(logs, editor=False, first30=False):
     # TASK-311: JS-error rows only against a run with the telemetry_gaps log (injected errors)
     if 'telemetry_gaps' not in logs:
         rows = [r for r in rows if not gaps_row(r)]
+    if 'portrait_prompt' not in logs:
+        rows = [r for r in rows if not rotate_row(r)]
     rows = [r for r in rows if first30_row(r) or editor is None or r['row'].startswith(('`editor:', '`edit:')) == editor]
     out = []
     for r in rows:
@@ -5540,8 +5548,128 @@ def sc_telemetry_screens(page, info):
         raise RuntimeError('telemetry coverage: uncovered %s (coverage.json)' % cov['uncovered'])
 
 
+# TASK-338: portrait phones get the rotate prompt (index.html updateOrientation, port of grapnelninja's #rotate-prompt).
+# Phone context (has_touch + is_mobile, none telemetry backend as telemetry_ui): boots in portrait 390x844 (prompt, canvas
+# hidden + inert, the level on screen paused, taps at the resume button and on the field do nothing), landscape 844x390
+# (prompt hidden, pause menu shown; resume, a tap-tap line starts the run), portrait again during the run (pause menu
+# again), landscape, route map, portrait (ctx map, no pause menu). Every show sends exactly one ui:rotate_prompt:<rctx>.
+# A desktop context 800x1200 (no touch) gets no prompt and places a line with the mouse.
+# Writes portrait.json, portrait.png, landscape.png, desktop_tall.json, desktop_tall.png, telemetry.json.
+ROTATE_TEXT = 'Rotate your phone to landscape to play. Your game is paused.'
+ROTATE_STATE_JS = """() => { const el = document.getElementById('rotate-prompt'), cs = getComputedStyle(el),
+    cc = getComputedStyle(canvas), r = el.getBoundingClientRect();
+    return {inner: [innerWidth, innerHeight], touchFirst: isTouchFirstDevice(), rotated: isViewRotated(),
+        touchPhoneClass: document.documentElement.classList.contains('touch-phone'),
+        coarse: matchMedia('(pointer: coarse)').matches, shown: rotatePromptShown,
+        promptDisplay: cs.display, promptVisible: cs.display != 'none' && cs.visibility == 'visible' && r.width > 0 && r.height > 0,
+        promptRect: [r.x, r.y, r.width, r.height], promptText: el.textContent, promptBg: cs.backgroundColor,
+        canvasVisibility: cc.visibility, canvasInert: !!canvas.inert,
+        drawMenu, drawMap, physics, levelStarted, line: !!line, linesK,
+        playerLines: lines.filter(l => l.type == 'player').length, srcId: levels[thisLevel].srcId} }"""
+ROTATE_LOG_JS = "() => ANALYTICS.debugLog.filter(e => e.fn == 'addDesignEvent' && /^ui:/.test(String(e.args[0]))).map(e => e.args[0])"
+
+
+def sc_portrait_prompt(page, info):
+    errors = []
+    out = {'steps': []}
+    portrait, landscape = {'width': 390, 'height': 844}, {'width': 844, 'height': 390}
+
+    def snap(p, name):
+        frames(p, 3)
+        st = p.evaluate(ROTATE_STATE_JS)
+        st['step'] = name
+        st['rotateEvents'] = [e for e in p.evaluate(ROTATE_LOG_JS) if e.startswith('ui:rotate_prompt')]
+        out['steps'].append(st)
+        return st
+
+    def tap(p, x, y):
+        p.touchscreen.tap(*to_client(p, x, y))
+        frames(p, 2)
+
+    checks = {}
+    with telemetry_page(page, errors, viewport=portrait, has_touch=True, is_mobile=True) as p:
+        boot = snap(p, 'boot portrait 390x844')
+        checks['bootPrompt'] = (boot['promptVisible'] and boot['promptText'] == ROTATE_TEXT and boot['canvasVisibility'] == 'hidden'
+                                and boot['canvasInert'] and boot['drawMenu'] and boot['touchFirst'])
+        # taps while portrait: the resume button (would close the menu) and a field point (would start a line)
+        tap(p, *p.evaluate(PAUSE_RESUME_JS))
+        tap(p, *LINE_X[0])
+        t = snap(p, 'portrait taps (resume button, field)')
+        checks['portraitTapsIgnored'] = t['drawMenu'] and not t['line'] and t['linesK'] == 0 and t['playerLines'] == 0
+        p.set_viewport_size(landscape)
+        ls = snap(p, 'landscape 844x390')
+        checks['landscapeMenu'] = (not ls['promptVisible'] and ls['canvasVisibility'] == 'visible' and not ls['canvasInert']
+                                   and ls['drawMenu'] and not ls['rotated'])
+        p.screenshot(path=os.path.join(OUT_DIR, 'landscape.png'))
+        tap(p, *p.evaluate(PAUSE_RESUME_JS))
+        tap(p, *LINE_X[0])
+        tap(p, *LINE_X[1])
+        run = snap(p, 'landscape: resume + tap-tap line (run started)')
+        checks['landscapePlays'] = not run['drawMenu'] and run['playerLines'] == 1 and run['levelStarted'] and run['physics']
+        p.set_viewport_size(portrait)
+        pr = snap(p, 'portrait during the run')
+        checks['runPaused'] = (pr['promptVisible'] and pr['promptText'] == ROTATE_TEXT and pr['canvasVisibility'] == 'hidden'
+                               and pr['canvasInert'] and pr['drawMenu'] and not pr['physics'] and pr['levelStarted'])
+        p.screenshot(path=os.path.join(OUT_DIR, 'portrait.png'))
+        tap(p, *p.evaluate(PAUSE_RESUME_JS))
+        t2 = snap(p, 'portrait tap on resume during the run')
+        checks['portraitTapIgnored2'] = t2['drawMenu'] and not t2['physics']
+        p.set_viewport_size(landscape)
+        snap(p, 'landscape again')
+        click(p, *p.evaluate(LEVELS_BUTTON_JS))  # the pause menu is still open: 'Levels' -> route map
+        p.set_viewport_size(portrait)
+        mp = snap(p, 'portrait on the route map')
+        checks['mapPrompt'] = mp['promptVisible'] and mp['drawMap'] and not mp['drawMenu']
+        p.set_viewport_size(landscape)
+        snap(p, 'landscape on the route map')
+        log = p.evaluate(FULL_LOG_JS)
+        build = p.evaluate("ANALYTICS_BACKEND.backendId") , p.evaluate("typeof BUILD_CONFIG === 'object' ? BUILD_CONFIG.build : null")
+        analytics_build = p.evaluate("analyticsBuild()")
+    TELEMETRY_LOGS['portrait_prompt'] = log
+    shows = sum(1 for a, b in zip(out['steps'], out['steps'][1:]) if b['shown'] and not a['shown']) + bool(out['steps'][0]['shown'])
+    rot = [e for e in log if e[0] == 'addDesignEvent' and str(e[1]).startswith('ui:rotate_prompt')]
+    tel = {'backend': build[0], 'build': analytics_build, 'testBuild': analytics_build.startswith('test-'),
+           'promptShows': shows, 'rotatePromptEvents': rot, 'count': len(rot),
+           'expected': ['ui:rotate_prompt:L1', 'ui:rotate_prompt:L1', 'ui:rotate_prompt:map'],
+           'menuOpenEvents': [e[1] for e in log if e[0] == 'addDesignEvent' and str(e[1]).startswith('ui:menu_open')],
+           'idsGaValid': all(ga_design_id_ok(e[1]) for e in rot)}
+    tel['pass'] = bool(tel['count'] == shows == 3 and [e[1] for e in rot] == tel['expected'] and tel['testBuild']
+                       and tel['idsGaValid'] and not tel['menuOpenEvents'])
+    out['checks'] = checks
+    out['errors'] = errors
+    out['pass'] = bool(all(checks.values()) and not errors)
+
+    # desktop window taller than wide: no prompt, plays
+    derr = []
+    ctx = page.context.browser.new_context(viewport={'width': 800, 'height': 1200})
+    try:
+        d = ctx.new_page()
+        d.on('console', lambda m: derr.append(m.text) if m.type == 'error' else None)
+        d.on('pageerror', lambda e: derr.append(str(e)))
+        d.goto(URL)
+        d.wait_for_function(BOOT_JS)
+        before = d.evaluate(ROTATE_STATE_JS)
+        st = draw_seg(d, LINE_X)
+        frames(d, 3)
+        after = d.evaluate(ROTATE_STATE_JS)
+        d.screenshot(path=os.path.join(OUT_DIR, 'desktop_tall.png'))
+    finally:
+        ga_close.close_context(ctx)
+    desk = {'viewport': [800, 1200], 'before': before, 'after': after, 'placed': st['player'], 'errors': derr}
+    desk['pass'] = bool(not before['promptVisible'] and before['promptDisplay'] == 'none' and not before['touchFirst']
+                        and before['canvasVisibility'] == 'visible' and not before['canvasInert'] and not before['drawMenu']
+                        and after['playerLines'] == 1 and not after['promptVisible'] and not derr)
+    for name, data in (('portrait.json', out), ('telemetry.json', tel), ('desktop_tall.json', desk)):
+        with open(os.path.join(OUT_DIR, name), 'w') as f:
+            json.dump(data, f, separators=(',', ':'))
+    info['portrait'] = {'pass': out['pass'], 'checks': checks, 'telemetry': tel['pass'], 'desktopTall': desk['pass']}
+    if not (out['pass'] and tel['pass'] and desk['pass']):
+        raise RuntimeError('portrait_prompt failed: %s' % json.dumps(info['portrait']))
+
+
 SCENARIOS = {
     'start': sc_start,
+    'portrait_prompt': sc_portrait_prompt,  # TASK-338
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
     'drawing': sc_drawing,
     'placed': sc_placed,
