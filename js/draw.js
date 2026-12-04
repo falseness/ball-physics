@@ -3,7 +3,7 @@
 // offscreen canvas at the main canvas' backing resolution by buildBackground() (again
 // only when that backing size changes), then blitted 1:1 every frame by draw().
 // Purely visual: no gameplay values.
-let bgCanvas = null
+let bgCanvas = null, bgKey = ''   // bgKey: VIEW.key the layer was built for
 window.bgBuildCount = 0
 function bgRng(seed)
 {
@@ -18,8 +18,8 @@ function buildBackground()
     bgCanvas.height = canvas.height
     let g = bgCanvas.getContext('2d')
     // paint in logical GAME_W x GAME_H units at backing resolution
-    let k = canvas.width / GAME_W
-    g.setTransform(k, 0, 0, k, 0, 0)
+    g.setTransform(VIEW.k, 0, 0, VIEW.k, VIEW.ox, VIEW.oy)
+    bgKey = VIEW.key
     let R = bgRng(6161)
 
     // diagonal navy gradient + ~40 soft radial exposure blotches (seeded)
@@ -132,9 +132,10 @@ function drawStartMarker(x, y)
 }
 function draw()
 {
-    if (!bgCanvas || bgCanvas.width != canvas.width || bgCanvas.height != canvas.height)
+    if (!bgCanvas || bgKey != VIEW.key)
         buildBackground()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)   // TASK-335: the margins outside the field are not painted yet
     ctx.drawImage(bgCanvas, 0, 0)
     applyViewTransform()
     if (drawMap && !editorMode)

@@ -6,7 +6,7 @@ box of all lines (padded by --pad px for glow/hatching).
 Usage: python3 tests/visual/stability.py --task TASK-NNN [--scenario placed] [--delay 300] [--pad 0]
                                           [--dpr 1] [--viewport 1280x800] [--out stability.json]
 Writes artifacts/TASK-NNN/<out> {scenario, physics, delayMs, k, box:[x0,y0,x1,y1], boxPixels, diffPixels}.
-The box is computed in logical game coordinates and scaled by k = canvas.width / GAME_W
+The box is computed in logical game coordinates and scaled by k = VIEW.k (plus the VIEW.ox/oy field offset)
 to backing-store pixels (the canvas backing store follows CSS size x devicePixelRatio).
 Exit 0 only if diffPixels == 0 and no console/page errors.
 """
@@ -26,9 +26,9 @@ CAPTURE_JS = """async ([delay, pad]) => {
     x0 = Math.min(x0, l.posX, l.posX2); y0 = Math.min(y0, l.posY, l.posY2)
     x1 = Math.max(x1, l.posX, l.posX2); y1 = Math.max(y1, l.posY, l.posY2)
   }
-  const k = canvas.width / GAME_W
-  x0 = Math.max(0, Math.floor((x0 - pad) * k)); y0 = Math.max(0, Math.floor((y0 - pad) * k))
-  x1 = Math.min(canvas.width, Math.ceil((x1 + pad) * k)); y1 = Math.min(canvas.height, Math.ceil((y1 + pad) * k))
+  const k = VIEW.k, ox = VIEW.ox, oy = VIEW.oy  // TASK-335: field offset inside the full-window canvas
+  x0 = Math.max(0, Math.floor(ox + (x0 - pad) * k)); y0 = Math.max(0, Math.floor(oy + (y0 - pad) * k))
+  x1 = Math.min(canvas.width, Math.ceil(ox + (x1 + pad) * k)); y1 = Math.min(canvas.height, Math.ceil(oy + (y1 + pad) * k))
   const grab = () => new Promise(r => requestAnimationFrame(() => r(ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data)))
   const a = await grab()
   await new Promise(r => setTimeout(r, delay))

@@ -307,13 +307,13 @@ function mapDraw()
 {
     // TASK-264: the font state is part of the key, so a layer drawn before Finger Paint was ready is rebuilt once it is
     const font = !document.fonts || document.fonts.check(MAP_FLAG_FONT + 'px ' + THEME.fontStack) ? 'f' : '-'
-    const key = canvas.width + 'x' + canvas.height + ':' + font + ':' + levels.map(l => l.unlock == 2 ? 1 : 0).join('')
+    const key = VIEW.key + ':' + font + ':' + levels.map(l => l.unlock == 2 ? 1 : 0).join('')
     if (!mapCanvas || key !== mapKey)
     {
         if (!mapCanvas) mapCanvas = document.createElement('canvas')
         mapCanvas.width = canvas.width; mapCanvas.height = canvas.height
-        const g = mapCanvas.getContext('2d'), k = canvas.width / GAME_W
-        g.setTransform(k, 0, 0, k, 0, 0)
+        const g = mapCanvas.getContext('2d')
+        g.setTransform(VIEW.k, 0, 0, VIEW.k, VIEW.ox, VIEW.oy)
         const stats = mapRender(g)
         stats.builds = ((window.mapState && window.mapState.builds) || 0) + 1
         window.mapState = stats

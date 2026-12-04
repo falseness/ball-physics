@@ -15,7 +15,7 @@ const logoCache = {canvas: null, key: '', builds: 0, x: 0, y: 0, w: 0, h: 0, sca
 // (x, y, w, h) = the menuLayout() logo box in logical coords
 function drawLogo(x, y, w, h)
 {
-    const s = Math.min(w / (LOGO_W + 2 * LOGO_PAD), h / LOGO_H), k = canvas.width / GAME_W
+    const s = Math.min(w / (LOGO_W + 2 * LOGO_PAD), h / LOGO_H), k = VIEW.k
     const fontOk = !document.fonts || document.fonts.check('60px ' + THEME.fontStack)
     const key = [w, h, k, fontOk].join('|')
     logoCache.x = x; logoCache.y = y

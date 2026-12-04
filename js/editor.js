@@ -553,7 +553,7 @@ function editorMouseDown(coords)
         editor.drag.json0 = editorLevelToJSON(editor.level) // TASK-232: the copy at pick-up (editorMouseUp)
 }
 
-// Pointer input in the letterbox bars maps to logical coords outside the field; every point the
+// Pointer input in the window margins maps to logical coords outside the field; every point the
 // editor stores from the pointer is clamped to 0..EDITOR_FIELD.w x 0..EDITOR_FIELD.h, so its own
 // export always passes editorLevelFromData
 function editorClampToField(x, y)

@@ -4,8 +4,8 @@
 Opens index.html via file:// in a Chromium viewport (default 1280x800, see
 --viewport) and runs named scenarios. Each scenario starts from a fresh page load.
 Scenario coordinates are logical game coordinates (GAME_W x GAME_H = 1280x800);
-click()/move() convert them to client coordinates through the letterboxed
-canvas' getBoundingClientRect(), so every scenario runs unchanged at any
+click()/move() convert them to client coordinates through the page's own
+logicalToClient() (full-window canvas, VIEW offset), so every scenario runs unchanged at any
 viewport (identity at 1280x800).
 
 Usage:
@@ -50,8 +50,8 @@ def frames(page, n=2):
     page.evaluate("n => new Promise(r => { const f = k => k <= 0 ? r() : requestAnimationFrame(() => f(k - 1)); f(n) })", n)
 
 
-TO_CLIENT_JS = """([x, y]) => { const r = canvas.getBoundingClientRect();
-    return [Math.round(r.left + x * r.width / GAME_W), Math.round(r.top + y * r.height / GAME_H)] }"""
+# TASK-335: the page's own logicalToClient (js/newline.js) maps through the full-window canvas and VIEW
+TO_CLIENT_JS = """([x, y]) => logicalToClient(x, y).map(Math.round)"""
 
 
 def to_client(page, x, y):
@@ -438,13 +438,14 @@ def sc_removed_levels_saved(page, info):
 
 
 def sc_resized(page, info):
-    # Start screen, then grow the window; fitCanvas() re-fits the letterboxed canvas.
+    # Start screen, then grow the window; fitCanvas() re-fits the full-window canvas and VIEW.
     frames(page)
     page.set_viewport_size({'width': 1600, 'height': 1000})
     frames(page, 3)
     info['viewport'] = [1600, 1000]
+    # TASK-335: the canvas covers the window; the field rect is read through the page's logicalToClient
     info['canvasRect'] = page.evaluate(
-        "() => { const r = canvas.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }")
+        "() => { const a = logicalToClient(0, 0), b = logicalToClient(GAME_W, GAME_H); return [a[0], a[1], b[0] - a[0], b[1] - a[1]] }")
 
 
 def sc_editor(page, info):
@@ -4030,12 +4031,13 @@ FIT_HOOK_JS = r"""() => {
         if ((this === ctx || onMap || onLogo) && window.__fitOn) {
             const names = (new Error().stack || '').split('\n').slice(1)
                 .map(l => (l.match(/at (?:Object\.|window\.)?([\w$.]+) \(/) || [])[1]).filter(n => n && !skip.test(n))
-            const m = this.measureText(t), T = this.getTransform(), k = canvas.width / GAME_W
+            const m = this.measureText(t), T = this.getTransform(), k = VIEW.k
             const al = this.textAlign, w = m.width
             const lx = al == 'center' ? x - w / 2 : (al == 'right' || al == 'end') ? x - w : x
             const ix0 = Math.min(lx, x - m.actualBoundingBoxLeft), ix1 = Math.max(lx + w, x + m.actualBoundingBoxRight)
             const iy0 = y - m.actualBoundingBoxAscent, iy1 = y + m.actualBoundingBoxDescent
-            const ox = onLogo ? logoCache.x : 0, oy = onLogo ? logoCache.y : 0
+            // TASK-335: ctx and the map layer carry the VIEW offset in T; the logo cache canvas does not
+            const ox = onLogo ? logoCache.x : -VIEW.ox / k, oy = onLogo ? logoCache.y : -VIEW.oy / k
             const pts = [[ix0, iy0], [ix1, iy0], [ix1, iy1], [ix0, iy1]].map(([u, v]) =>
                 [ox + (T.a * u + T.c * v + T.e) / k, oy + (T.b * u + T.d * v + T.f) / k])
             const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
@@ -4445,7 +4447,7 @@ def sc_hud_linesk(page, info):
     from PIL import Image, ImageChops
     import io
     dpr = page.evaluate("devicePixelRatio")
-    if page.evaluate("canvas.getBoundingClientRect().width") != 1280 or dpr != 1:
+    if page.evaluate("logicalToClient(GAME_W, 0)[0] - logicalToClient(0, 0)[0]") != 1280 or dpr != 1:
         raise RuntimeError('hud_linesk needs the 1280x800 viewport at dpr 1')
     out = {'cases': [], 'pass': True}
     for mode in ('game', 'playtest'):

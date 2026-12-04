@@ -1,7 +1,7 @@
 'use strict'
 // Fixed logical game resolution: all game/drawing coordinates are GAME_W x GAME_H.
-// fitCanvas() (index.html) letterbox-scales the canvas to the window with CSS and sizes
-// its backing store to the on-screen size x devicePixelRatio (drawing uses a k transform).
+// fitCanvas() (index.html) makes the canvas cover the window and fits the field into it
+// uniformly, centred (VIEW = {k, ox, oy}); the backing store is the window size x devicePixelRatio.
 const GAME_W = 1280, GAME_H = 800
 // Visual theme tokens for the "61 Noir" style (engineering pad glowing on navy).
 // Loaded before every other game script; purely visual, no gameplay values here.
@@ -21,6 +21,6 @@ const THEME = Object.freeze({
     fontStack: '"Finger Paint", cursive'
 })
 window.THEME = THEME
-// Page background behind the canvas (fills the letterbox bars around the scaled canvas).
+// Page background behind the canvas (shows through the canvas margins outside the field).
 document.documentElement.style.background = THEME.bg[2]
 if (document.body) document.body.style.background = THEME.bg[2]

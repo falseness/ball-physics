@@ -1,8 +1,17 @@
-// client (CSS) pixels -> logical GAME_W x GAME_H coordinates of the letterboxed canvas
+// client (CSS) pixels -> logical GAME_W x GAME_H coordinates (TASK-335: the canvas covers the window,
+// the field sits at the backing-px offset VIEW.ox/oy with VIEW.k backing px per logical px)
 function clientToLogical(clientX, clientY)
 {
     let rect = canvas.getBoundingClientRect()
-    return [(clientX - rect.left) * GAME_W / rect.width, (clientY - rect.top) * GAME_H / rect.height]
+    let bx = (clientX - rect.left) * canvas.width / rect.width, by = (clientY - rect.top) * canvas.height / rect.height
+    return [(bx - VIEW.ox) / VIEW.k, (by - VIEW.oy) / VIEW.k]
+}
+// logical GAME_W x GAME_H coordinates -> client (CSS) pixels (inverse of clientToLogical)
+function logicalToClient(x, y)
+{
+    let rect = canvas.getBoundingClientRect()
+    return [rect.left + (VIEW.ox + x * VIEW.k) * rect.width / canvas.width,
+        rect.top + (VIEW.oy + y * VIEW.k) * rect.height / canvas.height]
 }
 // MouseEvent or Touch (both carry clientX/clientY)
 function mouseCoords(event)

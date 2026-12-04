@@ -65,31 +65,37 @@
         canvas.height = GAME_H
         // Largest backing-store width; bigger CSS-size x DPR products are scaled down proportionally
         const MAX_BACKING_W = 4096
-        // Letterbox: scale the fixed GAME_W x GAME_H canvas uniformly to fit the window, centred.
-        // The backing store follows the on-screen size x devicePixelRatio (sharp on HiDPI and
-        // when scaled up); drawing code stays in logical GAME_W x GAME_H coordinates via
-        // applyViewTransform().
+        // TASK-335: the canvas covers the whole window; the fixed GAME_W x GAME_H field is scaled
+        // uniformly to fit the window and centred in it. VIEW = backing px per logical px (k) and the
+        // backing-px offset of the field's top-left corner (ox, oy). The backing store follows the
+        // on-screen size x devicePixelRatio (sharp on HiDPI and when scaled up, capped at
+        // MAX_BACKING_W); drawing code stays in logical GAME_W x GAME_H coordinates via
+        // applyViewTransform(). VIEW.key changes whenever any of these change (layer caches use it).
+        const VIEW = {k: 1, ox: 0, oy: 0, key: ''}
         function fitCanvas()
         {
-            let s = Math.min(window.innerWidth / GAME_W, window.innerHeight / GAME_H)
-            let w = GAME_W * s, h = GAME_H * s
-            canvas.style.width = w + 'px'
-            canvas.style.height = h + 'px'
-            canvas.style.left = (window.innerWidth - w) / 2 + 'px'
-            canvas.style.top = (window.innerHeight - h) / 2 + 'px'
-            let k = Math.min(s * (window.devicePixelRatio || 1), MAX_BACKING_W / GAME_W)
-            let bw = Math.round(GAME_W * k), bh = Math.round(GAME_H * k)
+            let W = window.innerWidth, H = window.innerHeight
+            let s = Math.min(W / GAME_W, H / GAME_H)
+            canvas.style.left = '0px'
+            canvas.style.top = '0px'
+            canvas.style.width = W + 'px'
+            canvas.style.height = H + 'px'
+            let b = Math.min(window.devicePixelRatio || 1, MAX_BACKING_W / W)
+            let bw = Math.max(1, Math.round(W * b)), bh = Math.max(1, Math.round(H * b))
             if (canvas.width != bw || canvas.height != bh)
             {
                 canvas.width = bw
                 canvas.height = bh
             }
+            VIEW.k = s * b
+            VIEW.ox = Math.round((bw - GAME_W * VIEW.k) / 2)
+            VIEW.oy = Math.round((bh - GAME_H * VIEW.k) / 2)
+            VIEW.key = [bw, bh, VIEW.k, VIEW.ox, VIEW.oy].join(',')
         }
         // logical GAME_W x GAME_H -> backing-store pixels
         function applyViewTransform()
         {
-            let k = canvas.width / GAME_W
-            ctx.setTransform(k, 0, 0, k, 0, 0)
+            ctx.setTransform(VIEW.k, 0, 0, VIEW.k, VIEW.ox, VIEW.oy)
         }
         // Re-fit when the device pixel ratio changes (zoom, moving to another monitor)
         function watchDevicePixelRatio()
