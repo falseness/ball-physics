@@ -86,6 +86,16 @@ for i, sh in enumerate(shard_sc):
         out.append('  telemetry_screens checks: ' + ' '.join(f'{k}={v}' for k, v in ck.items()))
         chk(sj.get('pass') is True and ck and all(ck.values()),
             f'telemetry_screens (shoot_s{i}/screens.json pass={sj.get("pass")} checks {sum(map(bool, ck.values()))}/{len(ck)})')
+# TASK-339: viewport coverage (shoot scenario viewports: viewports/viewports.json canvas / margins / menu per window size)
+for i, sh in enumerate(shard_sc):
+    if 'viewports' in sh:
+        vj = {}
+        try: vj = json.load(open(f'{D}/shoot_s{i}/viewports/viewports.json'))
+        except Exception: pass
+        vs = {k: v for k, v in vj.items() if k != 'pass'}
+        out.append('  viewports: ' + ' '.join(f'{k}=' + '/'.join(str(v.get(c, {}).get('pass')) for c in ('canvas', 'margins', 'menu')) for k, v in vs.items()))
+        chk(vj.get('pass') is True and len(vs) == 6 and all(v.get('pass') is True for v in vs.values()),
+            f'viewports (shoot_s{i}/viewports/viewports.json pass={vj.get("pass")} sizes {sum(v.get("pass") is True for v in vs.values())}/{len(vs)})')
 wins = sorted([k for k, v in lv.items() if k not in LIMIT_LEVELS and v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
 lims = sorted([k for k, v in lv.items() if k in LIMIT_LEVELS and v['errors'] == 0 and lim.get(k, {}).get('pass') is True])
 out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins)

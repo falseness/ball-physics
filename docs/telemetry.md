@@ -342,6 +342,13 @@ field / letterbox), `menu` (pause menu open), `hud_menu`, `hud_play`, `hud_resta
 `line`, `ball`, `flag` (bounding box of the flag), `field` (anything else on the field). `<gx>_<gy>` = `floor(x / 40)` _
 `floor(y / 40)` on the logical 1280x800 field, clamped to 0..31 / 0..19.
 
+Hover / press with the full-window canvas (TASK-335..339): pointer events in the window margins (outside the scaled
+field) reach the canvas and give logical coordinates outside 0..1280 / 0..800, so their `<target>` / `<htarget>` is
+`other` (`map` while the route map is open, its check comes first) and the cell is clamped to the border cells (`0` / `31`, `0` / `19`); `mouseCoords` subtracts the field offset
+`VIEW.ox/oy`, so field targets are the same at every window size. While the portrait rotate prompt is shown (TASK-338)
+the capture listeners still record presses and the pointer, but the game state behind the prompt decides the target:
+a level shows the pause menu, so `<htarget>` is `menu` (telemetry_first60 visitor F, 600x900 touch context).
+
 Order at t0: `load:html` .. `load:resources`, `load:nav`, `ctx:input`, `embed`, `platform`, `vw`, `visitor`. A press: `f60:press`
 first (capture phase), then the steps it causes (`first_press`, `point1`, ...). Hide inside the window: `leave`,
 `leave_step`, `hidden`. A beat (moved, idle, visible, step, hover) at 60 s comes before `end`. A run's end: the step it causes (`win`, `offmap`, `restart`)

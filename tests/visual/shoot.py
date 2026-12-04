@@ -5667,9 +5667,130 @@ def sc_portrait_prompt(page, info):
         raise RuntimeError('portrait_prompt failed: %s' % json.dumps(info['portrait']))
 
 
+# TASK-339: viewport coverage after TASK-335..338 (full-window canvas, margins painted, centred menu block, rotate prompt).
+# One fresh page per window size (desktop context, dpr 1): game screen (level 1 on boot), pause menu, route map
+# ('Levels'), each screenshotted to <out>/viewports/<WxH>_<screen>.png. Checks per viewport:
+#   canvas: canvas CSS rect = [0, 0, innerWidth, innerHeight], backing = window, no page scroll, no rotate prompt;
+#   margins (TASK-336): every margin strip outside the field (VIEW ox/oy) of every screenshot shows the engineering
+#     grid (detrended column/row profile peaks): major lines at the 40.5/30.5 + 80n logical phase (>= 2 when the strip holds 2, else >= 1), >= 2 minor
+#     (16n) lines, stddev > 0 (not a flat colour); a viewport with no margins (exact 16:10) has nothing to check;
+#   menu (TASK-337): layout_check(menuLayout('pause')) in logical px, and on screen (logicalToClient) the tab top ..
+#     panel bottom block has |gapTop - gapBottom| <= k + 0.5 (1 logical px) and its x centre within 1 px of innerWidth / 2.
+# Writes <out>/viewports/viewports.json (per viewport pass/fail of the three checks).
+VIEWPORT_SIZES = [(1920, 1080), (2560, 1080), (1366, 768), (1280, 1024), (1024, 768), (844, 390)]
+VIEWPORT_CANVAS_JS = """() => { const r = canvas.getBoundingClientRect(), pr = document.getElementById('rotate-prompt');
+    return {inner: [innerWidth, innerHeight], rect: [r.left, r.top, r.width, r.height], backing: [canvas.width, canvas.height],
+        scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], dpr: devicePixelRatio,
+        view: {k: VIEW.k, ox: VIEW.ox, oy: VIEW.oy}, rotatePrompt: getComputedStyle(pr).display != 'none',
+        canvasVisibility: getComputedStyle(canvas).visibility, drawMenu, drawMap} }"""
+VIEWPORT_MENU_JS = """() => { const L = menuLayout('pause'), P = L.panel, t = logicalToClient(P[0], L.tab[1]),
+    b = logicalToClient(P[0] + P[2], P[1] + P[3]);
+    return {layout: L, clientTop: t[1], clientBottom: b[1], clientLeft: t[0], clientRight: b[0], inner: [innerWidth, innerHeight]} }"""
+
+
+def margin_strips(png, view):
+    """TASK-336 margin check on one screenshot (dpr 1: backing px = screenshot px)."""
+    import numpy as np
+    from PIL import Image
+    k, ox, oy = view['k'], view['ox'], view['oy']
+    a = np.asarray(Image.open(png).convert('L'), dtype=float)
+    fw, fh = round(1280 * k), round(800 * k)
+    strips = []
+    if ox > 0:
+        strips += [('left', a[:, :ox], 0), ('right', a[:, ox + fw:], ox + fw)]
+    if oy > 0:
+        strips += [('top', a[:oy, :], 0), ('bottom', a[oy + fh:, :], oy + fh)]
+    res = {}
+    for name, s, off in strips:
+        vertical = name in ('left', 'right')
+        prof = s.mean(axis=0) if vertical else s.mean(axis=1)
+        # detrended (running median of 7) so the vignette / pause eclipse slope does not hide lines; a peak stands
+        # > max(0.5, 4 * MAD) above it (dimmed minor lines under the pause eclipse are ~+0.8 grey levels, grain ~0.1)
+        pad = np.pad(prof, 3, mode='edge')
+        res_ = prof - np.array([np.median(pad[i:i + 7]) for i in range(len(prof))])
+        thr = max(0.5, 4 * float(np.median(np.abs(res_))))
+        peaks = [i for i in range(1, len(prof) - 1) if prof[i] >= prof[i - 1] and prof[i] > prof[i + 1] and res_[i] > thr]
+        base, o = (40.5, ox) if vertical else (30.5, oy)
+        majors = [m for m in (round(o + (base + 80 * n) * k) - off for n in range(-60, 60)) if 0 <= m < len(prof)]
+        hit = sorted({m for m in majors for p in peaks if abs(p - m) <= 2})
+        minors = [m for m in (round(o + (base + 16 * n) * k) - off for n in range(-300, 300)) if 0 <= m < len(prof)]
+        mhit = sorted({m for m in minors for p in peaks if abs(p - m) <= 1})
+        std = float(s.std())
+        good = len(hit) >= max(1, min(2, len(majors))) and len(mhit) >= 2 and std > 0
+        res[name] = {'px': list(s.shape), 'stddev': round(std, 2), 'peakThreshold': round(thr, 2), 'expectedMajors': len(majors),
+                     'majorPeaks': len(hit), 'expectedMinors': len(minors), 'minorPeaks': len(mhit), 'pass': bool(good)}
+    return {'strips': res, 'pass': all(r['pass'] for r in res.values())}
+
+
+def sc_viewports(page, info):
+    vdir = os.path.join(OUT_DIR, 'viewports')
+    os.makedirs(vdir, exist_ok=True)
+    out = {}
+    for w, h in VIEWPORT_SIZES:
+        tag = '%dx%d' % (w, h)
+        errs = []
+        r = {'viewport': [w, h]}
+        p = page.context.browser.new_page(viewport={'width': w, 'height': h}, device_scale_factor=1)
+        p.on('console', lambda m, e=errs: e.append(m.text) if m.type == 'error' else None)
+        p.on('pageerror', lambda x, e=errs: e.append(str(x)))
+        try:
+            p.goto(URL)
+            p.wait_for_function(BOOT_JS)
+            frames(p, 3)
+            shots = {}
+            cv = p.evaluate(VIEWPORT_CANVAS_JS)
+            shots['game'] = (os.path.join(vdir, tag + '_game.png'), cv['view'])
+            p.screenshot(path=shots['game'][0])
+            open_menu(p)
+            frames(p, 3)
+            if not p.evaluate("drawMenu"):
+                raise RuntimeError('pause menu did not open at ' + tag)
+            shots['pause'] = (os.path.join(vdir, tag + '_pause.png'), p.evaluate(VIEWPORT_CANVAS_JS)['view'])
+            p.screenshot(path=shots['pause'][0])
+            m = p.evaluate(VIEWPORT_MENU_JS)
+            click(p, *p.evaluate(LEVELS_BUTTON_JS))
+            frames(p, 4)
+            cvm = p.evaluate(VIEWPORT_CANVAS_JS)
+            if not cvm['drawMap']:
+                raise RuntimeError('route map did not open at ' + tag)
+            shots['map'] = (os.path.join(vdir, tag + '_map.png'), cvm['view'])
+            p.screenshot(path=shots['map'][0])
+            canvas_ok = all(c['inner'] == [w, h] and c['rect'] == [0, 0, w, h] and c['backing'] == [w, h]
+                            and c['scroll'] == [w, h] and not c['rotatePrompt'] and c['canvasVisibility'] == 'visible'
+                            for c in (cv, cvm))
+            r['canvas'] = {'game': cv, 'map': cvm, 'pass': bool(canvas_ok)}
+            mg = {s: margin_strips(f, v) for s, (f, v) in shots.items()}
+            r['margins'] = {'screens': mg, 'hasMargins': bool(cv['view']['ox'] > 0 or cv['view']['oy'] > 0),
+                            'pass': all(x['pass'] for x in mg.values())}
+            lc = layout_check(m['layout'], MENU_IDS['pause'], MENU_LABELS['pause'])
+            gt, gb = m['clientTop'], h - m['clientBottom']
+            cx = (m['clientLeft'] + m['clientRight']) / 2
+            # the logical gaps may differ by 1 px (31/30, integer layout), i.e. k client px; + 0.5 for VIEW rounding
+            k = cv['view']['k']
+            client_ok = abs(gt - gb) <= k + 0.5 and abs(cx - w / 2) <= 1
+            r['menu'] = {'logical': lc, 'client': {'gapTop': gt, 'gapBottom': gb, 'gapTolerance': k + 0.5, 'centreX': cx, 'windowCentreX': w / 2,
+                                                   'pass': bool(client_ok)},
+                         'pass': bool(lc['pass'] and client_ok)}
+        except Exception as e:
+            errs.append('exception: %s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
+        finally:
+            ga_close.close_page(p)
+        r['consoleErrors'] = errs
+        r['pass'] = bool(not errs and all(r.get(c, {}).get('pass') for c in ('canvas', 'margins', 'menu')))
+        out[tag] = r
+    out['pass'] = all(v['pass'] for k, v in out.items() if k != 'pass')
+    with open(os.path.join(vdir, 'viewports.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'))
+    info['viewports'] = {k: ({c: v.get(c, {}).get('pass') for c in ('canvas', 'margins', 'menu')} if k != 'pass' else v)
+                         for k, v in out.items()}
+    if not out['pass']:
+        raise RuntimeError('viewports failed: %s' % json.dumps(info['viewports']))
+
+
 SCENARIOS = {
     'start': sc_start,
     'portrait_prompt': sc_portrait_prompt,  # TASK-338
+    'viewports': sc_viewports,  # TASK-339
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
     'drawing': sc_drawing,
     'placed': sc_placed,

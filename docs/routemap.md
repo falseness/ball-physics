@@ -10,6 +10,21 @@ Level tab (TASK-306/307): the pause menu and the level-complete window show a 'l
 `menuLayout(kind).tab` puts it centred on the panel rect (160x38, bottom 4 px over the panel top) and `drawMenuTab()` (js/menu.js) draws the glass trapezoid (concept `artifacts/concepts/levelmenu/02-tab.png`); it is not clickable.
 Checked by the shoot scenario `menu_tab` (shard3, also in the `run_checks.sh` preview).
 
+Screen / menu layout (TASK-335..339): the canvas covers the whole window (`fitCanvas` in index.html); the logical
+1280x800 field is scaled uniformly (`VIEW.k = min(innerWidth / 1280, innerHeight / 800)`) and centred (`VIEW.ox/oy`).
+The margins left and right (wide windows) or above and below (tall windows) are not flat strips: `buildBackground`
+(js/draw.js) paints the gradient, blotches, the 16/80 engineering grid (same phase as the field's) and a window-centred
+vignette over `bgWindowRect()`, and the route-map dim and the pause / level-complete eclipse cover the whole window too.
+Only the field is interactive; the route map, HUD and menus stay in field coordinates. The pause menu / level-complete
+block (tab top .. panel bottom) is centred in the field height by `menuLayout` (gaps 31/30 for 705-px panels, 73/73 for
+620-px ones), so it is centred in the window as well. On a touch-first phone in portrait the canvas is hidden behind
+`#rotate-prompt` (TASK-338) and a running level opens the pause menu.
+Checked by the shoot scenario `viewports` (TASK-339; shard0, also in the `run_checks.sh` preview SH0): 1920x1080,
+2560x1080, 1366x768, 1280x1024, 1024x768 and 844x390, each with game screen, pause menu and route map screenshots in
+`<out>/viewports/`, and `viewports.json` per size: canvas = window (CSS rect, backing store, no scroll, no prompt), every
+margin strip shows the grid (detrended profile peaks at the 80/16 phase, not one flat colour) and the menu block is
+centred both in logical px (`layout_check`) and on screen (`|gapTop - gapBottom| <= VIEW.k + 0.5`, x centre within 1 px).
+
 TASK-258: a plain `editor` button (the menus' `menuButton` look, 150x50) sits after the last level, on the floor row:
 `routeEditorButton(levels)` (js/routemap.js) puts it 20 px right of the box of the last used extra-branch slot
 (`routeAssign`; X7 = play-order level 23 with 23 levels), its bottom 4 px above that platform's top, so it follows the
