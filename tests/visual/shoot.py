@@ -5825,10 +5825,118 @@ def sc_viewports(page, info):
         raise RuntimeError('viewports failed: %s' % json.dumps(info['viewports']))
 
 
+# TASK-344: no player line point outside the field. Real mouse clicks / touch taps at 1920x1080 (field at x 96..1824):
+# (a) a press in the left margin starts nothing (no Line, linesK 0, no point1 / reject_limit telemetry);
+# (b) a line from logical (1200,400) finished by a press at screen (1900,300) (right margin) ends at x == GAME_W,
+#     the preview end / bounce request while the pointer is in the margin are clamped too;
+# (c) a line finished inside the field keeps the clicked coords. Each case on a fresh page (mouse, then hasTouch).
+MARGIN_VIEWPORT = {'width': 1920, 'height': 1080}
+MARGIN_SPY_JS = """() => { window.__ml = {f60: [], f60Pt: [], reject: 0, req: []}
+    const T = TELEMETRY, f = T.f60, fp = T.f60Pt, rj = T.lineRejectLimit, rq = bounce.request
+    T.f60 = function(k) { __ml.f60.push(k); return f.apply(this, arguments) }
+    T.f60Pt = function(k) { __ml.f60Pt.push(k); return fp.apply(this, arguments) }
+    T.lineRejectLimit = function() { __ml.reject++; return rj.apply(this, arguments) }
+    bounce.request = function(c) { __ml.req.push([c[0], c[1]]); return rq.apply(this, arguments) }
+    return ANALYTICS.debugLog.length }"""
+MARGIN_STATE_JS = """(n0) => ({linesK, line: line ? [line.posX, line.posY, line.posX2, line.posY2] : null,
+    nLines: lines.length, playerLines: lines.filter(l => l.type == 'player').map(l => [l.posX, l.posY, l.posX2, l.posY2]),
+    lineK: curLevel().lineK, thisLevel, drawMenu, spy: JSON.parse(JSON.stringify(__ml)),
+    bounceJobX2: bounce.job && !bounce.job.idle ? [bounce.job.x2, bounce.job.y2] : null,
+    events: ANALYTICS.debugLog.slice(n0).filter(e => e.fn == 'addDesignEvent').map(e => String(e.args[0]))})"""
+
+
+def sc_margin_lines(page, info):
+    errors = []
+    out = {'viewport': [MARGIN_VIEWPORT['width'], MARGIN_VIEWPORT['height']]}
+    left, right, inner = (40, 540), (1900, 300), (1000, 600)
+    bad_ev = re.compile(r'point1|reject_limit')
+
+    def ctx(mode):
+        return telemetry_page(page, errors, viewport=MARGIN_VIEWPORT, **({'has_touch': True} if mode == 'touch' else {}))
+
+    def press(p, mode, cx, cy):
+        if mode == 'mouse':
+            p.mouse.click(cx, cy)
+        else:
+            p.touchscreen.tap(cx, cy)
+        frames(p, 3)
+
+    def start_line(p, mode):
+        press(p, mode, *to_client(p, 1200, 400))
+        return p.evaluate(MARGIN_STATE_JS, 0)
+
+    for mode in ('mouse', 'touch'):
+        r = {}
+        # (a) a press in the left margin
+        with ctx(mode) as p:
+            view = p.evaluate("[VIEW.ox, VIEW.oy, VIEW.k]")
+            n0 = p.evaluate(MARGIN_SPY_JS)
+            before = p.evaluate(MARGIN_STATE_JS, n0)
+            press(p, mode, *left)
+            after = p.evaluate(MARGIN_STATE_JS, n0)
+            logical = p.evaluate("([x, y]) => clientToLogical(x, y)", list(left))
+            bad = [e for e in after['events'] if bad_ev.search(e)]
+            r['a'] = {'screen': list(left), 'logical': logical, 'view': view, 'before': before, 'after': after,
+                      'eventsQueued': after['events'], 'badEvents': bad,
+                      'pass': bool(logical[0] < 0 and after['linesK'] == 0 and after['line'] is None and not after['playerLines']
+                                   and after['nLines'] == before['nLines'] and 'point1' not in after['spy']['f60'] and not after['spy']['f60Pt']
+                                   and after['spy']['reject'] == 0 and not bad)}
+        # (b) a line finished in the right margin
+        with ctx(mode) as p:
+            p.evaluate(MARGIN_SPY_JS)
+            st = start_line(p, mode)
+            if mode == 'mouse':
+                p.mouse.move(*right)
+                frames(p, 3)
+                prev = p.evaluate(MARGIN_STATE_JS, 0)
+                p.mouse.click(*right)
+            else:
+                # one finger pressed in the margin and moved there (touchmove previews), lifted -> finishes the line
+                cdp = p.context.new_cdp_session(p)
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': right[0], 'y': right[1]}]})
+                frames(p, 2)
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': right[0] + 15, 'y': right[1]}]})
+                frames(p, 3)
+                prev = p.evaluate(MARGIN_STATE_JS, 0)
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            frames(p, 3)
+            fin = p.evaluate(MARGIN_STATE_JS, 0)
+            pl = fin['playerLines'][-1] if fin['playerLines'] else None
+            reqs = prev['spy']['req']
+            r['b'] = {'started': st['line'], 'previewWhileInMargin': prev['line'], 'bounceRequests': reqs[-3:],
+                      'bounceJobEnd': prev['bounceJobX2'], 'finished': pl, 'state': {k: fin[k] for k in ('linesK', 'nLines', 'line')},
+                      'pass': bool(st['line'] and abs(st['line'][0] - 1200) < 1 and abs(st['line'][1] - 400) < 1
+                                   and prev['line'] and prev['line'][2] == 1280 and 0 <= prev['line'][3] <= 800
+                                   and reqs and all(0 <= q[0] <= 1280 and 0 <= q[1] <= 800 for q in reqs) and reqs[-1][0] == 1280
+                                   and (prev['bounceJobX2'] is None or prev['bounceJobX2'][0] == 1280)
+                                   and pl and pl[2] == 1280 and 0 <= pl[3] <= 800 and fin['linesK'] == 1)}
+        # (c) a line finished inside the field: the clicked coords
+        with ctx(mode) as p:
+            p.evaluate(MARGIN_SPY_JS)
+            st = start_line(p, mode)
+            c = to_client(p, *inner)
+            want = p.evaluate("([x, y]) => clientToLogical(x, y)", c)
+            press(p, mode, *c)
+            fin = p.evaluate(MARGIN_STATE_JS, 0)
+            pl = fin['playerLines'][-1] if fin['playerLines'] else None
+            r['c'] = {'clickedLogical': want, 'started': st['line'], 'finished': pl,
+                      'pass': bool(pl and abs(pl[0] - st['line'][0]) < 1e-9 and abs(pl[2] - want[0]) < 1e-9 and abs(pl[3] - want[1]) < 1e-9)}
+        r['pass'] = all(r[k]['pass'] for k in 'abc')
+        out[mode] = r
+    out['consoleErrors'] = errors
+    out['pass'] = bool(not errors and out['mouse']['pass'] and out['touch']['pass'])
+    with open(os.path.join(OUT_DIR, 'margin_lines.json'), 'w') as f:
+        json.dump(out, f, indent=1)
+    info['margin_lines'] = {m: {k: out[m][k]['pass'] for k in 'abc'} for m in ('mouse', 'touch')}
+    if not out['pass']:
+        raise RuntimeError('margin_lines failed: %s' % json.dumps(info['margin_lines']))
+
+
 SCENARIOS = {
     'start': sc_start,
     'portrait_prompt': sc_portrait_prompt,  # TASK-338
     'viewports': sc_viewports,  # TASK-339
+    'margin_lines': sc_margin_lines,  # TASK-344
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
     'drawing': sc_drawing,
     'placed': sc_placed,

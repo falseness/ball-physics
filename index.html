@@ -164,6 +164,7 @@
         
         function addNewLine(coords)
         {
+            coords = clampToField(coords) // TASK-344: the second point never leaves the field
             coords = dotСorrection(coords[0], coords[1], line.radius)
             if (pointSegDist(ball.posX, ball.posY, line.posX, line.posY, coords[0], coords[1]) <= ball.radius)
                 return false
@@ -455,6 +456,8 @@
                             playerSel = hit
                             return
                         }
+                        if (!inField(coords))
+                            return // TASK-344: a press in the window margin starts no line
                         if (linesK < curLevel().lineK)
                         {
                             coords = dotСorrection(coords[0], coords[1], dotRadius)
@@ -516,7 +519,7 @@
                 return dragMove(mouseCoords(event))
             }
             if (line)
-                bounce.request(mouseCoords(event)) // computed progressively in gameLoop (bounce.update)
+                bounce.request(clampToField(mouseCoords(event))) // TASK-344 clamped; computed progressively in gameLoop (bounce.update)
         })
 
         // Touch: a tap (touchend within TAP_SLOP logical px of touchstart) goes through handleClick()
@@ -536,8 +539,8 @@
                 return true // on a player line end with lines left: a line starts at that end
             if (playerSel !== null || playerLineAt(coords[0], coords[1]) !== null)
                 return false // the tap selects / deselects / deletes instead (handleClick at touchend)
-            if (linesK >= curLevel().lineK)
-                return false
+            if (linesK >= curLevel().lineK || !inField(coords))
+                return false // no lines left / TASK-344: a press in the margin
             let c = dotСorrection(coords[0], coords[1], dotRadius)
             return !ball.collisionWithDot(c[0], c[1])
         }
@@ -556,6 +559,7 @@
                 return dragMove(coords)
             if (line)
             {
+                coords = clampToField(coords) // TASK-344
                 line.posX2 = coords[0]
                 line.posY2 = coords[1]
                 bounce.request(coords)

@@ -39,11 +39,22 @@ function dotСorrection(x, y, r, list = lines)
     return [x, y]
 }
 
+// TASK-344: player lines stay inside the field [0,GAME_W]x[0,GAME_H]
+function inField(coords)
+{
+    return coords[0] >= 0 && coords[0] <= GAME_W && coords[1] >= 0 && coords[1] <= GAME_H
+}
+// the nearest field point (same clamp as select.js dragMove)
+function clampToField(coords)
+{
+    return [Math.max(0, Math.min(GAME_W, coords[0])), Math.max(0, Math.min(GAME_H, coords[1]))]
+}
+
 document.addEventListener('mousemove', function(event)
 {
     if (line)
     {
-        let coords = mouseCoords(event)
+        let coords = clampToField(mouseCoords(event))
         line.posX2 = coords[0]
         line.posY2 = coords[1]
     }
