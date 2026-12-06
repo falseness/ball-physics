@@ -24,6 +24,10 @@ Field edge (TASK-343): in level play (also under the pause menu / win window, ne
 #ff2d55) sketch hatch over every margin (22 px apart, alpha 0.35, clipped to the margins) plus a wobbly pencil line
 along each field side with a margin; no text. `buildMarginHatch()` renders it once per `VIEW.key` (fixed `sketchRng`
 seeds, `window.marginHatchBuildCount`); at an exact 16:10 window there is nothing to draw.
+The hatched margins appear in level play only; the pencil edge is the field edge. Line points are clamped to the field
+(TASK-344, `inField` / `clampToField` in js/newline.js): a press in a margin starts no line, and a line's second point,
+the mouse preview and the bounce request are clamped to [0, 1280] x [0, 800], so a line ending in the margin stops at
+the pencil edge. Checked by the shoot scenario `margin_lines` (shard0; 1920x1080, mouse and touch).
 Checked by the shoot scenario `viewports` (TASK-339; shard0, also in the `run_checks.sh` preview SH0): 1920x1080,
 2560x1080, 1366x768, 1280x1024, 1024x768 and 844x390, each with game screen, pause menu and route map screenshots in
 `<out>/viewports/`, and `viewports.json` per size: canvas = window (CSS rect, backing store, no scroll, no prompt), every
