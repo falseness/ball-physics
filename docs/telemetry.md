@@ -340,7 +340,10 @@ Press targets (`<target>`, `index.html` `f60PressTarget`, decided in the capture
 `handleClick`'s priority): `map` (route map open), `other` (editor, completion window, play-test edit box, outside the
 field / letterbox), `menu` (pause menu open), `hud_menu`, `hud_play`, `hud_restart`, `hud_speed`, `bin`, `line_end`,
 `line`, `ball`, `flag` (bounding box of the flag), `field` (anything else on the field). `<gx>_<gy>` = `floor(x / 40)` _
-`floor(y / 40)` on the logical 1280x800 field, clamped to 0..31 / 0..19.
+`floor(y / 40)` on the logical 1280x800 field, clamped to 0..31 / 0..19. TASK-346: a `touchstart` press is classified
+with the touch hit radii the game itself uses for fingers (`js/select.js` `hitRadius(..., 'touch')`: end 26, line 22,
+bin 26 CSS px, never below the mouse's logical 12 / 8 / 26; a touch near an end with no line within reach counts as
+`line`), so on a phone `line_end` / `line` / `bin` cover more of the field than for a mouse press; mouse presses are unchanged.
 
 Hover / press with the full-window canvas (TASK-335..339): pointer events in the window margins (outside the scaled
 field) reach the canvas and give logical coordinates outside 0..1280 / 0..800, so their `<target>` / `<htarget>` is

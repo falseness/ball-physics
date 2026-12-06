@@ -7,15 +7,32 @@ const SEL_HIT = 8          // click distance to a player line (logical px)
 const BIN_R = 26           // bin button radius
 const BIN_OFF = 62         // bin centre distance from the line midpoint (above, else below)
 let playerSel = null
+// TASK-346: touch reach in CSS px (a finger, whatever the field scale); mouse keeps the logical radii above.
+// Every hit test takes the input kind ('mouse' default, 'touch' from the touch handlers in index.html).
+const TOUCH_END_CSS = 26     // end pick-up
+const TOUCH_SEL_CSS = 22     // line select
+const TOUCH_BIN_CSS = 26     // bin button
+const TOUCH_SLOP_CSS = 8     // tap vs drag (index.html touch handlers)
+// CSS px -> logical px: css x backing px per CSS px (devicePixelRatio, capped like the backing store) / VIEW.k
+function cssToLogical(css)
+{
+    return css * (VIEW.b || window.devicePixelRatio || 1) / VIEW.k
+}
+// hit radius for an input kind: the logical radius, for touch at least css CSS px
+function hitRadius(logical, css, kind)
+{
+    return kind == 'touch' ? Math.max(logical, cssToLogical(css)) : logical
+}
 
 function selectionEditable()
 {
     return !levelStarted && !line && !drawMenu && !levelCompletedWindow && !editorMode
 }
-// index into lines of the nearest player line within SEL_HIT of (x, y), or null
-function playerLineAt(x, y)
+// index into lines of the nearest player line within SEL_HIT of (x, y), or null; touch: within
+// TOUCH_SEL_CSS, else the line of an end within touch reach (a touch near a line never starts one)
+function playerLineAt(x, y, kind = 'mouse')
 {
-    let best = null, bestD = SEL_HIT
+    let best = null, bestD = hitRadius(SEL_HIT, TOUCH_SEL_CSS, kind)
     for (let i = 0; i < lines.length; ++i)
     {
         const l = lines[i]
@@ -27,6 +44,12 @@ function playerLineAt(x, y)
             best = i
             bestD = d
         }
+    }
+    if (best === null && kind == 'touch')
+    {
+        const e = playerEndAt(x, y, kind)
+        if (e)
+            best = e[0]
     }
     return best
 }
@@ -69,12 +92,17 @@ function binCenter(l)
             ok = false
     return ok ? [mx, my - BIN_OFF] : [mx, my + BIN_OFF]
 }
-function inBin(coords)
+function inBin(coords, kind = 'mouse')
 {
     if (endDrag || playerSel === null || !lines[playerSel])
         return false
-    const c = binCenter(lines[playerSel])
-    return Math.hypot(coords[0] - c[0], coords[1] - c[1]) <= BIN_R
+    const l = lines[playerSel], c = binCenter(l)
+    const d = Math.hypot(coords[0] - c[0], coords[1] - c[1])
+    if (kind != 'touch')
+        return d <= BIN_R
+    // touch: the enlarged bin reaches towards the selected line; there it only counts on the bin's side
+    // (closer to the bin centre than to the line), so a tap on / next to the line never deletes it
+    return d <= hitRadius(BIN_R, TOUCH_BIN_CSS, kind) && (d <= BIN_R || d < pointSegDist(coords[0], coords[1], l.posX, l.posY, l.posX2, l.posY2))
 }
 // remove the selected player line; the player may draw a line again
 function deleteSelectedLine()
@@ -90,11 +118,11 @@ function deleteSelectedLine()
 }
 // Click while a line is selected (editable state): bin -> delete; another player line ->
 // select it; anything else -> deselect. Never starts a line.
-function selectionClick(coords)
+function selectionClick(coords, kind = 'mouse')
 {
-    if (inBin(coords))
+    if (inBin(coords, kind))
         return deleteSelectedLine()
-    playerSel = playerLineAt(coords[0], coords[1])
+    playerSel = playerLineAt(coords[0], coords[1], kind)
 }
 function drawSelection()
 {
@@ -166,9 +194,9 @@ let dragHint = null          // {text, x, y, until}
 let suppressClick = false    // the click that follows a mouse drag is ignored
 
 // [line index, end 0|1] of the nearest player line end within END_HIT of (x, y), or null
-function playerEndAt(x, y)
+function playerEndAt(x, y, kind = 'mouse')
 {
-    let best = null, bestD = END_HIT
+    let best = null, bestD = hitRadius(END_HIT, TOUCH_END_CSS, kind)
     for (let i = 0; i < lines.length; ++i)
     {
         const l = lines[i]
@@ -182,11 +210,11 @@ function playerEndAt(x, y)
 }
 // TASK-116: a plain click / tap on a player line end (editable state, lines left, not on the
 // bin) starts a new line exactly at that end; returns that point, or null
-function endStartPoint(coords)
+function endStartPoint(coords, kind = 'mouse')
 {
-    if (!selectionEditable() || linesK >= curLevel().lineK || inBin(coords))
+    if (!selectionEditable() || linesK >= curLevel().lineK || inBin(coords, kind))
         return null
-    const hit = playerEndAt(coords[0], coords[1])
+    const hit = playerEndAt(coords[0], coords[1], kind)
     if (!hit)
         return null
     const l = lines[hit[0]]
@@ -195,9 +223,9 @@ function endStartPoint(coords)
         return null // same refusal as a normal line start
     return p
 }
-function startLineAtEnd(coords)
+function startLineAtEnd(coords, kind = 'mouse')
 {
-    const p = endStartPoint(coords)
+    const p = endStartPoint(coords, kind)
     if (!p)
         return false
     selectionClear()
@@ -213,11 +241,11 @@ function endSet(l, end, x, y)
     else { l.posX2 = x; l.posY2 = y }
 }
 // press at coords: start a drag if it is on a player line end in the editable state
-function dragStart(coords)
+function dragStart(coords, kind = 'mouse')
 {
-    if (!selectionEditable() || inBin(coords) || inMenuIcon(coords) || inPlayIcon(coords))
+    if (!selectionEditable() || inBin(coords, kind) || inMenuIcon(coords) || inPlayIcon(coords))
         return false
-    const hit = playerEndAt(coords[0], coords[1])
+    const hit = playerEndAt(coords[0], coords[1], kind)
     if (!hit)
         return false
     const l = lines[hit[0]]
@@ -326,21 +354,21 @@ function lockedState()
     return levelStarted && !line && !drawMenu && !levelCompletedWindow && !editorMode
 }
 // click / tap at coords: show the hint if it is an edit attempt on a locked player line
-function lockClick(coords)
+function lockClick(coords, kind = 'mouse')
 {
     if (!lockedState() || inMenuIcon(coords) || inPlayIcon(coords) || (restartIconVisible() && inRestartIcon(coords)) || (speedIconVisible() && inSpeedIcon(coords)))
         return false
-    if (playerLineAt(coords[0], coords[1]) === null && playerEndAt(coords[0], coords[1]) === null)
+    if (playerLineAt(coords[0], coords[1], kind) === null && playerEndAt(coords[0], coords[1], kind) === null)
         return false
     lockHint = {x: coords[0], y: coords[1], t0: performance.now()}
     return true
 }
 // press (mousedown / touchstart) at coords: only a press on a player line end counts
-function lockPress(coords)
+function lockPress(coords, kind = 'mouse')
 {
     if (!lockedState() || inMenuIcon(coords) || inPlayIcon(coords) || (restartIconVisible() && inRestartIcon(coords)) || (speedIconVisible() && inSpeedIcon(coords)))
         return false
-    if (playerEndAt(coords[0], coords[1]) === null)
+    if (playerEndAt(coords[0], coords[1], kind) === null)
         return false
     lockHint = {x: coords[0], y: coords[1], t0: performance.now()}
     return true

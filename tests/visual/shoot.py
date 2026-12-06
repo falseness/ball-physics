@@ -10,6 +10,8 @@ viewport (identity at 1280x800).
 
 Usage:
   python3 tests/visual/shoot.py --task TASK-NNN [--scenarios a,b,...] [--eval JS] [--viewport WxH] [--dpr N]
+  python3 tests/visual/shoot.py [--task TASK-NNN] a b ...   (TASK-346: positional scenarios; --task defaults to the
+      first pending / to-verify task in artifacts/tasks.json)
 
 Writes artifacts/TASK-NNN/<scenario>.png and artifacts/TASK-NNN/run.json.
 --eval JS is evaluated after the scenario actions (before the state snapshot
@@ -5932,11 +5934,216 @@ def sc_margin_lines(page, info):
         raise RuntimeError('margin_lines failed: %s' % json.dumps(info['margin_lines']))
 
 
+
+# TASK-346: finger-sized touch targets. Phone context 844x390 (has_touch, is_mobile, DPR 3; VIEW.k / devicePixelRatio =
+# 0.4875 CSS px per logical px), real touches through CDP Input.dispatchTouchEvent at client coords from the page's
+# logicalToClient; the same probes with the mouse at 1280x800 (DPR 1) keep today's logical radii (END_HIT 12, SEL_HIT 8).
+# Level srcId 26 (lineK 4). Base line (600,300)-(800,300) drawn by a touch / mouse drag. Between probes the base line,
+# selection, line in progress and linesK are put back (page state, not input).
+TT_PHONE = {'viewport': {'width': 844, 'height': 390}, 'has_touch': True, 'is_mobile': True, 'device_scale_factor': 3}
+TT_DESKTOP = {'viewport': {'width': 1280, 'height': 800}}
+TT_LINE = (600, 300, 800, 300)
+TT_STATE_JS = """(n0) => ({linesK, lineK: curLevel().lineK, playerSel, line: line ? [line.posX, line.posY, line.posX2, line.posY2] : null,
+    levelStarted, physics, playerLines: lines.map((l, i) => [i, l.type, l.posX, l.posY, l.posX2, l.posY2]).filter(l => l[1] == 'player'),
+    reject: __ml.reject, events: ANALYTICS.debugLog.slice(n0).filter(e => e.fn == 'addDesignEvent').map(e => String(e.args[0]))})"""
+TT_RESET_JS = """([li, k]) => { const l = lines[li]; l.posX = 600; l.posY = 300; l.posX2 = 800; l.posY2 = 300
+    playerSel = null; line = false; linesK = k; endDrag = null; dragHint = null; bounce.cancel(); bounce.positions = [] }"""
+
+
+def tt_client(p, x, y):
+    return p.evaluate("([x, y]) => logicalToClient(x, y)", [x, y])
+
+
+class TTInput:
+    """press / move / release at client coords with one finger (CDP touch) or the left mouse button."""
+    def __init__(self, p, mode):
+        self.p, self.mode = p, mode
+        self.cdp = p.context.new_cdp_session(p) if mode == 'touch' else None
+
+    def down(self, cx, cy):
+        if self.cdp:
+            self.cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': cx, 'y': cy}]})
+        else:
+            self.p.mouse.move(cx, cy)
+            self.p.mouse.down()
+        frames(self.p, 2)
+
+    def move(self, cx, cy):
+        if self.cdp:
+            self.cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': cx, 'y': cy}]})
+        else:
+            self.p.mouse.move(cx, cy)
+        frames(self.p, 1)
+
+    def up(self, cx, cy):
+        if self.cdp:
+            self.cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        else:
+            self.p.mouse.move(cx, cy)
+            self.p.mouse.up()
+        frames(self.p, 3)
+
+    def drag(self, a, b, steps=6):
+        self.down(*a)
+        for i in range(1, steps + 1):
+            self.move(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)
+        self.up(*b)
+
+    def tap(self, cx, cy):
+        self.down(cx, cy)
+        self.up(cx, cy)
+
+
+def tt_draw(p, inp, x1, y1, x2, y2):
+    a, b = tt_client(p, x1, y1), tt_client(p, x2, y2)
+    if inp.mode == 'touch':
+        inp.drag(a, b)  # touchstart starts the line, touchend finishes it
+    else:
+        inp.tap(*a)
+        inp.tap(*b)
+
+
+def sc_touch_targets(page, info):
+    errors = []
+    out = {'lineLogical': list(TT_LINE)}
+    for mode in ('touch', 'mouse'):
+        r = {}
+        with telemetry_page(page, errors, **(TT_PHONE if mode == 'touch' else TT_DESKTOP)) as p:
+            pick_level(p, p.evaluate("levelBySrc(26)"))
+            n0 = p.evaluate(MARGIN_SPY_JS)
+            view = p.evaluate("({k: VIEW.k, b: VIEW.b, dpr: devicePixelRatio, inner: [innerWidth, innerHeight]})")
+            css = view['k'] / view['b']  # CSS px per logical px
+            r['view'] = dict(view, cssPerLogical=css, radiiLogical=p.evaluate(
+                "k => ({end: hitRadius(END_HIT, TOUCH_END_CSS, k), line: hitRadius(SEL_HIT, TOUCH_SEL_CSS, k),"
+                " bin: hitRadius(BIN_R, TOUCH_BIN_CSS, k), tapSlop: k == 'touch' ? tapSlop() : TAP_SLOP})", mode))
+            r['level'] = p.evaluate("({srcId: curLevel().srcId, lineK: curLevel().lineK})")
+            inp = TTInput(p, mode)
+            tt_draw(p, inp, *TT_LINE)
+            st = p.evaluate(TT_STATE_JS, n0)
+            base = [l for l in st['playerLines'] if all(abs(l[2 + j] - TT_LINE[j]) < 1e-6 for j in range(4))]
+            r['baseLine'] = {'state': st, 'pass': bool(len(base) == 1 and st['linesK'] == 1 and st['line'] is None)}
+            if not base:
+                raise RuntimeError('touch_targets: base line not drawn (%s): %s' % (mode, json.dumps(st)))
+            li = base[0][0]
+
+            def reset(k=1):
+                p.evaluate(TT_RESET_JS, [li, k])
+                frames(p, 2)
+                return p.evaluate(TT_STATE_JS, n0)
+
+            def today(d_css, radius_logical):  # mouse: today's logical radius decides
+                return d_css / css <= radius_logical + 1e-9
+
+            # (a) drags from 0 / 8 / 15 / 24 CSS px beyond the end (800,300), 100 logical px down
+            r['a'] = []
+            for d in (0, 8, 15, 24):
+                before = reset()
+                ex, ey = tt_client(p, 800, 300)
+                start = (ex + d, ey)
+                end = (start[0], start[1] + 100 * css)
+                inp.drag(start, end)
+                after = p.evaluate(TT_STATE_JS, n0)
+                ln = [l for l in after['playerLines'] if l[0] == li][0]
+                moved = abs(ln[5] - 400) < 1.5 and abs(ln[4] - 800) < 1.5 and abs(ln[2] - 600) < 1e-6 and abs(ln[3] - 300) < 1e-6
+                same_k = after['linesK'] == before['linesK'] and after['line'] is None
+                want = True if mode == 'touch' else today(d, 12)
+                row = {'offsetCss': d, 'offsetLogical': d / css, 'line': ln[2:], 'linesKBefore': before['linesK'],
+                       'linesKAfter': after['linesK'], 'lineInProgress': after['line'], 'endMoved': bool(moved),
+                       'expectedEndMoved': want, 'rejectLimit': after['reject'] - before['reject']}
+                row['pass'] = bool(moved == want and (same_k if want else True))
+                r['a'].append(row)
+            # (b) taps 0 / 5 / 10 / 20 CSS px below the line middle (700,300)
+            r['b'] = []
+            for d in (0, 5, 10, 20):
+                before = reset()
+                mx, my = tt_client(p, 700, 300)
+                inp.tap(mx, my + d)
+                after = p.evaluate(TT_STATE_JS, n0)
+                sel = after['playerSel'] == li
+                want = True if mode == 'touch' else today(d, 8)
+                row = {'offsetCss': d, 'offsetLogical': d / css, 'playerSel': after['playerSel'], 'lineIndex': li,
+                       'linesKBefore': before['linesK'], 'linesKAfter': after['linesK'], 'lineInProgress': after['line'],
+                       'selected': sel, 'expectedSelected': want, 'rejectLimit': after['reject'] - before['reject']}
+                row['pass'] = bool(sel == want and (after['linesK'] == before['linesK'] and after['line'] is None if want
+                                                    else after['line'] is not None))
+                r['b'].append(row)
+            # (c) control: a tap 60 CSS px below the middle (away from every player line) starts a line
+            before = reset()
+            mx, my = tt_client(p, 700, 300)
+            inp.tap(mx, my + 60)
+            after = p.evaluate(TT_STATE_JS, n0)
+            r['c'] = {'offsetCss': 60, 'offsetLogical': 60 / css, 'linesKBefore': before['linesK'], 'linesKAfter': after['linesK'],
+                      'lineInProgress': after['line'], 'playerSel': after['playerSel'],
+                      'pass': bool(after['line'] is not None and after['linesK'] == before['linesK'] + 1 and after['playerSel'] is None)}
+            if mode == 'touch':
+                # (e) enlarged bin vs the selected line: a tap 5 / 10 CSS px above the selected line keeps it (the
+                # bin only counts on its own side); a tap 20 CSS px from the bin centre deletes the line
+                r['e'] = []
+                for d in (5, 10):
+                    reset()
+                    p.evaluate("li => { playerSel = li }", li)
+                    mx, my = tt_client(p, 700, 300)
+                    inp.tap(mx, my - d)
+                    st = p.evaluate(TT_STATE_JS, n0)
+                    r['e'].append({'tapAboveCss': d, 'playerSel': st['playerSel'], 'nPlayerLines': len(st['playerLines']),
+                                   'pass': bool(st['playerSel'] == li and len(st['playerLines']) == 1)})
+                reset()
+                p.evaluate("li => { playerSel = li }", li)
+                bc = p.evaluate("li => binCenter(lines[li])", li)
+                cx, cy = tt_client(p, *bc)
+                inp.tap(cx + 20, cy)
+                st = p.evaluate(TT_STATE_JS, n0)
+                r['e'].append({'binCentre': bc, 'tapFromBinCentreCss': 20, 'nPlayerLines': len(st['playerLines']), 'linesK': st['linesK'],
+                               'pass': bool(len(st['playerLines']) == 0 and st['linesK'] == 0)})
+                # redraw the base line for (d)
+                tt_draw(p, inp, *TT_LINE)
+                li = [l for l in p.evaluate(TT_STATE_JS, n0)['playerLines']][0][0]
+                # (d) every line used (linesK == lineK): 3 more lines (the 4th starts the run), restart (HUD tap) keeps the
+                # lines editable; a tap 10 CSS px off the base line selects it, no lines:*:reject_limit queued
+                reset()
+                for seg in ((300, 650, 450, 650), (900, 200, 1000, 200), (900, 650, 1000, 600)):
+                    tt_draw(p, inp, *seg)
+                ran = p.evaluate(TT_STATE_JS, n0)
+                rr = p.evaluate("restartIconRect()")
+                inp.tap(*tt_client(p, rr[0] + rr[2] / 2, rr[1] + rr[3] / 2))
+                before = p.evaluate(TT_STATE_JS, n0)
+                mx, my = tt_client(p, 700, 300)
+                inp.tap(mx, my + 10)
+                after = p.evaluate(TT_STATE_JS, n0)
+                new_ev = after['events'][len(before['events']):]
+                rej = [e for e in new_ev if 'reject_limit' in e]
+                # control: a tap far from every line now is a reject_limit (the counter works)
+                p.evaluate("playerSel = null")
+                inp.tap(*tt_client(p, 640, 760))
+                ctl = p.evaluate(TT_STATE_JS, n0)
+                r['d'] = {'afterFourthLine': {k: ran[k] for k in ('linesK', 'lineK', 'levelStarted', 'physics')},
+                          'afterRestart': {k: before[k] for k in ('linesK', 'lineK', 'levelStarted', 'physics', 'playerSel')},
+                          'tap10css': {'playerSel': after['playerSel'], 'lineIndex': li, 'linesK': after['linesK'], 'line': after['line'],
+                                       'eventsQueued': new_ev, 'rejectLimitEvents': rej, 'rejectCalls': after['reject'] - before['reject']},
+                          'controlFarTap': {'rejectCalls': ctl['reject'] - after['reject'],
+                                            'events': [e for e in ctl['events'][len(after['events']):] if 'reject_limit' in e]},
+                          'pass': bool(ran['linesK'] == 4 and ran['levelStarted'] and not before['levelStarted'] and before['linesK'] == 4
+                                       and after['playerSel'] == li and after['linesK'] == 4 and after['line'] is None
+                                       and not rej and after['reject'] == before['reject'])}
+            r['pass'] = bool(r['baseLine']['pass'] and all(x['pass'] for x in r['a'] + r['b']) and r['c']['pass']
+                             and (mode != 'touch' or (r['d']['pass'] and all(x['pass'] for x in r['e']))))
+        out[mode] = r
+    out['consoleErrors'] = errors
+    out['pass'] = bool(not errors and out['touch']['pass'] and out['mouse']['pass'])
+    with open(os.path.join(OUT_DIR, 'touch_targets.json'), 'w') as f:
+        json.dump(out, f, indent=1)
+    info['touch_targets'] = {m: {'a': [x['pass'] for x in out[m]['a']], 'b': [x['pass'] for x in out[m]['b']], 'c': out[m]['c']['pass'],
+                                 **({'d': out[m]['d']['pass'], 'e': [x['pass'] for x in out[m]['e']]} if 'd' in out[m] else {})}
+                             for m in ('touch', 'mouse')}
+    if not out['pass']:
+        raise RuntimeError('touch_targets failed: %s' % json.dumps(info['touch_targets']))
+
 SCENARIOS = {
     'start': sc_start,
     'portrait_prompt': sc_portrait_prompt,  # TASK-338
     'viewports': sc_viewports,  # TASK-339
     'margin_lines': sc_margin_lines,  # TASK-344
+    'touch_targets': sc_touch_targets,  # TASK-346
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
     'drawing': sc_drawing,
     'placed': sc_placed,
@@ -6164,10 +6371,20 @@ def run_scenario(browser, name, out_dir, eval_js, viewport=VIEWPORT, dpr=1):
 SCENARIO_ALIASES = {'telemetry_first30': 'telemetry_first60'}
 
 
+def current_task():
+    # TASK-346: the task being worked on = the first task in artifacts/tasks.json that is pending or to-verify
+    with open(os.path.join(ROOT, 'artifacts', 'tasks.json')) as f:
+        for t in json.load(f):
+            if t.get('status') in ('pending', 'to-verify'):
+                return t['id']
+    raise SystemExit('shoot.py: no --task given and no pending / to-verify task in artifacts/tasks.json')
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--task', required=True)
-    ap.add_argument('--scenarios', default=','.join(SCENARIOS), help='default: every scenario')
+    ap.add_argument('--task', help='output dir artifacts/<task> (default: the first pending / to-verify task in artifacts/tasks.json)')
+    ap.add_argument('names', nargs='*', help='scenario names (TASK-346: same as --scenarios a,b)')
+    ap.add_argument('--scenarios', default=None, help='default: every scenario')
     ap.add_argument('--eval', dest='eval_js')
     ap.add_argument('--viewport', default='%dx%d' % (VIEWPORT['width'], VIEWPORT['height']),
                     help='browser viewport WxH (default 1280x800)')
@@ -6176,7 +6393,11 @@ def main():
     vw, vh = (int(v) for v in args.viewport.lower().split('x'))
     viewport = {'width': vw, 'height': vh}
 
-    names = [SCENARIO_ALIASES.get(s.strip(), s.strip()) for s in args.scenarios.split(',') if s.strip()]
+    if args.task is None:
+        args.task = current_task()
+        print('--task %s (first pending / to-verify task in artifacts/tasks.json)' % args.task)
+    spec = ','.join(filter(None, [args.scenarios] + args.names)) or ','.join(SCENARIOS)
+    names = [SCENARIO_ALIASES.get(s.strip(), s.strip()) for s in spec.split(',') if s.strip()]
     unknown = [n for n in names if n not in SCENARIOS]
     if unknown:
         print('unknown scenarios: %s (known: %s)' % (unknown, ','.join(SCENARIOS)))

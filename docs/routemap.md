@@ -28,6 +28,18 @@ The hatched margins appear in level play only; the pencil edge is the field edge
 (TASK-344, `inField` / `clampToField` in js/newline.js): a press in a margin starts no line, and a line's second point,
 the mouse preview and the bounce request are clamped to [0, 1280] x [0, 800], so a line ending in the margin stops at
 the pencil edge. Checked by the shoot scenario `margin_lines` (shard0; 1920x1080, mouse and touch).
+
+Touch targets (TASK-346): hit radii are logical px and the field is scaled down on phones, so touch input uses
+finger-sized radii given in CSS px and converted per window (`cssToLogical`: CSS x `VIEW.b` (backing px per CSS px,
+devicePixelRatio capped like the backing store) / `VIEW.k`): end pick-up 26, line select 22, bin 26, tap slop 8 CSS px,
+each at least the mouse's logical value (`END_HIT` 12, `SEL_HIT` 8, `BIN_R` 26, `TAP_SLOP` 10). The input kind is passed
+through `handleClick` / `lineStartAccepted` / `dragStart` / `playerEndAt` / `playerLineAt` / `endStartPoint` / `inBin`
+(default `'mouse'`: desktop controls unchanged). At touchstart an end within reach is dragged (a tap on it still
+selects / starts a line there, TASK-116), else a line within reach (or the line of an end within reach) is selected by
+the tap; only a press away from every player line starts a line, so a touch near a line never sends
+`lines:<n>:reject_limit`. The enlarged touch bin only counts on its own side (closer to its centre than to the selected
+line), so a tap next to the selected line never deletes it. Checked by the shoot scenario `touch_targets` (shard0 and
+preview SH0; 844x390 DPR 3 phone with CDP touches + the same probes with the mouse at 1280x800).
 Checked by the shoot scenario `viewports` (TASK-339; shard0, also in the `run_checks.sh` preview SH0): 1920x1080,
 2560x1080, 1366x768, 1280x1024, 1024x768 and 844x390, each with game screen, pause menu and route map screenshots in
 `<out>/viewports/`, and `viewports.json` per size: canvas = window (CSS rect, backing store, no scroll, no prompt), every

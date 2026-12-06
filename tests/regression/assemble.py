@@ -96,6 +96,16 @@ for i, sh in enumerate(shard_sc):
         out.append('  viewports: ' + ' '.join(f'{k}=' + '/'.join(str(v.get(c, {}).get('pass')) for c in ('canvas', 'margins', 'menu')) for k, v in vs.items()))
         chk(vj.get('pass') is True and len(vs) == 6 and all(v.get('pass') is True for v in vs.values()),
             f'viewports (shoot_s{i}/viewports/viewports.json pass={vj.get("pass")} sizes {sum(v.get("pass") is True for v in vs.values())}/{len(vs)})')
+# TASK-346: finger-sized touch targets (shoot scenario touch_targets: touch_targets.json, touch + mouse probes)
+for i, sh in enumerate(shard_sc):
+    if 'touch_targets' in sh:
+        tj = {}
+        try: tj = json.load(open(f'{D}/shoot_s{i}/touch_targets.json'))
+        except Exception: pass
+        rows = {m: [x.get('pass') for k in ('a', 'b', 'e') for x in tj.get(m, {}).get(k, [])] + [tj.get(m, {}).get(k, {}).get('pass') for k in ('c', 'd') if k in tj.get(m, {})] for m in ('touch', 'mouse')}
+        out.append('  touch_targets: ' + ' '.join(f'{m}={sum(v is True for v in r)}/{len(r)}' for m, r in rows.items()))
+        chk(tj.get('pass') is True and all(r and all(v is True for v in r) for r in rows.values()),
+            f'touch_targets (shoot_s{i}/touch_targets.json pass={tj.get("pass")})')
 wins = sorted([k for k, v in lv.items() if k not in LIMIT_LEVELS and v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
 lims = sorted([k for k, v in lv.items() if k in LIMIT_LEVELS and v['errors'] == 0 and lim.get(k, {}).get('pass') is True])
 out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins)

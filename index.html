@@ -95,7 +95,7 @@
         // on-screen size x devicePixelRatio (sharp on HiDPI and when scaled up, capped at
         // MAX_BACKING_W); drawing code stays in logical GAME_W x GAME_H coordinates via
         // applyViewTransform(). VIEW.key changes whenever any of these change (layer caches use it).
-        const VIEW = {k: 1, ox: 0, oy: 0, key: ''}
+        const VIEW = {k: 1, b: 1, ox: 0, oy: 0, key: ''}
         function fitCanvas()
         {
             let W = window.innerWidth, H = window.innerHeight
@@ -112,6 +112,7 @@
                 canvas.height = bh
             }
             VIEW.k = s * b
+            VIEW.b = b // backing px per CSS px (TASK-346: touch radii in CSS px, js/select.js cssToLogical)
             VIEW.ox = Math.round((bw - GAME_W * VIEW.k) / 2)
             VIEW.oy = Math.round((bh - GAME_H * VIEW.k) / 2)
             VIEW.key = [bw, bh, VIEW.k, VIEW.ox, VIEW.oy].join(',')
@@ -289,8 +290,8 @@
             }
             handleClick(mouseCoords(event))
         })
-        // One click (mouse) or tap (touch) at logical coords
-        function handleClick(coords)
+        // One click (mouse) or tap (touch) at logical coords; kind 'touch' = finger-sized hit radii (TASK-346)
+        function handleClick(coords, kind = 'mouse')
         {
             if (drawMap && !editorMode)
             {
@@ -414,7 +415,7 @@
                 }
                 else
                 {
-                    if (playerSel !== null && selectionEditable() && inBin(coords))
+                    if (playerSel !== null && selectionEditable() && inBin(coords, kind))
                     {
                         deleteSelectedLine() // bin: remove the selected player line
                     }
@@ -437,20 +438,20 @@
                     }
                     else if (levelStarted)
                     {
-                        lockClick(coords) // run started: player lines are locked, show a hint
+                        lockClick(coords, kind) // run started: player lines are locked, show a hint
                     }
-                    else if (startLineAtEnd(coords))
+                    else if (startLineAtEnd(coords, kind))
                     {
                         // a click on a player line end (lines left) started a line there
                     }
                     else if (playerSel !== null && selectionEditable())
                     {
-                        selectionClick(coords) // select another player line or deselect; no new line
+                        selectionClick(coords, kind) // select another player line or deselect; no new line
                     }
                     else if (!levelStarted)
                     {  
                         // a click on a player line selects it (priority over starting a line)
-                        const hit = playerLineAt(coords[0], coords[1])
+                        const hit = playerLineAt(coords[0], coords[1], kind)
                         if (hit !== null)
                         {
                             playerSel = hit
@@ -522,22 +523,29 @@
                 bounce.request(clampToField(mouseCoords(event))) // TASK-344 clamped; computed progressively in gameLoop (bounce.update)
         })
 
-        // Touch: a tap (touchend within TAP_SLOP logical px of touchstart) goes through handleClick()
+        // Touch: a tap (touchend within tapSlop() logical px of touchstart) goes through handleClick()
         // like a mouse click; a drag on the play field starts a line at touchstart, previews it on
         // touchmove (as mousemove does) and finishes it at touchend (as the second click does).
         // preventDefault everywhere: no page scroll/zoom and no duplicate synthetic mouse click.
-        const TAP_SLOP = 10
+        // TASK-346: every touch hit test uses kind 'touch' (finger-sized radii, js/select.js): an end within
+        // reach is dragged (a tap on it selects / starts a line there as TASK-116), else a line within reach
+        // is selected by the tap; only a press away from every player line starts a new line.
+        const TAP_SLOP = 10 // logical px; touch: at least TOUCH_SLOP_CSS CSS px
+        function tapSlop()
+        {
+            return hitRadius(TAP_SLOP, TOUCH_SLOP_CSS, 'touch')
+        }
         let touch = null // {id, start, last, moved, startedLine, drag}
         // Would a click at coords start a new line? (same conditions as handleClick)
-        function lineStartAccepted(coords)
+        function lineStartAccepted(coords, kind = 'mouse')
         {
             if (editorMode || drawMap || levelCompletedWindow || drawMenu || line || levelStarted)
                 return false
             if (inMenuIcon(coords) || inPlayIcon(coords) || (playtestLevel && inEditIcon(coords)) || (restartIconVisible() && inRestartIcon(coords)) || (speedIconVisible() && inSpeedIcon(coords)))
                 return false
-            if (endStartPoint(coords))
+            if (endStartPoint(coords, kind))
                 return true // on a player line end with lines left: a line starts at that end
-            if (playerSel !== null || playerLineAt(coords[0], coords[1]) !== null)
+            if (playerSel !== null || playerLineAt(coords[0], coords[1], kind) !== null)
                 return false // the tap selects / deselects / deletes instead (handleClick at touchend)
             if (linesK >= curLevel().lineK || !inField(coords))
                 return false // no lines left / TASK-344: a press in the margin
@@ -579,13 +587,13 @@
                 editorMouseDown(coords)
             else if (drawMap)
                 {} // route map: the tap at touchend goes through handleClick -> mapClick
-            else if (dragStart(coords))
+            else if (dragStart(coords, 'touch'))
                 touch.drag = true // on a player line end: drag it instead of starting a line
             else
-                lockPress(coords) // locked after a run: hint only
-            if (!touch.drag && lineStartAccepted(coords))
+                lockPress(coords, 'touch') // locked after a run: hint only
+            if (!touch.drag && lineStartAccepted(coords, 'touch'))
             {
-                handleClick(coords)
+                handleClick(coords, 'touch')
                 touch.startedLine = !!line
             }
         }, {passive: false})
@@ -601,7 +609,7 @@
                 return
             let coords = mouseCoords(t)
             touch.last = coords
-            if (Math.hypot(coords[0] - touch.start[0], coords[1] - touch.start[1]) > TAP_SLOP)
+            if (Math.hypot(coords[0] - touch.start[0], coords[1] - touch.start[1]) > tapSlop())
                 touch.moved = true
             touchMoveTo(coords)
         }, {passive: false})
@@ -620,13 +628,13 @@
             touch = null
             if (editorMode)
                 editorMouseUp(coords)
-            let tap = Math.hypot(coords[0] - s.start[0], coords[1] - s.start[1]) <= TAP_SLOP && !s.moved
+            let tap = Math.hypot(coords[0] - s.start[0], coords[1] - s.start[1]) <= tapSlop() && !s.moved
             if (s.drag)
             {
                 if (tap)
                 {
                     dragCancel(true) // a tap on an end: select / deselect / bin as before
-                    handleClick(s.start)
+                    handleClick(s.start, 'touch')
                 }
                 else
                     dragDrop(coords)
@@ -635,12 +643,12 @@
             {
                 // a tap that started a line already acted as the first click
                 if (!s.startedLine)
-                    handleClick(s.start)
+                    handleClick(s.start, 'touch')
             }
             else if (line)
             {
                 touchMoveTo(coords)
-                handleClick(coords)
+                handleClick(coords, 'touch')
             }
         }, {passive: false})
         canvas.addEventListener('touchcancel', function(event)
@@ -888,7 +896,7 @@
                     for (const pt of points)
                     {
                         const c = mouseCoords(pt)
-                        TELEMETRY.f60Press(f60PressTarget(c), c[0], c[1])
+                        TELEMETRY.f60Press(f60PressTarget(c, type == 'touchstart' ? 'touch' : 'mouse'), c[0], c[1]) // TASK-346: touch radii
                     }
                     f60Pointer(e, type == 'touchstart')
                 }, {capture: true, passive: true})
@@ -947,7 +955,7 @@
         }
         // TASK-240: what a press at logical coords c hits, with the game's own hit tests, in handleClick's priority
         // (called in the capture phase, before any game handler acts on the press)
-        function f60PressTarget(c)
+        function f60PressTarget(c, kind = 'mouse')
         {
             const x = c[0], y = c[1]
             if (drawMap && !editorMode)
@@ -966,11 +974,11 @@
                 return 'hud_restart'
             if (speedIconVisible() && inSpeedIcon(c))
                 return 'hud_speed'
-            if (playerSel !== null && selectionEditable() && inBin(c))
+            if (playerSel !== null && selectionEditable() && inBin(c, kind))
                 return 'bin'
-            if (playerEndAt(x, y))
+            if (playerEndAt(x, y, kind))
                 return 'line_end'
-            if (playerLineAt(x, y) !== null)
+            if (playerLineAt(x, y, kind) !== null)
                 return 'line'
             if (ball.dotHit(x, y))
                 return 'ball'
