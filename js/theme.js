@@ -14,6 +14,7 @@ const THEME = Object.freeze({
     }),
     ink: '#e9f6ff',                                    // ice ink: level lines, ball, text
     coral: '#ff6a55',                                  // player lines, flag, accents
+    limit: '#ff2d55',                                  // field edge: margin hatch + pencil edge line (TASK-343)
     soft: '#9fc6e6',                                   // secondary ink: hints, annotations
     cyan: 'rgba(130,210,255,0.9)',                     // HUD outlines, path preview
     physicsOn: '#59f0a0',                              // start triangle while physics runs

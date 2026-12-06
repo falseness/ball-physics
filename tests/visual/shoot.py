@@ -5671,7 +5671,9 @@ def sc_portrait_prompt(page, info):
 # One fresh page per window size (desktop context, dpr 1): game screen (level 1 on boot), pause menu, route map
 # ('Levels'), each screenshotted to <out>/viewports/<WxH>_<screen>.png. Checks per viewport:
 #   canvas: canvas CSS rect = [0, 0, innerWidth, innerHeight], backing = window, no page scroll, no rotate prompt;
-#   margins (TASK-336): every margin strip outside the field (VIEW ox/oy) of every screenshot shows the engineering
+#   margins (TASK-343: game + pause strips show the red sketch hatch, hatch_strips >= 200 reddish px each; the grid check
+#     below and 0 reddish margin px run on the map shot, which has no hatch);
+#   margins (TASK-336): every margin strip outside the field (VIEW ox/oy) of the map screenshot shows the engineering
 #     grid (detrended column/row profile peaks): major lines at the 40.5/30.5 + 80n logical phase (>= 2 when the strip holds 2, else >= 1), >= 2 minor
 #     (16n) lines, stddev > 0 (not a flat colour); a viewport with no margins (exact 16:10) has nothing to check;
 #   menu (TASK-337): layout_check(menuLayout('pause')) in logical px, and on screen (logicalToClient) the tab top ..
@@ -5722,6 +5724,32 @@ def margin_strips(png, view):
     return {'strips': res, 'pass': all(r['pass'] for r in res.values())}
 
 
+HATCH_RED = 'R > 150, G < 110, 60 <= B <= 140'
+
+
+def hatch_strips(png, view, dimmed=False):
+    """TASK-343 margin hatch check on one screenshot (dpr 1): per margin strip the count of reddish (#ff2d55 hatch /
+    pencil edge) pixels. Play screen: R > 150, G < 110, 60 <= B <= 140 (HATCH_RED). Under the pause eclipse (dimmed)
+    the strokes are darker, so there: R > G + 40 and R > B + 15 (reddish hue; the navy background is B > R)."""
+    import numpy as np
+    from PIL import Image
+    k, ox, oy = view['k'], view['ox'], view['oy']
+    a = np.asarray(Image.open(png).convert('RGB'), dtype=int)
+    fw, fh = round(1280 * k), round(800 * k)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    if dimmed:
+        red = (r > g + 40) & (r > b + 15)
+    else:
+        red = (r > 150) & (g < 110) & (b >= 60) & (b <= 140)
+    strips = []
+    if ox > 0:
+        strips += [('left', red[:, :ox]), ('right', red[:, ox + fw:])]
+    if oy > 0:
+        strips += [('top', red[:oy, :]), ('bottom', red[oy + fh:, :])]
+    res = {name: {'px': list(m.shape), 'redPixels': int(m.sum())} for name, m in strips}
+    return {'strips': res, 'redPixels': int(sum(v['redPixels'] for v in res.values())), 'dimmed': dimmed}
+
+
 def sc_viewports(page, info):
     vdir = os.path.join(OUT_DIR, 'viewports')
     os.makedirs(vdir, exist_ok=True)
@@ -5759,7 +5787,17 @@ def sc_viewports(page, info):
                             and c['scroll'] == [w, h] and not c['rotatePrompt'] and c['canvasVisibility'] == 'visible'
                             for c in (cv, cvm))
             r['canvas'] = {'game': cv, 'map': cvm, 'pass': bool(canvas_ok)}
-            mg = {s: margin_strips(f, v) for s, (f, v) in shots.items()}
+            # TASK-343: the grid check runs on the route map (no hatch there); game / pause margins show the red
+            # sketch hatch (>= 200 reddish px in every strip), the map margins none
+            mg = {'map': margin_strips(*shots['map'])}
+            for s in ('game', 'pause'):
+                hs = hatch_strips(*shots[s], dimmed=(s == 'pause'))
+                hs['pass'] = all(v['redPixels'] >= 200 for v in hs['strips'].values())
+                mg[s] = hs
+            hm = hatch_strips(*shots['map'])
+            hm['pass'] = hm['redPixels'] == 0
+            mg['map']['hatch'] = hm
+            mg['map']['pass'] = bool(mg['map']['pass'] and hm['pass'])
             r['margins'] = {'screens': mg, 'hasMargins': bool(cv['view']['ox'] > 0 or cv['view']['oy'] > 0),
                             'pass': all(x['pass'] for x in mg.values())}
             lc = layout_check(m['layout'], MENU_IDS['pause'], MENU_LABELS['pause'])

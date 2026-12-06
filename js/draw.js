@@ -184,6 +184,85 @@ function drawStartMarker(x, y)
     ctx.fillText('start', p.x, p.y)
     ctx.restore()
 }
+// TASK-343: the field edge (the ball is lost once it crosses it) marked in level play by sketchy red pencil
+// hatching in every margin outside the field (strokes clipped to the margins, 22 logical px apart, alpha 0.35) and a
+// wobbly red pencil line along each field side that has a margin. No text. Fixed sketchRng seeds; built once per
+// VIEW.key into an offscreen canvas (backing resolution, transparent) and blitted 1:1 by drawMarginHatch().
+let hatchCanvas = null, hatchKey = ''   // hatchKey: VIEW.key the layer was built for
+window.marginHatchBuildCount = 0
+function buildMarginHatch()
+{
+    hatchKey = VIEW.key
+    if (!(VIEW.ox > 0 || VIEW.oy > 0))
+        return
+    if (!hatchCanvas)
+        hatchCanvas = document.createElement('canvas')
+    hatchCanvas.width = canvas.width
+    hatchCanvas.height = canvas.height
+    let g = hatchCanvas.getContext('2d'), RED = THEME.limit
+    g.setTransform(VIEW.k, 0, 0, VIEW.k, VIEW.ox, VIEW.oy)
+    let win = bgWindowRect(), X0 = win.x, Y0 = win.y, X1 = win.x + win.w, Y1 = win.y + win.h
+    let lr = VIEW.ox > 0, tb = VIEW.oy > 0
+    // margins: left/right strips full height, top/bottom strips full width
+    g.save()
+    g.beginPath()
+    if (lr)
+    {
+        g.rect(X0, Y0, -X0, Y1 - Y0)
+        g.rect(GAME_W, Y0, X1 - GAME_W, Y1 - Y0)
+    }
+    if (tb)
+    {
+        g.rect(X0, Y0, X1 - X0, -Y0)
+        g.rect(X0, GAME_H, X1 - X0, Y1 - GAME_H)
+    }
+    g.clip()
+    g.globalAlpha = 0.35
+    if (lr)
+    {
+        let R = sketchRng(11)
+        for (let [a, b] of [[X0, 0], [GAME_W, X1]])
+            for (let y = Y0 - 120; y < Y1 + 40; y += 22)
+                handLine(g, R, a - 10, y + 90, b + 10, y, RED, 1.4, 1, 1.6, 0)
+    }
+    if (tb)
+    {
+        // same '/' direction, ~45 degrees across the strip's height
+        let R = sketchRng(17)
+        for (let [a, b] of [[Y0, 0], [GAME_H, Y1]])
+        {
+            let d = b - a + 20
+            for (let x = X0 - d - 40; x < X1 + 40; x += 22)
+                handLine(g, R, x, b + 10, x + d, a - 10, RED, 1.4, 1, 1.6, 0)
+        }
+    }
+    g.restore()
+    // wobbly pencil edge along each field side with a margin
+    let R2 = sketchRng(3)
+    if (lr)
+    {
+        handLine(g, R2, 0, Y0, 0, Y1, RED, 2.4, 2, 1.2, 0)
+        handLine(g, R2, GAME_W, Y0, GAME_W, Y1, RED, 2.4, 2, 1.2, 0)
+    }
+    if (tb)
+    {
+        handLine(g, R2, X0, 0, X1, 0, RED, 2.4, 2, 1.2, 0)
+        handLine(g, R2, X0, GAME_H, X1, GAME_H, RED, 2.4, 2, 1.2, 0)
+    }
+    window.marginHatchBuildCount++
+}
+// Level play only (called by draw() after the route-map / editor returns); nothing at an exact 16:10 window
+function drawMarginHatch()
+{
+    if (hatchKey != VIEW.key)
+        buildMarginHatch()
+    if (!(VIEW.ox > 0 || VIEW.oy > 0) || !hatchCanvas)
+        return
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.drawImage(hatchCanvas, 0, 0)
+    ctx.restore()
+}
 function draw()
 {
     if (!bgCanvas || bgKey != VIEW.key)
@@ -202,7 +281,8 @@ function draw()
         editorDraw()
         return
     }
-    
+    drawMarginHatch() // TASK-343: red sketch hatch in the margins + pencil field edge (level play only)
+
     guide()
     drawIcons()
 

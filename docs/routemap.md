@@ -19,10 +19,16 @@ Only the field is interactive; the route map, HUD and menus stay in field coordi
 block (tab top .. panel bottom) is centred in the field height by `menuLayout` (gaps 31/30 for 705-px panels, 73/73 for
 620-px ones), so it is centred in the window as well. On a touch-first phone in portrait the canvas is hidden behind
 `#rotate-prompt` (TASK-338) and a running level opens the pause menu.
+Field edge (TASK-343): in level play (also under the pause menu / win window, never on the route map or in the editor)
+`drawMarginHatch()` (js/draw.js, called from `draw()` after the map / editor returns) blits a red (`THEME.limit`
+#ff2d55) sketch hatch over every margin (22 px apart, alpha 0.35, clipped to the margins) plus a wobbly pencil line
+along each field side with a margin; no text. `buildMarginHatch()` renders it once per `VIEW.key` (fixed `sketchRng`
+seeds, `window.marginHatchBuildCount`); at an exact 16:10 window there is nothing to draw.
 Checked by the shoot scenario `viewports` (TASK-339; shard0, also in the `run_checks.sh` preview SH0): 1920x1080,
 2560x1080, 1366x768, 1280x1024, 1024x768 and 844x390, each with game screen, pause menu and route map screenshots in
 `<out>/viewports/`, and `viewports.json` per size: canvas = window (CSS rect, backing store, no scroll, no prompt), every
-margin strip shows the grid (detrended profile peaks at the 80/16 phase, not one flat colour) and the menu block is
+game / pause margin strip shows the red hatch (TASK-343, `hatch_strips` >= 200 reddish px), the map shot has 0 reddish
+margin px and every map margin strip shows the grid (detrended profile peaks at the 80/16 phase, not one flat colour) and the menu block is
 centred both in logical px (`layout_check`) and on screen (`|gapTop - gapBottom| <= VIEW.k + 0.5`, x centre within 1 px).
 
 TASK-258: a plain `editor` button (the menus' `menuButton` look, 150x50) sits after the last level, on the floor row:
