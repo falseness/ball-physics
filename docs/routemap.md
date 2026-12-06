@@ -40,6 +40,13 @@ the tap; only a press away from every player line starts a line, so a touch near
 `lines:<n>:reject_limit`. The enlarged touch bin only counts on its own side (closer to its centre than to the selected
 line), so a tap next to the selected line never deletes it. Checked by the shoot scenario `touch_targets` (shard0 and
 preview SH0; 844x390 DPR 3 phone with CDP touches + the same probes with the mouse at 1280x800).
+
+Touch aim (TASK-347): with a line in progress a touchstart (not on the speed / restart icon, `aimAccepted`) moves the
+second point under the finger at once (`touchMoveTo`: clamped to the field, `bounce.request`), so the trail preview
+shows while the finger is down; touchmove follows the finger and the lift places the line there (`handleClick`), a
+still touch too. A refused place (through the ball) keeps the line in progress. The one-gesture flow (press on empty
+field, drag, lift) is unchanged; mouse controls are untouched. Checked by the shoot scenario `touch_aim` (shard0 and
+preview SH0; phone context, level srcId 26 + a visible-trail probe on srcId 1).
 Checked by the shoot scenario `viewports` (TASK-339; shard0, also in the `run_checks.sh` preview SH0): 1920x1080,
 2560x1080, 1366x768, 1280x1024, 1024x768 and 844x390, each with game screen, pause menu and route map screenshots in
 `<out>/viewports/`, and `viewports.json` per size: canvas = window (CSS rect, backing store, no scroll, no prompt), every

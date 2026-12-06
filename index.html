@@ -552,6 +552,14 @@
             let c = dotСorrection(coords[0], coords[1], dotRadius)
             return !ball.collisionWithDot(c[0], c[1])
         }
+        // TASK-347: a touchstart aims the second point of the line in progress (not on a HUD icon: that tap
+        // acts at touchend as before)
+        function aimAccepted(coords)
+        {
+            if (!line || editorMode || drawMap || levelCompletedWindow || drawMenu || levelStarted)
+                return false
+            return !((speedIconVisible() && inSpeedIcon(coords)) || (restartIconVisible() && inRestartIcon(coords)))
+        }
         function findTouch(list)
         {
             for (let i = 0; i < list.length; ++i)
@@ -582,7 +590,7 @@
                 return // ignore extra fingers
             let t = event.changedTouches[0]
             let coords = mouseCoords(t)
-            touch = {id: t.identifier, start: coords, last: coords, moved: false, startedLine: false, drag: false}
+            touch = {id: t.identifier, start: coords, last: coords, moved: false, startedLine: false, drag: false, aiming: false}
             if (editorMode)
                 editorMouseDown(coords)
             else if (drawMap)
@@ -595,6 +603,13 @@
             {
                 handleClick(coords, 'touch')
                 touch.startedLine = !!line
+            }
+            else if (aimAccepted(coords))
+            {
+                // TASK-347: a line in progress: the second point jumps under the finger and the trail preview
+                // shows at once; it follows the finger (touchmove), the lift places it (touchend)
+                touch.aiming = true
+                touchMoveTo(coords)
             }
         }, {passive: false})
         canvas.addEventListener('touchmove', function(event)
@@ -638,6 +653,13 @@
                 }
                 else
                     dragDrop(coords)
+            }
+            else if (s.aiming)
+            {
+                // TASK-347: the line is placed where the finger lifts (a still touch: at the touch point);
+                // a refused place (through the ball) keeps the line in progress as before
+                touchMoveTo(coords)
+                handleClick(coords, 'touch')
             }
             else if (tap)
             {

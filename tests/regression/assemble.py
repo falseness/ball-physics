@@ -106,6 +106,17 @@ for i, sh in enumerate(shard_sc):
         out.append('  touch_targets: ' + ' '.join(f'{m}={sum(v is True for v in r)}/{len(r)}' for m, r in rows.items()))
         chk(tj.get('pass') is True and all(r and all(v is True for v in r) for r in rows.values()),
             f'touch_targets (shoot_s{i}/touch_targets.json pass={tj.get("pass")})')
+# TASK-347: touch aim (shoot scenario touch_aim: touch_aim.json, a: tap / down / moved / lifted, b still touch, c single gesture, d visible trail)
+for i, sh in enumerate(shard_sc):
+    if 'touch_aim' in sh:
+        aj = {}
+        try: aj = json.load(open(f'{D}/shoot_s{i}/touch_aim.json'))
+        except Exception: pass
+        rows = {k: aj.get('a', {}).get(k, {}).get('pass') for k in ('tap', 'down', 'moved', 'lifted')}
+        rows.update({k: aj.get(k, {}).get('pass') for k in ('b', 'c', 'd')})
+        out.append('  touch_aim: ' + ' '.join(f'{k}={v}' for k, v in rows.items()))
+        chk(aj.get('pass') is True and all(v is True for v in rows.values()),
+            f'touch_aim (shoot_s{i}/touch_aim.json pass={aj.get("pass")} {sum(v is True for v in rows.values())}/{len(rows)})')
 wins = sorted([k for k, v in lv.items() if k not in LIMIT_LEVELS and v.get('won') and v['errors'] == 0], key=lambda s: int(s[5:]))
 lims = sorted([k for k, v in lv.items() if k in LIMIT_LEVELS and v['errors'] == 0 and lim.get(k, {}).get('pass') is True])
 out.append('  levelNN wins: ' + ' '.join(f'{k}@{lv[k]["frame"]}' for k in wins)

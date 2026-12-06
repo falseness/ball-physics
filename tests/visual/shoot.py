@@ -6138,12 +6138,155 @@ def sc_touch_targets(page, info):
     if not out['pass']:
         raise RuntimeError('touch_targets failed: %s' % json.dumps(info['touch_targets']))
 
+# TASK-347: aim the second point with the finger. Phone context (TT_PHONE, CDP touches), level srcId 26 (lineK 4).
+# With a line in progress a touchStart moves the second point under the finger and requests the trail preview at
+# once; touchMove follows; touchEnd places the line where the finger lifts (a still touch too). The single-gesture
+# flow (press, drag, lift) keeps working. bounce.startJob is spied: every preview job's end point and its path.
+TA_SPY_JS = """() => { window.__ta = {req: [], jobs: []}
+    const rq = bounce.request, sj = bounce.startJob
+    bounce.request = function(c) { __ta.req.push([c[0], c[1]]); return rq.apply(this, arguments) }
+    bounce.startJob = function(c) { const r = sj.apply(this, arguments)
+        if (this.job && !this.job.idle) __ta.jobs.push([this.job.x2, this.job.y2]); return r }
+    return true }"""
+TA_STATE_JS = """() => ({linesK, lineK: curLevel().lineK, line: line ? [line.posX, line.posY, line.posX2, line.posY2] : null,
+    levelStarted, playerLines: lines.filter(l => l.type == 'player').map(l => [l.posX, l.posY, l.posX2, l.posY2]),
+    bounce: {lastRequest: __ta.req.length ? __ta.req[__ta.req.length - 1] : null, nRequests: __ta.req.length,
+             lastJobEnd: __ta.jobs.length ? __ta.jobs[__ta.jobs.length - 1] : null, nJobs: __ta.jobs.length,
+             jobRunning: !!(bounce.job && !bounce.job.idle), idleJob: !!(bounce.job && bounce.job.idle), drawEnable: bounce.drawEnable,
+             pathLength: bounce.positions.length, pathFirst: bounce.positions[0] || null,
+             pathLast: bounce.positions.length ? bounce.positions[bounce.positions.length - 1] : null}})"""
+
+
+def sc_touch_aim(page, info):
+    errors = []
+    out = {}
+
+    def near(a, b, tol=1.0):
+        return a is not None and b is not None and all(abs(a[i] - b[i]) <= tol for i in range(len(b)))
+
+    def preview_at(st, pt):  # an active (non-idle) preview for the end point pt with a non-empty path
+        b = st['bounce']
+        return bool(near(b['lastRequest'], pt) and near(b['lastJobEnd'], pt) and b['pathLength'] > 0 and not b['idleJob'])
+
+    def setup(p):
+        pick_level(p, p.evaluate("levelBySrc(26)"))
+        p.evaluate(TA_SPY_JS)
+        frames(p, 3)
+        return TTInput(p, 'touch')
+
+    # (a) tap (300,500) starts a line; a second touchStart at (500,600) (no move) puts the end there with the
+    # preview; 5 moves to (600,600); lift places [300,500,600,600]
+    with telemetry_page(page, errors, **TT_PHONE) as p:
+        inp = setup(p)
+        out['view'] = p.evaluate("({k: VIEW.k, b: VIEW.b, dpr: devicePixelRatio, inner: [innerWidth, innerHeight]})")
+        out['level'] = p.evaluate("({srcId: curLevel().srcId, lineK: curLevel().lineK})")
+        inp.tap(*tt_client(p, 300, 500))
+        started = p.evaluate(TA_STATE_JS)
+        a0 = tt_client(p, 500, 600)
+        inp.down(*a0)
+        frames(p, 10)
+        down = p.evaluate(TA_STATE_JS)
+        p.screenshot(path=os.path.join(OUT_DIR, 'aim_down.png'))
+        a1 = tt_client(p, 600, 600)
+        for i in range(1, 6):
+            inp.move(a0[0] + (a1[0] - a0[0]) * i / 5, a0[1] + (a1[1] - a0[1]) * i / 5)
+        frames(p, 10)
+        moved = p.evaluate(TA_STATE_JS)
+        p.screenshot(path=os.path.join(OUT_DIR, 'aim_moved.png'))
+        inp.up(*a1)
+        placed = p.evaluate(TA_STATE_JS)
+        out['a'] = {
+            'tap': {'logical': [300, 500], 'state': started,
+                    'pass': bool(started['line'] is not None and near(started['line'][:2], [300, 500]) and started['linesK'] == 1)},
+            'down': {'logical': [500, 600], 'client': a0, 'state': down,
+                     'pass': bool(down['line'] is not None and near(down['line'][2:], [500, 600]) and preview_at(down, [500, 600]))},
+            'moved': {'logical': [600, 600], 'steps': 5, 'state': moved,
+                      'pass': bool(moved['line'] is not None and near(moved['line'][2:], [600, 600]) and preview_at(moved, [600, 600])
+                                   and moved['bounce']['nJobs'] > down['bounce']['nJobs'])},
+            'lifted': {'state': placed,
+                       'pass': bool(placed['line'] is None and placed['linesK'] == 1 and len(placed['playerLines']) == 1
+                                    and near(placed['playerLines'][0], [300, 500, 600, 600]))}}
+        out['a']['pass'] = all(out['a'][k]['pass'] for k in ('tap', 'down', 'moved', 'lifted'))
+    # (b) still touch (touchStart + touchEnd, no move) with a line in progress places the line at the touch point
+    with telemetry_page(page, errors, **TT_PHONE) as p:
+        inp = setup(p)
+        inp.tap(*tt_client(p, 300, 500))
+        started = p.evaluate(TA_STATE_JS)
+        c = tt_client(p, 500, 650)
+        want = p.evaluate("([x, y]) => clientToLogical(x, y)", c)
+        inp.down(*c)
+        frames(p, 6)
+        down = p.evaluate(TA_STATE_JS)
+        inp.up(*c)
+        placed = p.evaluate(TA_STATE_JS)
+        out['b'] = {'touchLogical': want, 'started': started['line'], 'whileDown': down, 'placed': placed,
+                    'pass': bool(started['line'] is not None and started['linesK'] == 1 and preview_at(down, want)
+                                 and placed['line'] is None and placed['linesK'] == 1 and len(placed['playerLines']) == 1
+                                 and near(placed['playerLines'][0], [300, 500] + list(want)))}
+    # (c) single gesture: press (700,300), drag to (900,350), lift; the preview is active mid-drag
+    with telemetry_page(page, errors, **TT_PHONE) as p:
+        inp = setup(p)
+        a, b = tt_client(p, 700, 300), tt_client(p, 900, 350)
+        inp.down(*a)
+        st0 = p.evaluate(TA_STATE_JS)
+        for i in range(1, 7):
+            inp.move(a[0] + (b[0] - a[0]) * i / 6, a[1] + (b[1] - a[1]) * i / 6)
+            if i == 3:
+                frames(p, 8)
+                mid = p.evaluate(TA_STATE_JS)
+                midWant = mid['line'][2:] if mid['line'] else None
+        inp.up(*b)
+        placed = p.evaluate(TA_STATE_JS)
+        out['c'] = {'pressState': st0, 'midDrag': mid, 'placed': placed,
+                    'pass': bool(st0['line'] is not None and near(st0['line'][:2], [700, 300]) and midWant is not None
+                                 and preview_at(mid, midWant) and 700 < midWant[0] < 900
+                                 and placed['line'] is None and placed['linesK'] == 1 and len(placed['playerLines']) == 1
+                                 and near(placed['playerLines'][0], [700, 300, 900, 350]))}
+    # (d) supplementary, visible trail: on srcId 26 the ball rests in its start box (the path is 300 points at the
+    # ball), so the same aim is shot on srcId 1 (ball falls onto the line): the first point on its solution line
+    # (537,248), finger down at (83,689) (no move), then moved to (250,720); the path must change with the aim
+    with telemetry_page(page, errors, **TT_PHONE) as p:
+        pick_level(p, p.evaluate("levelBySrc(1)"))
+        p.evaluate(TA_SPY_JS)
+        frames(p, 3)
+        inp = TTInput(p, 'touch')
+        inp.tap(*tt_client(p, 537, 248))
+        a0, a1 = tt_client(p, 83, 689), tt_client(p, 250, 720)
+        inp.down(*a0)
+        frames(p, 20)
+        d_down = p.evaluate(TA_STATE_JS)
+        path0 = p.evaluate("bounce.positions.map(q => [q.x, q.y])")
+        p.screenshot(path=os.path.join(OUT_DIR, 'aim_down_trail.png'))
+        for i in range(1, 6):
+            inp.move(a0[0] + (a1[0] - a0[0]) * i / 5, a0[1] + (a1[1] - a0[1]) * i / 5)
+        frames(p, 20)
+        d_moved = p.evaluate(TA_STATE_JS)
+        path1 = p.evaluate("bounce.positions.map(q => [q.x, q.y])")
+        p.screenshot(path=os.path.join(OUT_DIR, 'aim_moved_trail.png'))
+        inp.up(*a1)
+        fin = p.evaluate(TA_STATE_JS)
+        spread = lambda path: max(math.hypot(q[0] - path[0][0], q[1] - path[0][1]) for q in path) if path else 0
+        diff = max((math.hypot(u[0] - v[0], u[1] - v[1]) for u, v in zip(path0, path1)), default=0)
+        out['d'] = {'level': 1, 'whileDown': d_down, 'whileMoved': d_moved, 'placed': fin['playerLines'],
+                    'pathSpreadDown': spread(path0), 'pathSpreadMoved': spread(path1), 'maxPointDiffDownVsMoved': diff,
+                    'pass': bool(d_down['line'] and near(d_down['line'][2:], [83, 689]) and preview_at(d_down, [83, 689])
+                                 and near(d_moved['line'][2:], [250, 720]) and preview_at(d_moved, [250, 720])
+                                 and spread(path0) > 100 and diff > 20 and fin['playerLines'] and near(fin['playerLines'][-1], [537, 248, 250, 720]))}
+    out['consoleErrors'] = errors
+    out['pass'] = bool(not errors and out['a']['pass'] and out['b']['pass'] and out['c']['pass'] and out['d']['pass'])
+    with open(os.path.join(OUT_DIR, 'touch_aim.json'), 'w') as f:
+        json.dump(out, f, indent=1)
+    info['touch_aim'] = {'a': {k: out['a'][k]['pass'] for k in ('tap', 'down', 'moved', 'lifted')}, 'b': out['b']['pass'], 'c': out['c']['pass'], 'd': out['d']['pass']}
+    if not out['pass']:
+        raise RuntimeError('touch_aim failed: %s' % json.dumps(info['touch_aim']))
+
 SCENARIOS = {
     'start': sc_start,
     'portrait_prompt': sc_portrait_prompt,  # TASK-338
     'viewports': sc_viewports,  # TASK-339
     'margin_lines': sc_margin_lines,  # TASK-344
     'touch_targets': sc_touch_targets,  # TASK-346
+    'touch_aim': sc_touch_aim,  # TASK-347
     'level3_open': sc_level3,  # level 3 opened, no lines (was 'level3' before TASK-202)
     'drawing': sc_drawing,
     'placed': sc_placed,
