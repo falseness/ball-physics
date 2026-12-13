@@ -544,18 +544,53 @@ null, // srcId 30: removed (TASK-299)
     ],
     unlock: 0
 },
-null // srcId 32: removed (TASK-299)
+null, // srcId 32: removed (TASK-299)
+{
+    // Level 33, 'portal off' (TASK-350, lineK 2): the ball starts sitting on portal A, which is cut into a ramp
+    // (x 80..400, sloping down to the right, facing up-right), 0.2 px short of touching its opening, so pressing play
+    // drops it straight through A; B, low on a short wall near the left edge (facing left), lets it out with no speed
+    // at y ~695, far below the flag, where it falls off the bottom of the field (the trap: it can never climb back).
+    // No usable player line fits between the ball and A (a line within the ball radius of the ball is refused, which
+    // leaves a 0.2 px gap). The only way is to switch
+    // the pair off: a player line laid next to B's opening makes every exit there overlap that line, so A refuses the
+    // ball (the exit-overlap block, TASK-172) and it bounces off A as off a solid ramp, rolls down and flies off the
+    // ramp's end. A second line bounces it up into the flag's bell (a roof with two walls, open at the bottom) on the
+    // right (tests/visual/shoot.py LEVEL33_LINES; tools/route_check.py pred33: a blocked entry at A, no teleport).
+    ballX: 243.51,
+    ballY: 300.27,
+    flagX: 1000,
+    flagY: 300,
+    flagRotate: Math.PI,
+    lineK: 2,
+    lines: [
+        new Line(80, 220, 400, 400, dotRadius, levelLineColor, 'line'),
+        new Line(30, 560, 30, 760, dotRadius, levelLineColor, 'line'),
+        new Line(930, 300, 1070, 300, dotRadius, levelLineColor, 'line'),
+        new Line(930, 300, 930, 420, dotRadius, levelLineColor, 'line'),
+        new Line(1070, 300, 1070, 420, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (208, 292) on the ramp facing up-right
+    // (0.49, -0.87); the ball sits 10.2 px in front of A's opening, 35 px down the ramp from A's centre (a start
+    // already inside the touch range, < 10 px, made the first refused bounce push the ball out of the plane: an
+    // energy gain, invariants I3; on A's upper half the 'start' label hit the 'portal A' label, font_fit); B at
+    // (30, 660) on the short wall facing left (-1, 0)
+    portals: [
+        { line: 0, u: 0.4, side: -1, h: 45, name: 'A' },
+        { line: 1, u: 0.5, side: 1, h: 45, name: 'B' }
+    ],
+    unlock: 0
+}
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
 // renumbered). Tools and tests address a level by srcId through levelBySrc(n) (index into the reordered levels).
 // TASK-247: srcId 8, 11, 14, 27 and 29 were removed from the game; TASK-299: srcId 25, 28, 30 and 32 too; TASK-308: srcId 7. Their
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
-// TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 are the upper
-// route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
+// added srcId 33 after 26) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {

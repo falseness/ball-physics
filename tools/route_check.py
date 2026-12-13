@@ -12,6 +12,9 @@ Trace, one entry per physics frame f (1-based, after gameMechanics()):
            kind 'player' or 'level'; angleDeg = the segment's direction angle folded to (-90, 90] (0 = horizontal)
   tp       teleports that happened in this frame: {from, to, s (entry offset along A's opening), kind,
            exitS (offset along the exit opening, mirrored: -s, clamped for a 'touch'), before, after}
+  blk      (TASK-350, only in frames that had one) refused teleports in this frame per entry portal {A: n, B: n}: the
+           exit spot was blocked by a line (portalTeleport reason 'path' or 'overlap', TASK-104/172) and the ball
+           bounced off the entry portal instead
 End: win (levelCompletedWindow), off (ball left the map), still (60 frames at rest), max (--max-frames).
 
 Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/predicate.md):
@@ -20,6 +23,9 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      30 frames or 60 px of travel) and whose run raises the ball's speed (speed at the run's last contact frame minus
      speed at its first >= 2 px/frame), ending before the decisive entry into A (the last A teleport before the win).
   (TASK-300: the srcId 32 'round trip' predicate of TASK-252 was removed with the level, TASK-299.)
+  33 'portal off' (TASK-350)  the win must come from switching the pair off: at least one refused (blocked) entry at
+     portal A at or before the win frame (a player line next to B's opening makes A refuse the ball, the exit-overlap
+     block of TASK-172), and no teleport at all before the win (the ball never goes through the pair).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -55,6 +61,10 @@ const segDist = (l, x, y) => {
 const ang = l => { let a = Math.atan2(l.posY2 - l.posY, l.posX2 - l.posX) * 180 / Math.PI
   if (a > 90) a -= 180; if (a <= -90) a += 180; return Math.round(a * 100) / 100 }
 const res = []
+// TASK-350: refused (blocked) teleports per entry portal, counted by wrapping portalTeleport (portalState.blocked
+// keeps only the first RIM_LOG_MAX records); restored before returning
+const blkN = {}, ptOrig = portalTeleport
+portalTeleport = function (A, B, s, d, kind) { const ok = ptOrig(A, B, s, d, kind); if (!ok) blkN[A.name] = (blkN[A.name] || 0) + 1; return ok }
 for (const c of cands) {
   editorMode = false; playtestLevel = null; drawMenu = false; levelCompletedWindow = false; line = false
   thisLevel = idx; fresh(idx)
@@ -69,6 +79,7 @@ for (const c of cands) {
   if (!ok) { line = false; res.push({c, valid: 0}); continue }
   const placed = lines.filter(l => l.type == 'player').map(l => [r2(l.posX), r2(l.posY), r2(l.posX2), r2(l.posY2)])
   if (!physics) { selectionClear(); physics = true; levelStarted = true }
+  for (const k in blkN) delete blkN[k]
   const R = ball.radius, angs = lines.map(ang)
   const fr = []
   let win = -1, f = 0, end = 'max', st = 0, px = ball.posX, py = ball.posY, nt = portalState.teleports.length
@@ -84,6 +95,7 @@ for (const c of cands) {
         return {from: t.from, to: t.to, s: r2(t.s), exitS: r2(-exitS), kind: t.kind, before: t.before.map(r2), after: (t.after || []).map(r2)} })
     }
     nt = T.length
+    if (Object.keys(blkN).length) { e.blk = Object.assign({}, blkN); for (const k in blkN) delete blkN[k] }
     fr.push(e)
     if (levelCompletedWindow) { win = f + 1; end = 'win'; ++f; break }
     if (!levelStarted) { end = 'off'; ++f; break }
@@ -92,6 +104,7 @@ for (const c of cands) {
   }
   res.push({c, valid: 1, lines: placed, win, end, frames: f, radius: R, trace: fr})
 }
+portalTeleport = ptOrig
 editorMode = false; playtestLevel = null; physics = false; levelStarted = false; levelCompletedWindow = false; line = false
 return res }"""
 
@@ -185,7 +198,29 @@ def pred24(row):
     return ok, reasons, runs
 
 
-PREDICATES = {24: pred24}  # TASK-300: pred32 removed with srcId 32 (TASK-299)
+def blocked_entries(trace, portal):
+    """[(frame, n)] of the frames with refused teleports at the entry portal `portal` (trace 'blk', TASK-350)."""
+    return [(f, e['blk'][portal]) for f, e in enumerate(trace, 1) if e.get('blk', {}).get(portal)]
+
+
+def pred33(row):
+    """srcId 33 'portal off' (TASK-350): >= 1 blocked entry at A at or before the win, no teleport before the win."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    blk = [(f, n) for f, n in blocked_entries(trace, 'A') if f <= win]
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    reasons = []
+    if not blk:
+        reasons.append('no blocked (refused) entry at A before the win')
+    if tps:
+        reasons.append('%d teleport(s) before the win: %s' % (len(tps), ['%s%s@%d' % (t['from'], t['to'], t['frame']) for t in tps[:5]]))
+    runs = [{'blockedA': sum(n for _, n in blk), 'blockedFramesA': len(blk), 'firstBlockedA': blk[0][0] if blk else -1,
+             'lastBlockedA': blk[-1][0] if blk else -1}]
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33}  # TASK-300: pred32 removed with srcId 32 (TASK-299)
 
 
 def check(rows, src):

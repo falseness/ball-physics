@@ -164,6 +164,11 @@ Output is compact JSON `{win, frame, proper, reasons, end, lines, teleports, run
 per-frame trace and `--screenshot FILE.png` draws the path (never overwrites). Predicates live in `PREDICATES`;
 add a level by writing `predN(row) -> (ok, reasons, runs)`.
 
+`pred33` (TASK-350, srcId 33 'portal off'): the win needs at least one refused (blocked) entry at A at or before the win
+frame and no teleport before it. The trace field `blk` (frames with refused teleports, `{A: n, B: n}` per entry portal)
+comes from wrapping `portalTeleport` in the trace script. Example: `python3 tools/route_check.py --level 33 --lines
+'24,540,24,780;450,520,930,520'` (shoot.LEVEL33_LINES: win frame 112, proper true, 5 blocked entries at A).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

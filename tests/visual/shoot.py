@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26)
 
 
 def sc_next_level_order(page, info):
@@ -715,6 +715,16 @@ LEVEL26_MAX_FRAMES = 1500
 LEVEL31_LINES = [((1228, 324), (873, 610)), ((165, 538), (306, 524)), ((356, 664), (524, 596))]
 LEVEL31_MAX_FRAMES = 1500
 # TASK-300: the srcId 32 reference solution was removed with the level (TASK-299).
+# Level 33 ('portal off', TASK-350, lineK 2): the ball starts touching portal A on the ramp, so without help it drops
+# through A and out of B into the trap (off the field). Line 1 is laid next to B's opening (just in front of B's short
+# wall, x 24): every exit spot of B overlaps it, so A refuses the ball (exit-overlap block, TASK-172) and the ball rolls
+# down over A like a solid ramp; line 2 is a flat floor under the ramp's end that bounces it up into the flag's bell
+# (no teleport at all; tools/route_check.py pred33). Line 2 was found with an 80 px lattice search of the second line
+# with line 1 fixed (artifacts/TASK-350/proto/search.py, s4.log: 7 wins of 1485, all without a teleport; floors at
+# y 520 win on frame 112). 16 of its 16 single-coordinate +-2 px variants win (artifacts/TASK-350/local_ref.json).
+# Keep these exact integer coordinates.
+LEVEL33_LINES = [((24, 540), (24, 780)), ((450, 520), (930, 520))]
+LEVEL33_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -961,6 +971,13 @@ def limit_check(page, info, src, segments, extra_line, max_frames, key):
     if not lim['pass']:
         raise RuntimeError('%s limit check failed: %s' % (key, lim))
     frames(page)
+
+
+def sc_level33(page, info):
+    # TASK-350: the win must NOT go through the pair (pred33), so no A->B teleport is required (via None)
+    play_solution(page, info, 33, LEVEL33_LINES, LEVEL33_MAX_FRAMES, 'level33', via=None)
+    if info['play']['teleports']:
+        raise RuntimeError('level33 won through the portals: %s' % info['play']['teleports'][:3])
 
 
 def sc_level31(page, info):
@@ -6324,6 +6341,7 @@ SCENARIOS = {
     'level24': sc_level24,
     'level26': sc_level26,
     'level31': sc_level31,
+    'level33': sc_level33,  # TASK-350
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,
