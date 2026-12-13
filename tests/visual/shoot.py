@@ -429,12 +429,14 @@ def sc_removed_levels_saved(page, info):
             'firstUnsolvedSrcId': boot['srcIds'][first_unsolved],
             'removedCountedSolved': sorted(set(REMOVED_SRC) & (set(boot['solved']) | set(boot['completedSrcIds'])
                                                                | set(m['solvedSrcIds'])))}
-    data['pass'] = bool(boot['nLevels'] == 22 and not data['removedCountedSolved'] and not set(REMOVED_SRC) & set(boot['srcIds'])
+    n = page.evaluate('LEVEL_ORDER.length')  # level count follows LEVEL_ORDER (js/levels.js), not a literal
+    data['nLevelOrder'] = n
+    data['pass'] = bool(boot['nLevels'] == n and not data['removedCountedSolved'] and not set(REMOVED_SRC) & set(boot['srcIds'])
                         and all(v == -1 for v in boot['levelBySrc'].values())
                         and boot['solved'] == [1, 12] and boot['completedSrcIds'] == [1, 12] and m['solvedSrcIds'] == [1, 12]
                         and not boot['restoredLines'] and m['drawMap'] and m['next'] == first_unsolved + 1
                         and m['next'] == m['expectedNext'] and m['nextSrcId'] == data['firstUnsolvedSrcId']
-                        and m['lamps'] == 1 and m['ballSlot'] == m['nextSlot'] and m['platforms'] == 22
+                        and m['lamps'] == 1 and m['ballSlot'] == m['nextSlot'] and m['platforms'] == n
                         and data['storedUnchanged'])
     progress_out(info, 'removed_levels_saved', data)
 
