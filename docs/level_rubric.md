@@ -169,6 +169,13 @@ frame and no teleport before it. The trace field `blk` (frames with refused tele
 comes from wrapping `portalTeleport` in the trace script. Example: `python3 tools/route_check.py --level 33 --lines
 '24,540,24,780;450,520,930,520'` (shoot.LEVEL33_LINES: win frame 112, proper true, 5 blocked entries at A).
 
+`pred34` (TASK-352, srcId 34 'chimney'): the win needs >= 4 bounce runs that alternate between the same two player lines
+(a, b, a, b, ...) with no teleport in between, and the ball must get >= 150 px lower over that streak (`P34`). Bounces
+come from the trace field `hit` (player lines touched inside a frame's physics steps, from wrapping
+`ball.contactCollision`): the frame-end `contacts` miss the bounces of a fast ball. Example: `python3
+tools/route_check.py --level 34 --lines '870,150,930,170;20,30,20,640;200,260,190,790'` (shoot.LEVEL34_LINES: win
+frame 187, proper true, 4 alternating runs on the two walls, 343 px down).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

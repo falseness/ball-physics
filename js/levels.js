@@ -579,6 +579,47 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 0.5, side: 1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 34, 'chimney' (TASK-352, lineK 3): the ball bounces in place on a small pad inside a closed box at the top
+    // right (a slot with a ceiling, walls x 840/960, and portal A as its floor at y 470, facing up). A player line tips
+    // it off the pad and it falls into A. B, high on a short wall at x 200 under the shaft's ceiling (facing left),
+    // throws it out fast (~18 px/frame) and almost level to the left, over a 200 px wide shaft that has no walls of its
+    // own: the field's left edge on one side, open space under B's wall on the other. The flag stands at the bottom, deep
+    // in a low pocket in the bottom-left corner (a roof y 650 over x 0..110, a back wall on the field's edge, open to the
+    // right), so the ball has to come down the shaft and in from the right under the roof. Two player walls make the
+    // shaft (one along the left edge down to the pocket's roof, one from the end of B's wall down to the floor): the ball
+    // bounces back and forth between them all the way down and into the pocket. The shaft's floor right of the pocket
+    // slopes down to the right (x 110..200), so a ball dropped straight down the shaft (one mirror line in B's stream)
+    // is kicked away from the pocket, not into it (TASK-352 iterations.md, attempt 3). The shaft's ceiling and the
+    // closed box keep every teleport's extra energy inside (tests/visual/shoot.py LEVEL34_LINES; tools/route_check.py
+    // pred34: >= 4 alternating bounce runs on the same two player lines, >= 150 px down).
+    ballX: 900,
+    ballY: 120,
+    flagX: 30,
+    flagY: 790,
+    flagRotate: 0,
+    lineK: 3,
+    lines: [
+        new Line(840, 470, 960, 470, dotRadius, levelLineColor, 'line'),
+        new Line(200, 20, 200, 260, dotRadius, levelLineColor, 'line'),
+        new Line(880, 200, 920, 200, dotRadius, levelLineColor, 'line'),
+        new Line(840, 60, 840, 470, dotRadius, levelLineColor, 'line'),
+        new Line(960, 60, 960, 470, dotRadius, levelLineColor, 'line'),
+        new Line(0, 650, 110, 650, dotRadius, levelLineColor, 'line'),
+        new Line(0, 790, 110, 790, dotRadius, levelLineColor, 'line'),
+        new Line(840, 60, 960, 60, dotRadius, levelLineColor, 'line'),
+        new Line(0, 20, 200, 20, dotRadius, levelLineColor, 'line'),
+        new Line(110, 790, 200, 800, dotRadius, levelLineColor, 'line'),
+        new Line(0, 650, 0, 790, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (900, 470), the slot's floor, facing up (0, -1);
+    // B at (200, 200) on the short wall under the shaft's ceiling, facing left (-1, 0)
+    portals: [
+        { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
+        { line: 1, u: 0.75, side: 1, h: 45, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -587,10 +628,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {

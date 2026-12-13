@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33)
 
 
 def sc_next_level_order(page, info):
@@ -727,6 +727,17 @@ LEVEL31_MAX_FRAMES = 1500
 # Keep these exact integer coordinates.
 LEVEL33_LINES = [((24, 540), (24, 780)), ((450, 520), (930, 520))]
 LEVEL33_MAX_FRAMES = 1500
+# Level 34 ('chimney', TASK-352, lineK 3): the ball bounces in place on a pad in a closed box above portal A. Line 1
+# tips it off the pad, it falls into A, and B (high on a short wall at x 200, facing left) throws it fast and almost
+# level to the left over a wall-less 200 px shaft. Lines 2 and 3 are the shaft's walls: one along the left edge down to
+# the pocket roof, one from the end of B's wall (the click snaps onto it) down to the floor. The ball bounces back and
+# forth between them down the shaft and in under the pocket's roof onto the flag (win frame 187, one A->B teleport;
+# tools/route_check.py pred34: 4 alternating bounce runs on lines 2/3, 343 px down). Found by a small grid over
+# prototypes of the layout (artifacts/TASK-352/proto/grid.py: tips x left-wall x x right-wall bottom x, every closed
+# shaft won) and picked for robustness: all 24 single-coordinate +-2 px variants win (artifacts/TASK-352/local_ref.json).
+# Keep these exact integer coordinates.
+LEVEL34_LINES = [((870, 150), (930, 170)), ((20, 30), (20, 640)), ((200, 260), (190, 790))]
+LEVEL34_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -980,6 +991,11 @@ def sc_level33(page, info):
     play_solution(page, info, 33, LEVEL33_LINES, LEVEL33_MAX_FRAMES, 'level33', via=None)
     if info['play']['teleports']:
         raise RuntimeError('level33 won through the portals: %s' % info['play']['teleports'][:3])
+
+
+def sc_level34(page, info):
+    # TASK-352: a win through the pair (A->B) down the player-built shaft (route predicate pred34)
+    play_solution(page, info, 34, LEVEL34_LINES, LEVEL34_MAX_FRAMES, 'level34')
 
 
 def sc_level31(page, info):
@@ -6344,6 +6360,7 @@ SCENARIOS = {
     'level26': sc_level26,
     'level31': sc_level31,
     'level33': sc_level33,  # TASK-350
+    'level34': sc_level34,  # TASK-352
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

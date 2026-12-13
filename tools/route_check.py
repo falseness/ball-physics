@@ -15,6 +15,9 @@ Trace, one entry per physics frame f (1-based, after gameMechanics()):
   blk      (TASK-350, only in frames that had one) refused teleports in this frame per entry portal {A: n, B: n}: the
            exit spot was blocked by a line (portalTeleport reason 'path' or 'overlap', TASK-104/172) and the ball
            bounced off the entry portal instead
+  hit      (TASK-352, only in frames that had one) player lines the ball touched inside the frame's physics steps
+           (within radius + CONTACT_TOL after a contact step): a fast ball bounces off a line and is far from it again
+           by the frame's end, so 'contacts' misses most bounces; made by wrapping ball.contactCollision in TRACE_JS
 End: win (levelCompletedWindow), off (ball left the map), still (60 frames at rest), max (--max-frames).
 
 Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/predicate.md):
@@ -26,6 +29,11 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
   33 'portal off' (TASK-350)  the win must come from switching the pair off: at least one refused (blocked) entry at
      portal A at or before the win frame (a player line next to B's opening makes A refuse the ball, the exit-overlap
      block of TASK-172), and no teleport at all before the win (the ball never goes through the pair).
+  34 'chimney' (TASK-352)  the win must come down a player-built shaft: before the win, at least 4 bounce runs (sub-frame
+     'hit' frames per player line, gaps <= 2 frames merged) that alternate between the same two player lines
+     (a, b, a, b, ...; a teleport between two runs ends the streak), and over that streak the ball gets >= 150 px
+     lower (the lowest run's y minus the first run's y). Thresholds: P34. runs: [{alternation, pair, drop, streaks,
+     seq: [[line, f0, f1, y0], ...]}] of the best streak.
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -65,6 +73,13 @@ const res = []
 // keeps only the first RIM_LOG_MAX records); restored before returning
 const blkN = {}, ptOrig = portalTeleport
 portalTeleport = function (A, B, s, d, kind) { const ok = ptOrig(A, B, s, d, kind); if (!ok) blkN[A.name] = (blkN[A.name] || 0) + 1; return ok }
+// TASK-352: player lines touched inside a frame's physics steps (a fast ball can bounce off a line and be more than
+// radius + tol away again by the frame's end, so the frame-end 'contacts' miss it): ball.contactCollision is wrapped
+// on the instance; after each call every player line among its segs within radius + tol of the ball is recorded
+const hitS = new Set()
+ball.contactCollision = function (segs) { const out = Ball.prototype.contactCollision.call(this, segs)
+  for (const l of segs) if (l.type == 'player' && segDist(l, this.posX, this.posY) <= this.radius + tol) hitS.add(l)
+  return out }
 for (const c of cands) {
   editorMode = false; playtestLevel = null; drawMenu = false; levelCompletedWindow = false; line = false
   thisLevel = idx; fresh(idx)
@@ -80,6 +95,7 @@ for (const c of cands) {
   const placed = lines.filter(l => l.type == 'player').map(l => [r2(l.posX), r2(l.posY), r2(l.posX2), r2(l.posY2)])
   if (!physics) { selectionClear(); physics = true; levelStarted = true }
   for (const k in blkN) delete blkN[k]
+  hitS.clear()
   const R = ball.radius, angs = lines.map(ang)
   const fr = []
   let win = -1, f = 0, end = 'max', st = 0, px = ball.posX, py = ball.posY, nt = portalState.teleports.length
@@ -96,6 +112,7 @@ for (const c of cands) {
     }
     nt = T.length
     if (Object.keys(blkN).length) { e.blk = Object.assign({}, blkN); for (const k in blkN) delete blkN[k] }
+    if (hitS.size) { e.hit = [...hitS].map(l => lines.indexOf(l)).filter(i => i >= 0).sort((a, b) => a - b); hitS.clear() }
     fr.push(e)
     if (levelCompletedWindow) { win = f + 1; end = 'win'; ++f; break }
     if (!levelStarted) { end = 'off'; ++f; break }
@@ -105,6 +122,7 @@ for (const c of cands) {
   res.push({c, valid: 1, lines: placed, win, end, frames: f, radius: R, trace: fr})
 }
 portalTeleport = ptOrig
+delete ball.contactCollision
 editorMode = false; playtestLevel = null; physics = false; levelStarted = false; levelCompletedWindow = false; line = false
 return res }"""
 
@@ -220,7 +238,75 @@ def pred33(row):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33}  # TASK-300: pred32 removed with srcId 32 (TASK-299)
+def hit_runs(trace, gap=2):
+    """Bounce runs per player line from the trace's sub-frame 'hit' field (TASK-352): consecutive frames with a hit
+    on the line (gaps <= gap frames merged). Returns [{line, f0, f1, y0, y1}] sorted by f0 (y0/y1: the ball's y at the
+    run's first/last frame)."""
+    per = {}
+    for f, e in enumerate(trace, 1):
+        for i in e.get('hit', []):
+            per.setdefault(i, []).append(f)
+    runs = []
+    for i, fs in per.items():
+        start = prev = fs[0]
+        for f in fs[1:] + [None]:
+            if f is not None and f - prev <= gap + 1:
+                prev = f
+                continue
+            runs.append({'line': i, 'f0': start, 'f1': prev, 'y0': trace[start - 1]['pos'][1], 'y1': trace[prev - 1]['pos'][1]})
+            if f is not None:
+                start = prev = f
+    return sorted(runs, key=lambda r: (r['f0'], r['line']))
+
+
+def alternations(runs, tp_frames=()):
+    """Maximal streaks of consecutive runs that alternate between the same two lines (a, b, a, b, ...); a teleport
+    between two runs ends the streak."""
+    out, cur = [], []
+    for r in runs:
+        cut = cur and any(cur[-1]['f1'] < f <= r['f0'] for f in tp_frames)
+        if not cur or (not cut and r['line'] != cur[-1]['line'] and (len(cur) < 2 or r['line'] == cur[-2]['line'])):
+            cur.append(r)
+            continue
+        out.append(cur)
+        cur = [cur[-1], r] if r['line'] != cur[-1]['line'] and not cut else [r]
+    if cur:
+        out.append(cur)
+    return out
+
+
+# srcId 34 thresholds: >= 4 alternating bounce runs on the same two player lines (no teleport in between) during which
+# the ball gets >= 150 px lower (the lowest run's y minus the first run's y)
+P34 = {'minRuns': 4, 'minDrop': 150.0, 'gap': 2}
+
+
+def pred34(row):
+    """srcId 34 'chimney' (TASK-352): before the win the ball bounces back and forth between the same two player lines
+    (>= 4 alternating bounce runs, sub-frame hits) and gets >= 150 px lower over that streak."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    runs = [r for r in hit_runs(trace, P34['gap']) if r['f0'] <= win]
+    streaks = alternations(runs, [t['frame'] for t in teleports(trace)])
+    dropOf = lambda st: max(max(r['y0'], r['y1']) for r in st) - st[0]['y0']
+    good = [st for st in streaks if len(st) >= P34['minRuns'] and dropOf(st) >= P34['minDrop']]
+    best = max(good or streaks, key=lambda st: (len(st), dropOf(st)), default=[])
+    n = len(best)
+    drop = round(dropOf(best), 1) if best else 0.0
+    pair = sorted({r['line'] for r in best})
+    reasons = []
+    if n < P34['minRuns']:
+        reasons.append('longest alternation between two player lines has %d run(s) (< %d)' % (n, P34['minRuns']))
+    elif drop < P34['minDrop']:
+        reasons.append('the %d-run alternation on lines %s drops only %.1f px (< %g)' % (n, pair, drop, P34['minDrop']))
+    else:
+        reasons.append('chimney')
+    ok = bool(good)
+    return ok, ([] if ok else reasons), [{'alternation': n, 'pair': pair, 'drop': drop, 'streaks': len(good),
+                                         'seq': [[r['line'], r['f0'], r['f1'], r['y0']] for r in best]}]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34}  # TASK-300: pred32 removed with srcId 32 (TASK-299)
 
 
 def check(rows, src):
