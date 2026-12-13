@@ -4,7 +4,8 @@
 // slots[id] = [cx, top, w, s]: platform centre x, platform top y, platform width, flag scale. Every
 // slot is hand-placed: the concept's 27 slots (305: start 1-2, left side 3-11, right side 12-19, floor
 // 20-27) are kept, rows were widened by hand to fit the 22 portal levels at HEAD plus spares, and a
-// top row R4 holds the spare main-branch slots.
+// top row R4 holds the spare main-branch slots. TASK-349: M28, the top-left row L4 (M29-M34) and the left column
+// (M35-M39) make room for 34 portal levels plus 4 spares.
 // branches: the slot order of each branch. Levels are given to slots in play order (TASK-177):
 //   start = the first two levels (srcId 1, 2), main = the levels with portals (left side of the
 //   central wall climbing L1 -> L2 -> L3, through portal A/B, then R1 -> R2 -> R3 -> R4 on the right),
@@ -32,6 +33,14 @@ const ROUTEMAP = (() =>
         M21: [790, 260, W, MAIN_S], M22: [900, 240, W, MAIN_S], M23: [1010, 260, W, MAIN_S],
         // R4 top row right -> left (spares at HEAD)
         M24: [1160, 130, W, MAIN_S], M25: [1050, 110, W, MAIN_S], M26: [940, 130, W, MAIN_S], M27: [830, 110, W, MAIN_S],
+        // TASK-349: room for 20 more portal levels (spares at HEAD). R4 runs on left of M27 to M28 above bumper_R3,
+        // then hops over the top of the central wall into L4, the top row left of the wall right -> left,
+        // and down the left column C (x 100) towards the start.
+        M28: [720, 120, W, MAIN_S],
+        M29: [580, 150, W, MAIN_S], M30: [500, 130, W, MAIN_S], M31: [420, 150, W, MAIN_S], M32: [340, 130, W, MAIN_S],
+        M33: [260, 150, W, MAIN_S], M34: [180, 130, W, MAIN_S],
+        M35: [100, 230, W, MAIN_S], M36: [100, 330, W, MAIN_S], M37: [100, 430, W, MAIN_S], M38: [100, 530, W, MAIN_S],
+        M39: [100, 630, W, MAIN_S],
         // extra, floor row left -> right, concept 20-27
         X1: [300, 745, W, EXTRA_S], X2: [418, 727, W, EXTRA_S], X3: [536, 745, W, EXTRA_S], X4: [654, 727, W, EXTRA_S],
         X5: [772, 745, W, EXTRA_S], X6: [890, 727, W, EXTRA_S], X7: [1008, 745, W, EXTRA_S], X8: [1126, 727, W, EXTRA_S]
@@ -39,7 +48,8 @@ const ROUTEMAP = (() =>
     const branches = {
         start: ['S1', 'S2'],
         main: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13', 'M14',
-            'M15', 'M16', 'M17', 'M18', 'M19', 'M20', 'M21', 'M22', 'M23', 'M24', 'M25', 'M26', 'M27'],
+            'M15', 'M16', 'M17', 'M18', 'M19', 'M20', 'M21', 'M22', 'M23', 'M24', 'M25', 'M26', 'M27',
+            'M28', 'M29', 'M30', 'M31', 'M32', 'M33', 'M34', 'M35', 'M36', 'M37', 'M38', 'M39'],
         extra: ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8']
     }
     // central wall (concept: x 628, w 24, y 60; bottom raised 680 -> 650 to clear the floor-row flag X4)
@@ -100,6 +110,10 @@ const ROUTEMAP = (() =>
         ['M21', 'M22'], ['M22', 'M23'],
         ['M23', 'M24', [[1134, 194]]],              // bumper_R4
         ['M24', 'M25'], ['M25', 'M26'], ['M26', 'M27'],
+        ['M27', 'M28'],
+        ['M28', 'M29', [[640, 36]]],                // over the top of the central wall
+        ['M29', 'M30'], ['M30', 'M31'], ['M31', 'M32'], ['M32', 'M33'], ['M33', 'M34'],
+        ['M34', 'M35'], ['M35', 'M36'], ['M36', 'M37'], ['M37', 'M38'], ['M38', 'M39'],
         ['X1', 'X2'],
         ['X2', 'X3', [[477, 768]]],                 // floor bounce
         ['X3', 'X4'],

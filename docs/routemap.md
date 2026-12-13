@@ -135,7 +135,7 @@ the remaining levels keep their srcId; display numbers and map slots close the g
 | 21 | 9 | extra | X5 |
 | 22 | 10 | extra | X6 |
 
-Spare slots: main M15-M27, extra X7-X8. The map editor button sits right of X6 (the last level).
+Spare slots: main M15-M39 (TASK-349: M28 above bumper_R3, the top-left row M29-M34 reached over the top of the central wall, the left column M35-M39; room for 34 portal levels plus 4 spares), extra X7-X8. The map editor button sits right of X6 (the last level).
 
 Editor drafts (TASK-309, see Editor drafts below) are keyed by these srcIds (or `new` for the blank map-editor
 level); a saved draft naming a removed srcId (7, 8, 11, 14, 25, 27-30, 32) stays in storage but is never opened (no
@@ -255,7 +255,7 @@ identical trails) and the `speed_*` scenarios of tests/visual/shoot.py.
 2. Decide its branch: portal level -> `main`, otherwise `extra`.
 3. Check whether the branch has a spare slot: `node tests/visual/map_check.mjs` prints
    `branchLevels`, `slotsUsed`, `spareSlots` and `assignment`. The main branch keeps spare slots
-   (M15-M27 at the time of writing, the validator requires at least 4); the extra branch
+   (M15-M39 at the time of writing, the validator requires at least 4); the extra branch
    (X1-X8) has one spare slot (X8); once it is used, a new non-portal level needs a new `X` slot.
    The map's `editor` button follows the last used `X` slot: with X8 used it would leave the field, so
    map_check fails until the floor row (or `ROUTE_EDITOR_BTN`) is rearranged.
