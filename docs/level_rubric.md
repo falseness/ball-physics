@@ -186,6 +186,15 @@ falls at ~38 deg when it gets there, so a ~52 deg line is square to its path and
 `python3 tools/route_check.py --level 35 --lines '95,135,140,200;802,290,802,450'` (shoot.LEVEL35_LINES: win frame 79,
 proper true, the vertical backboard reverses vx +17.6 -> -17.6 at x 776).
 
+`pred36` (TASK-356, srcId 36 'back of the portal'): before the win the ball must touch A's host line from behind and
+later go through A. A back contact is a frame whose frame-end `contacts` or sub-frame `hitL` holds A's host line
+(`P36['host']`) while the ball centre is on the side opposite A's front (d = (p - a).n <= 0, n = side * (-ty, tx) as in
+portalResolve); then a teleport from A must follow in a later frame, at or before the win. `hitL` now also records a
+portal's host line (it reaches `ball.contactCollision` as `portalHostSegs` pieces, which TRACE_JS maps back to the
+line); before TASK-356 a fast bounce off a host line was missed. Example: `python3 tools/route_check.py --level 36
+--lines '505,662,595,528;158,618,242,702'` (shoot.LEVEL36_LINES: proper true, back contact from frame 1, then the A -> B
+teleport).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

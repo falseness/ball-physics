@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35)
 
 
 def sc_next_level_order(page, info):
@@ -751,6 +751,17 @@ LEVEL34_MAX_FRAMES = 1500
 # point (140, 195) snaps onto it. Keep these exact integer coordinates.
 LEVEL35_LINES = [((95, 135), (140, 200)), ((802, 290), (802, 450))]
 LEVEL35_MAX_FRAMES = 1500
+# Level 36 ('back of the portal', TASK-356, lineK 2): portal A sits on a 45 deg line and faces down-left into an
+# L-shaped pocket open only to the left; the ball starts resting on the line's back, slides down over A (a back contact
+# from frame 1) and off the line's lower end. Line 1 (a steep '/' right of the pocket) turns it back left under the
+# pocket's floor (y 540); line 2 (a 45 deg '\' on the left) turns it up and right into the pocket's mouth and A's front
+# (tools/route_check.py pred36: back contact, then the A teleport). How it was found: line 1 by hand (the ball's path
+# after it, proto runs), then a grid of 756 second lines (artifacts/TASK-356/proto/m6.jsonl.*: 29 wins, all proper,
+# most of them 45 deg lines centred x 120..260, y 620..720), the middle of that window, and both lines lengthened 1.5x
+# along themselves for robustness: all 16 single-coordinate +-2 px variants win (artifacts/TASK-356/proto/
+# loc12b.jsonl.*; the short lines kept 10/16). No end snaps onto a level line. Keep these exact integer coordinates.
+LEVEL36_LINES = [((505, 662), (595, 528)), ((158, 618), (242, 702))]
+LEVEL36_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1014,6 +1025,11 @@ def sc_level34(page, info):
 def sc_level35(page, info):
     # TASK-354: a win through the pair (A->B) off the player's backboard behind the flag (route predicate pred35)
     play_solution(page, info, 35, LEVEL35_LINES, LEVEL35_MAX_FRAMES, 'level35')
+
+
+def sc_level36(page, info):
+    # TASK-356: a win through the pair (A->B) after the ball bounced off A's back (route predicate pred36)
+    play_solution(page, info, 36, LEVEL36_LINES, LEVEL36_MAX_FRAMES, 'level36')
 
 
 def sc_level31(page, info):
@@ -6380,6 +6396,7 @@ SCENARIOS = {
     'level33': sc_level33,  # TASK-350
     'level34': sc_level34,  # TASK-352
     'level35': sc_level35,  # TASK-354
+    'level36': sc_level36,  # TASK-356
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

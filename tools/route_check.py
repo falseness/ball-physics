@@ -18,7 +18,8 @@ Trace, one entry per physics frame f (1-based, after gameMechanics()):
   hit      (TASK-352, only in frames that had one) player lines the ball touched inside the frame's physics steps
            (within radius + CONTACT_TOL after a contact step): a fast ball bounces off a line and is far from it again
            by the frame's end, so 'contacts' misses most bounces; made by wrapping ball.contactCollision in TRACE_JS
-  hitL     (TASK-354, only in frames that had one) the same for level lines (indices into the level's lines)
+  hitL     (TASK-354, only in frames that had one) the same for level lines (indices into the level's lines); TASK-356:
+           a portal's host line is recorded too (it reaches contactCollision as portalHostSegs pieces, mapped back to it)
 Rows also carry lineInfo: [[isPlayer 0/1, angle], ...] per line index (angles as in 'contacts').
 End: win (levelCompletedWindow), off (ball left the map), still (60 frames at rest), max (--max-frames).
 
@@ -42,6 +43,11 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      level line in that frame; the ball is behind the flag there (x > P35['behindX'], right of the pocket's mouth), and
      it bounces back: vx > 0 just before the contact run and vx < 0 just after it (position differences). Thresholds:
      P35. runs: [{line, angle, f0, f1, x, vxIn, vxOut, lastFrame, levelLinesLast, pocketAfter}].
+  36 'back of the portal' (TASK-356)  the ball must touch A's host line from behind first and enter A through its
+     front later: a frame before the win whose frame-end 'contacts' or sub-frame 'hitL' holds A's host line
+     (P36['host']) while the ball centre is on the side opposite A's front (d = (p - a).n <= 0, n = A's front normal
+     side * (-ty, tx), as in portalResolve), and a teleport from A in a later frame, at or before the win.
+     runs: [{backFrames, firstBack, firstBackPos, firstBackD, lastBackBeforeA, aFrame, aKind, aTeleports}].
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -84,9 +90,12 @@ portalTeleport = function (A, B, s, d, kind) { const ok = ptOrig(A, B, s, d, kin
 // TASK-352: player lines touched inside a frame's physics steps (a fast ball can bounce off a line and be more than
 // radius + tol away again by the frame's end, so the frame-end 'contacts' miss it): ball.contactCollision is wrapped
 // on the instance; after each call every player line among its segs within radius + tol of the ball is recorded
+// TASK-356: a portal's host line reaches contactCollision as pieces (portalHostSegs: new objects carrying hostList), not
+// as the line itself; a piece is recorded as its host line (hostList[0].line), else host-line bounces never show in hitL
 const hitS = new Set(), hitLS = new Set()  // TASK-354: hitLS = level lines touched inside the frame
 ball.contactCollision = function (segs) { const out = Ball.prototype.contactCollision.call(this, segs)
-  for (const l of segs) if (segDist(l, this.posX, this.posY) <= this.radius + tol) (l.type == 'player' ? hitS : hitLS).add(l)
+  for (const l of segs) if (segDist(l, this.posX, this.posY) <= this.radius + tol)
+    l.hostList ? hitLS.add(lines[l.hostList[0].line]) : (l.type == 'player' ? hitS : hitLS).add(l)
   return out }
 for (const c of cands) {
   editorMode = false; playtestLevel = null; drawMenu = false; levelCompletedWindow = false; line = false
@@ -371,7 +380,46 @@ def pred35(row):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35}  # TASK-300: pred32 removed with srcId 32 (TASK-299)
+# srcId 36 'back of the portal' (TASK-356): A's host line (level line index, end points and the portal's side, as in
+# js/levels.js: line 0 (240,240)-(420,420), side 1, so A faces down-left), front normal n = side * (-ty, tx) like
+# portalResolve. A contact on the back is a frame whose frame-end 'contacts' or sub-frame 'hitL' holds the host line while
+# the ball centre is on the back (d = (p - a).n <= 0)
+P36 = {'host': 0, 'a': (240, 240), 'b': (420, 420), 'side': 1}
+
+
+def pred36(row, P=None):
+    """srcId 36 'back of the portal' (TASK-356): before the win the ball touches A's host line from behind (the side
+    opposite A's front), and later (in a later frame, at or before the win) it teleports through A."""
+    P = P or P36
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    (ax, ay), (bx, by) = P['a'], P['b']
+    L = math.hypot(bx - ax, by - ay)
+    nx, ny = P['side'] * -(by - ay) / L, P['side'] * (bx - ax) / L
+    dOf = lambda e: (e['pos'][0] - ax) * nx + (e['pos'][1] - ay) * ny
+    back = [f for f, e in enumerate(trace[:win], 1)
+            if (P['host'] in {c[0] for c in e['contacts']} or P['host'] in e.get('hitL', [])) and dOf(e) <= 0]
+    a_in = [t for t in teleports(trace) if t['from'] == 'A' and t['frame'] <= win]
+    after = [t for t in a_in if back and t['frame'] > back[0]]
+    reasons = []
+    if not back:
+        reasons.append("no contact with A's host line (line %d) from behind before the win" % P['host'])
+    if not a_in:
+        reasons.append('no teleport through A before the win')
+    elif back and not after:
+        reasons.append('every A teleport (frames %s) comes before the first back contact (frame %d)'
+                       % ([t['frame'] for t in a_in][:5], back[0]))
+    runs = [{'backFrames': len(back), 'firstBack': back[0] if back else -1,
+             'firstBackPos': trace[back[0] - 1]['pos'] if back else None,
+             'firstBackD': round(dOf(trace[back[0] - 1]), 2) if back else None,
+             'lastBackBeforeA': max([f for f in back if after and f < after[0]['frame']], default=-1),
+             'aFrame': after[0]['frame'] if after else -1, 'aKind': after[0]['kind'] if after else None,
+             'aTeleports': len(a_in)}]
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

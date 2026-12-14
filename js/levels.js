@@ -657,6 +657,41 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 0.5, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 36, 'back of the portal' (TASK-356, lineK 2): portal A sits on a 45 deg line (240,240)-(420,420) (u 0.6) and
+    // faces down-left, into an L-shaped pocket under the line: a wall down from the line's lower end (x 420 to y 540)
+    // and a floor (300..420, y 540), so the pocket is open only to the left. The ball starts resting on the line's back,
+    // above A: the back of a portal is a wall, so it slides down over A (a contact from frame 1) and off the line's
+    // lower end, down and to the right. The flag sits in a closed box at the top right that only B (on the box's right
+    // wall, facing left) opens into (the flag stands on a small plinth, clear of the box's floor, so a ball under the box
+    // cannot touch it), so the ball must go round and enter A through its front, moving right into the pocket's mouth.
+    // It leaves moving right, so it has to turn round twice (one line turns it back left under the pocket's floor, the
+    // other turns it up and right into the mouth), and one straight line cannot face both ways. tests/visual/shoot.py
+    // LEVEL36_LINES; tools/route_check.py pred36: a contact with A's host line from behind, then a later teleport through A.
+    ballX: 278,
+    ballY: 262,
+    flagX: 1000,
+    flagY: 320,
+    flagRotate: 0,
+    lineK: 2,
+    lines: [
+        new Line(240, 240, 420, 420, dotRadius, levelLineColor, 'line'),
+        new Line(1140, 150, 1140, 350, dotRadius, levelLineColor, 'line'),
+        new Line(900, 150, 1140, 150, dotRadius, levelLineColor, 'line'),
+        new Line(900, 350, 1140, 350, dotRadius, levelLineColor, 'line'),
+        new Line(900, 150, 900, 350, dotRadius, levelLineColor, 'line'),
+        new Line(420, 420, 420, 540, dotRadius, levelLineColor, 'line'),
+        new Line(300, 540, 420, 540, dotRadius, levelLineColor, 'line'),
+        new Line(975, 320, 1025, 320, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (348, 348) on the 45 deg line facing down-left
+    // (-0.71, 0.71), into the pocket; B at (1140, 250) on the flag box's right wall facing left (-1, 0)
+    portals: [
+        { line: 0, u: 0.6, side: 1, h: 45, name: 'A' },
+        { line: 1, u: 0.5, side: 1, h: 45, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -665,10 +700,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {
