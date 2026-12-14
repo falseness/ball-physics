@@ -620,6 +620,43 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 0.75, side: 1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 35, 'backboard' (TASK-354, lineK 2): the ball bounces in place on a small pad inside a closed box at the top
+    // left (walls x 60/180, a ceiling, and portal A as its floor at y 470, facing up). A player line tips it off the pad
+    // and it falls into A. B, on a short wall at x 300 (facing right), throws it out fast (~18 px/frame) and almost level
+    // to the right. Its path passes just over a low pocket: a roof y 360 over x 600..740, a back wall at x 600 and a
+    // short floor stub under the flag (640, 480); the pocket is open only to the right, and the roof reaches 50 px past
+    // the pennant's tip, with no floor under the mouth. So the ball flies past the flag and on off the field unless it
+    // comes back: a steep player line behind the flag (the backboard) reverses it, and it drops back flat and level
+    // under the roof onto the flag. A ball that comes back steeply (a lob off a shallower line) falls through the open
+    // mouth past the pennant (TASK-354 iterations.md). tests/visual/shoot.py LEVEL35_LINES; tools/route_check.py
+    // pred35: the last line contact before the win (the pocket's own lines aside) is a player line with |angle| >= 60
+    // deg at which vx changes sign.
+    ballX: 120,
+    ballY: 120,
+    flagX: 640,
+    flagY: 480,
+    flagRotate: 0,
+    lineK: 2,
+    lines: [
+        new Line(60, 470, 180, 470, dotRadius, levelLineColor, 'line'),
+        new Line(300, 200, 300, 400, dotRadius, levelLineColor, 'line'),
+        new Line(100, 200, 140, 200, dotRadius, levelLineColor, 'line'),
+        new Line(60, 60, 60, 470, dotRadius, levelLineColor, 'line'),
+        new Line(180, 60, 180, 470, dotRadius, levelLineColor, 'line'),
+        new Line(60, 60, 180, 60, dotRadius, levelLineColor, 'line'),
+        new Line(600, 360, 740, 360, dotRadius, levelLineColor, 'line'),
+        new Line(600, 360, 600, 480, dotRadius, levelLineColor, 'line'),
+        new Line(600, 480, 655, 480, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (120, 470), the box's floor, facing up (0, -1);
+    // B at (300, 300) on the short wall right of the box, facing right (1, 0)
+    portals: [
+        { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
+        { line: 1, u: 0.5, side: -1, h: 45, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -628,10 +665,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {

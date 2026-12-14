@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34)
 
 
 def sc_next_level_order(page, info):
@@ -738,6 +738,19 @@ LEVEL33_MAX_FRAMES = 1500
 # Keep these exact integer coordinates.
 LEVEL34_LINES = [((870, 150), (930, 170)), ((20, 30), (20, 640)), ((200, 260), (190, 790))]
 LEVEL34_MAX_FRAMES = 1500
+# Level 35 ('backboard', TASK-354, lineK 2): the ball bounces in place on a pad in a closed box above portal A. Line 1
+# tips it off the pad, it falls into A, and B (on a short wall at x 300, facing right) throws it fast and almost level
+# to the right, just over the low pocket with the flag (open only to the right). Line 2 is the backboard: a vertical
+# line behind the flag that reverses the ball, which comes back flat under the pocket's roof onto the flag (win frame
+# 79, one A->B teleport; tools/route_check.py pred35: the last line contact before the win is this line, angle 90,
+# vx +18 -> -18). How it was found: the tip decides where the ball enters A and so B's exit height, so tips came first:
+# a 15 px lattice of tip lines in the box with a fixed backboard (artifacts/TASK-354/proto/tips_v4.jsonl, 21/700 won),
+# then the +-2 px robustness of each winning tip (tipsrob_v4.jsonl: this one kept 6/8), then a scan of vertical
+# backboards for this tip (bb_t2_v4.jsonl: x 780..824 win) and the middle of that window. 14/16 single-coordinate
+# +-2 px variants win (artifacts/TASK-354/local_ref.json). The tip's lower end is the pad's right end (140, 200): the lattice
+# point (140, 195) snaps onto it. Keep these exact integer coordinates.
+LEVEL35_LINES = [((95, 135), (140, 200)), ((802, 290), (802, 450))]
+LEVEL35_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -996,6 +1009,11 @@ def sc_level33(page, info):
 def sc_level34(page, info):
     # TASK-352: a win through the pair (A->B) down the player-built shaft (route predicate pred34)
     play_solution(page, info, 34, LEVEL34_LINES, LEVEL34_MAX_FRAMES, 'level34')
+
+
+def sc_level35(page, info):
+    # TASK-354: a win through the pair (A->B) off the player's backboard behind the flag (route predicate pred35)
+    play_solution(page, info, 35, LEVEL35_LINES, LEVEL35_MAX_FRAMES, 'level35')
 
 
 def sc_level31(page, info):
@@ -6361,6 +6379,7 @@ SCENARIOS = {
     'level31': sc_level31,
     'level33': sc_level33,  # TASK-350
     'level34': sc_level34,  # TASK-352
+    'level35': sc_level35,  # TASK-354
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

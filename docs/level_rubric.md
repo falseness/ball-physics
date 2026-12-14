@@ -176,6 +176,16 @@ come from the trace field `hit` (player lines touched inside a frame's physics s
 tools/route_check.py --level 34 --lines '870,150,930,170;20,30,20,640;200,260,190,790'` (shoot.LEVEL34_LINES: win
 frame 187, proper true, 4 alternating runs on the two walls, 343 px down).
 
+`pred35` (TASK-354, srcId 35 'backboard'): the last line contact before the win must be a bounce back off a steep
+player line behind the flag. Contacts are the frame-end `contacts` plus the sub-frame `hit` (player) and `hitL` (level
+lines, new trace field) sets; the flag pocket's own roof, back wall and floor stub (`P35['pocket']`) are skipped,
+because a ball that came off the backboard may graze them in the frame it reaches the flag. That last contact must be a
+player line with |angle| >= 45 deg and no other level line in the frame, the ball must be right of the pocket's mouth
+there (x > `P35['behindX']` 740), and vx must go from > 0 to < 0 across the contact run. 45 deg, not 60: the ball
+falls at ~38 deg when it gets there, so a ~52 deg line is square to its path and throws it straight back. Example:
+`python3 tools/route_check.py --level 35 --lines '95,135,140,200;802,290,802,450'` (shoot.LEVEL35_LINES: win frame 79,
+proper true, the vertical backboard reverses vx +17.6 -> -17.6 at x 776).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

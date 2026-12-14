@@ -18,6 +18,8 @@ Trace, one entry per physics frame f (1-based, after gameMechanics()):
   hit      (TASK-352, only in frames that had one) player lines the ball touched inside the frame's physics steps
            (within radius + CONTACT_TOL after a contact step): a fast ball bounces off a line and is far from it again
            by the frame's end, so 'contacts' misses most bounces; made by wrapping ball.contactCollision in TRACE_JS
+  hitL     (TASK-354, only in frames that had one) the same for level lines (indices into the level's lines)
+Rows also carry lineInfo: [[isPlayer 0/1, angle], ...] per line index (angles as in 'contacts').
 End: win (levelCompletedWindow), off (ball left the map), still (60 frames at rest), max (--max-frames).
 
 Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/predicate.md):
@@ -34,6 +36,12 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      (a, b, a, b, ...; a teleport between two runs ends the streak), and over that streak the ball gets >= 150 px
      lower (the lowest run's y minus the first run's y). Thresholds: P34. runs: [{alternation, pair, drop, streaks,
      seq: [[line, f0, f1, y0], ...]}] of the best streak.
+  35 'backboard' (TASK-354)  the win must come off a backboard: the last line contact before the win (frame-end
+     'contacts' plus sub-frame 'hit'/'hitL'; any line except the flag pocket's own roof, back wall and floor stub,
+     P35['pocket'], which the ball may graze once it is in) is a player line with |angle| >= 45 deg and no other
+     level line in that frame; the ball is behind the flag there (x > P35['behindX'], right of the pocket's mouth), and
+     it bounces back: vx > 0 just before the contact run and vx < 0 just after it (position differences). Thresholds:
+     P35. runs: [{line, angle, f0, f1, x, vxIn, vxOut, lastFrame, levelLinesLast, pocketAfter}].
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -76,9 +84,9 @@ portalTeleport = function (A, B, s, d, kind) { const ok = ptOrig(A, B, s, d, kin
 // TASK-352: player lines touched inside a frame's physics steps (a fast ball can bounce off a line and be more than
 // radius + tol away again by the frame's end, so the frame-end 'contacts' miss it): ball.contactCollision is wrapped
 // on the instance; after each call every player line among its segs within radius + tol of the ball is recorded
-const hitS = new Set()
+const hitS = new Set(), hitLS = new Set()  // TASK-354: hitLS = level lines touched inside the frame
 ball.contactCollision = function (segs) { const out = Ball.prototype.contactCollision.call(this, segs)
-  for (const l of segs) if (l.type == 'player' && segDist(l, this.posX, this.posY) <= this.radius + tol) hitS.add(l)
+  for (const l of segs) if (segDist(l, this.posX, this.posY) <= this.radius + tol) (l.type == 'player' ? hitS : hitLS).add(l)
   return out }
 for (const c of cands) {
   editorMode = false; playtestLevel = null; drawMenu = false; levelCompletedWindow = false; line = false
@@ -95,7 +103,7 @@ for (const c of cands) {
   const placed = lines.filter(l => l.type == 'player').map(l => [r2(l.posX), r2(l.posY), r2(l.posX2), r2(l.posY2)])
   if (!physics) { selectionClear(); physics = true; levelStarted = true }
   for (const k in blkN) delete blkN[k]
-  hitS.clear()
+  hitS.clear(); hitLS.clear()
   const R = ball.radius, angs = lines.map(ang)
   const fr = []
   let win = -1, f = 0, end = 'max', st = 0, px = ball.posX, py = ball.posY, nt = portalState.teleports.length
@@ -113,13 +121,15 @@ for (const c of cands) {
     nt = T.length
     if (Object.keys(blkN).length) { e.blk = Object.assign({}, blkN); for (const k in blkN) delete blkN[k] }
     if (hitS.size) { e.hit = [...hitS].map(l => lines.indexOf(l)).filter(i => i >= 0).sort((a, b) => a - b); hitS.clear() }
+    if (hitLS.size) { e.hitL = [...hitLS].map(l => lines.indexOf(l)).filter(i => i >= 0).sort((a, b) => a - b); hitLS.clear() }
     fr.push(e)
     if (levelCompletedWindow) { win = f + 1; end = 'win'; ++f; break }
     if (!levelStarted) { end = 'off'; ++f; break }
     if (Math.abs(ball.posX - px) < 0.01 && Math.abs(ball.posY - py) < 0.01) { if (++st >= still) { end = 'still'; ++f; break } } else st = 0
     px = ball.posX; py = ball.posY
   }
-  res.push({c, valid: 1, lines: placed, win, end, frames: f, radius: R, trace: fr})
+  res.push({c, valid: 1, lines: placed, win, end, frames: f, radius: R, trace: fr,
+    lineInfo: lines.map((l, i) => [l.type == 'player' ? 1 : 0, angs[i]])})
 }
 portalTeleport = ptOrig
 delete ball.contactCollision
@@ -306,7 +316,62 @@ def pred34(row):
                                          'seq': [[r['line'], r['f0'], r['f1'], r['y0']] for r in best]}]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34}  # TASK-300: pred32 removed with srcId 32 (TASK-299)
+# srcId 35 thresholds: the last contact before the win is a player line at least this steep, where vx changes sign
+# pocket: level line indices of srcId 35's flag pocket (roof, back wall, floor stub), ignored when finding the last
+# contact (a ball that came off the backboard may graze the roof or land on the stub in the frame it hits the flag)
+# (TASK-354: 45, not 60 deg: the ball falls at ~38 deg below level when it reaches the backboard's place, so a line at
+# ~52 deg is square to its path and sends it straight back; 50-59 deg lines are backboards too, see design.md)
+P35 = {'minAngle': 45.0, 'gap': 2, 'pocket': (6, 7, 8), 'behindX': 740}
+
+
+def pred35(row):
+    """srcId 35 'backboard' (TASK-354): the last line contact before the win (the flag pocket's own lines aside) is a
+    steep (|angle| >= 45 deg) player line with no level line in that frame, behind the flag (x > behindX), and the ball
+    bounces back there (vx > 0 before the contact run, < 0 after it)."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, info = row['trace'], row['win'], row.get('lineInfo') or []
+    allT = lambda e: {c[0] for c in e['contacts']} | set(e.get('hit', [])) | set(e.get('hitL', []))
+    touched = lambda e: allT(e) - set(P35['pocket'])
+    last = next((f for f in range(min(win, len(trace)), 0, -1) if touched(trace[f - 1])), 0)
+    if not last:
+        return False, ['no line contact before the win'], []
+    lastSet = sorted(touched(trace[last - 1]))
+    levelL = [i for i in lastSet if i >= len(info) or not info[i][0]]
+    steep = [i for i in lastSet if i < len(info) and info[i][0] and abs(info[i][1]) >= P35['minAngle']]
+    reasons, runs = [], []
+    if levelL:
+        reasons.append('last contact (frame %d) touches level line(s) %s' % (last, levelL))
+    if not steep:
+        reasons.append('last contact (frame %d) has no player line with |angle| >= %g: lines %s angles %s'
+                       % (last, P35['minAngle'], lastSet, [info[i][1] if i < len(info) else None for i in lastSet]))
+    else:
+        b = steep[0]
+        f1 = last
+        f0 = f1
+        while True:  # the contact run on line b that ends at the last contact (gaps <= gap frames merged)
+            prev = next((g for g in range(f0 - 1, max(0, f0 - 1 - (P35['gap'] + 1)), -1) if b in touched(trace[g - 1])), 0)
+            if not prev:
+                break
+            f0 = prev
+        px = lambda f: trace[f - 1]['pos'][0]
+        vxIn = round(px(f0 - 1) - px(f0 - 2), 2) if f0 >= 3 else 0.0
+        vxOut = round(px(f1 + 1) - px(f1), 2) if f1 + 1 <= len(trace) else 0.0
+        x = trace[f0 - 1]['pos'][0]
+        if not (vxIn > 0 > vxOut):
+            reasons.append('the ball does not bounce back at line %d (frames %d-%d): vx %.2f -> %.2f' % (b, f0, f1, vxIn, vxOut))
+        if x <= P35['behindX']:
+            reasons.append('the bounce at line %d is not behind the flag: x %.1f <= %g' % (b, x, P35['behindX']))
+        runs.append({'line': b, 'angle': info[b][1], 'f0': f0, 'f1': f1, 'x': x, 'vxIn': vxIn, 'vxOut': vxOut})
+    pocketAfter = sorted({i for f in range(last + 1, min(win, len(trace)) + 1) for i in allT(trace[f - 1])})
+    if runs:
+        runs[0].update(lastFrame=last, levelLinesLast=levelL, pocketAfter=pocketAfter)
+    else:
+        runs.append({'lastFrame': last, 'lastLines': lastSet, 'levelLinesLast': levelL})
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35}  # TASK-300: pred32 removed with srcId 32 (TASK-299)
 
 
 def check(rows, src):
