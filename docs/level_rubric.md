@@ -231,6 +231,11 @@ the highest point it had before that teleport. Contacts are elastic and the flag
 without such a teleport should not exist. Example: `python3 tools/route_check.py --level 41 --lines '516,234,359,399'`
 (shoot.LEVEL41_LINES: win frame 103, proper true).
 
+`pred42` (TASK-368, srcId 42 'the long way round'): the flag hangs next to the ball's start, behind a wall, and the ball must
+first go far away from it: up to the win, the largest distance between the ball's centre and the flag's base is at least the
+distance at the ball's start + 500 px (`P42`: flag, ball start, extra). Example: `python3 tools/route_check.py --level 42
+--lines '329,197,412,160;1176,599,1265,348;648,782,805,708;78,674,202,789'` (shoot.LEVEL42_LINES: win frame 214, proper true).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

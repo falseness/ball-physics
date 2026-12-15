@@ -73,6 +73,9 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      it and the win the ball's centre gets above the highest point it had before that teleport (the start included).
      runs: [{from, to, frame, vyIn, vyOut, topBefore, topAfter, gain}] of the first such teleport (or, if none lifts the
      ball, of the down -> up teleport with the largest gain; gain = topBefore - topAfter in px, > 0 = higher).
+  42 'the long way round' (TASK-368)  the ball must first go far away from the flag: the largest distance between the ball's
+     centre (frame ends up to the win) and the flag's base is at least the distance at the ball's start + 500 px. P42.
+     runs: [{startDist, maxDist, extra, frame, pos}] (frame, pos = where the distance is largest).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -584,7 +587,26 @@ def pred41(row):
     return True, [], [good[0]]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41}  # TASK-300: pred32 removed (TASK-299)
+
+# srcId 42: the level's flag base and ball start (js/levels.js), and how much farther than at the start the ball must get
+P42 = {'flag': (210, 100), 'ball': (330, 180), 'extra': 500.0}
+
+
+def pred42(row):
+    """srcId 42 'the long way round' (TASK-368): up to the win the ball gets >= 500 px farther from the flag than it was
+    at its start."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    start = math.dist(P42['ball'], P42['flag'])
+    far, f = max((math.dist(e['pos'], P42['flag']), i) for i, e in enumerate(row['trace'][:row['win']], 1))
+    runs = [{'startDist': round(start, 1), 'maxDist': round(far, 1), 'extra': round(far - start, 1), 'frame': f,
+             'pos': row['trace'][f - 1]['pos']}]
+    if far < start + P42['extra']:
+        return False, ['the ball gets only %.1f px farther from the flag than its start (< %g)' % (far - start, P42['extra'])], runs
+    return True, [], runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):
