@@ -68,6 +68,11 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      teleport the exit speed). Contacts before that teleport (the tip line in the ball's chamber) do not count.
      runs: [{line, angle, from, frame, pos, vyIn, vyOut, hits}] of the first such contact (from = the frame of the
      last teleport, 0 if none; pos = the ball in the frame before; vyOut = vy in the frame after; hits = their number).
+  41 'trampoline pair' (TASK-366)  the ball must be thrown up by the pair, higher than it fell from: a teleport at or before
+     the win whose entry velocity points down (before vy > 0) and whose exit velocity points up (after vy < 0), and between
+     it and the win the ball's centre gets above the highest point it had before that teleport (the start included).
+     runs: [{from, to, frame, vyIn, vyOut, topBefore, topAfter, gain}] of the first such teleport (or, if none lifts the
+     ball, of the down -> up teleport with the largest gain; gain = topBefore - topAfter in px, > 0 = higher).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -554,7 +559,32 @@ def pred40(row):
                        'vyIn': round(vy(f - 1), 2), 'vyOut': round(vy(f + 1), 2) if f < len(trace) else None, 'hits': len(hits)}]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40}  # TASK-300: pred32 removed (TASK-299)
+def pred41(row):
+    """srcId 41 'trampoline pair' (TASK-366): before the win a teleport turns a falling ball (entry vy > 0) into a rising
+    one (exit vy < 0), and the ball then gets higher than it ever was before that teleport."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    runs = []
+    for t in teleports(trace):
+        f = t['frame']
+        if f > win or not (t['before'][3] > 0 > t['after'][3]):
+            continue
+        # frame f itself ends after the teleport; its entry point 'before' is the last position before it
+        before = min([e['pos'][1] for e in trace[:f - 1]] + [t['before'][1]])
+        after = min(e['pos'][1] for e in trace[f - 1:win])
+        runs.append({'from': t['from'], 'to': t['to'], 'frame': f, 'vyIn': t['before'][3], 'vyOut': t['after'][3],
+                     'topBefore': before, 'topAfter': after, 'gain': round(before - after, 2)})
+    if not runs:
+        return False, ['no teleport before the win turns a falling ball into a rising one'], []
+    good = [r for r in runs if r['gain'] > 0]
+    if not good:
+        best = max(runs, key=lambda r: r['gain'])
+        return False, ['the ball never gets higher than before its teleport (best gain %.1f px)' % best['gain']], [best]
+    return True, [], [good[0]]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

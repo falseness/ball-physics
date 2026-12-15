@@ -225,6 +225,12 @@ line's closest point and vy < 0. Contacts before that teleport (the tip line in 
 Example: `python3 tools/route_check.py --level 40 --lines '69,211,117,261;832,74,990,160'` (shoot.LEVEL40_LINES: win frame
 105, proper true, ceiling hit in frame 83).
 
+`pred41` (TASK-366, srcId 41 'trampoline pair'): the pair must throw the ball up, higher than it fell from: a teleport at or
+before the win with entry vy > 0 (falling) and exit vy < 0 (rising), after which, up to the win, the ball's centre gets above
+the highest point it had before that teleport. Contacts are elastic and the flag hangs above the ball's start, so a win
+without such a teleport should not exist. Example: `python3 tools/route_check.py --level 41 --lines '516,234,359,399'`
+(shoot.LEVEL41_LINES: win frame 103, proper true).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

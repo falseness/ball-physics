@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40)
 
 
 def sc_next_level_order(page, info):
@@ -799,6 +799,12 @@ LEVEL39_MAX_FRAMES = 1500
 # do 14 of its 16 single-coordinate +-2 px variants. Keep these exact integer coordinates.
 LEVEL40_LINES = [((69, 211), (117, 261)), ((832, 74), (990, 160))]
 LEVEL40_MAX_FRAMES = 1500
+# Level 41 ('trampoline pair', TASK-366, lineK 1): a '/' through the pad sends the ball down and to the left into A; B
+# throws it up and to the right, 240 px above its start, onto the flag's ledge (win frame 103). How it was found: 700 random
+# lines through the ball's surroundings (artifacts/TASK-366/proto/g2.jsonl: 541 valid, 19 wins, all proper), then the +-2 px
+# variants of each win (gloc2.jsonl); this is the quickest win with 8 of 8 winning. Keep these exact integer coordinates.
+LEVEL41_LINES = [((516, 234), (359, 399))]
+LEVEL41_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1087,6 +1093,11 @@ def sc_level39(page, info):
 def sc_level40(page, info):
     # TASK-364: a ceiling line over B knocks the rising ball down into the flag's bottle (route predicate pred40)
     play_solution(page, info, 40, LEVEL40_LINES, LEVEL40_MAX_FRAMES, 'level40')
+
+
+def sc_level41(page, info):
+    # TASK-366: the ball falls into the low portal and is thrown up out of the high one, above its start (pred41)
+    play_solution(page, info, 41, LEVEL41_LINES, LEVEL41_MAX_FRAMES, 'level41')
 
 
 def sc_level31(page, info):
@@ -6458,6 +6469,7 @@ SCENARIOS = {
     'level38': sc_level38,  # TASK-360
     'level39': sc_level39,  # TASK-362
     'level40': sc_level40,  # TASK-364
+    'level41': sc_level41,  # TASK-366
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,
