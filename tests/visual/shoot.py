@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42)
 
 
 def sc_next_level_order(page, info):
@@ -815,6 +815,13 @@ LEVEL41_MAX_FRAMES = 1500
 # back to the right (win frame 218; 27 of 32 +-2 px variants win).
 LEVEL42_LINES = [((329, 197), (412, 160)), ((1176, 599), (1265, 348)), ((648, 782), (805, 708)), ((14, 707), (114, 787))]
 LEVEL42_MAX_FRAMES = 1500
+# Level 43 ('decoy portal', TASK-370, lineK 3): line 1 (a '/' under the ball) tips it off the pad; line 2 (a '\\' under the
+# shaft) throws it up over the portal tower; line 3 (a steep '/' right of the tower) sends it back left into the flag's room
+# (win frame 135, no teleport). How it was found: a staged random search of these three jobs in a fast approximate simulator
+# (artifacts/TASK-370/proto three.py), then the real engine: 58 of its best 60 win (g10b.jsonl), and 24 of 24 single-coordinate
+# +-2 px variants of this one win (rank.py, local_ref.json). Keep these exact integer coordinates.
+LEVEL43_LINES = [((108, 183), (161, 132)), ((51, 691), (204, 751)), ((964, 517), (1023, 388))]
+LEVEL43_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1113,6 +1120,14 @@ def sc_level41(page, info):
 def sc_level42(page, info):
     # TASK-368: the flag is next to the start; the ball goes to the far side of the field and back (route predicate pred42)
     play_solution(page, info, 42, LEVEL42_LINES, LEVEL42_MAX_FRAMES, 'level42')
+
+
+def sc_level43(page, info):
+    # TASK-370: the portals are a decoy; the ball flies over their tower and comes back to the flag (route predicate pred43),
+    # so no A->B teleport is required (via None) and none may happen
+    play_solution(page, info, 43, LEVEL43_LINES, LEVEL43_MAX_FRAMES, 'level43', via=None)
+    if info['play']['teleports']:
+        raise RuntimeError('level43 won through the portals: %s' % info['play']['teleports'][:3])
 
 
 def sc_level31(page, info):
@@ -6486,6 +6501,7 @@ SCENARIOS = {
     'level40': sc_level40,  # TASK-364
     'level41': sc_level41,  # TASK-366
     'level42': sc_level42,  # TASK-368
+    'level43': sc_level43,  # TASK-370
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

@@ -239,6 +239,12 @@ TASK-369 extended the tunnel's roof (level line 0) from x 260 to x 130, under th
 old layout, but an evolutionary search aimed at the flag found some that also win in the real engine: one long, almost flat floor
 line did the valley's and the lift's job. pred42 is true for every win through B, so it cannot flag such a shortcut; count the lines.
 
+`pred43` (TASK-370, srcId 43 'decoy portal'): the portals are a trap and the win flies over them: no teleport at or before the
+win frame, and the ball's centre crosses the x of A's wall from left to right above the wall's top end (`P43`: x, top). The
+level's G4 gate therefore expects wins without a teleport (the 'winsWithoutTeleport 0' rule does not apply to it). Example:
+`python3 tools/route_check.py --level 43 --lines '108,183,161,132;51,691,204,751;964,517,1023,388'` (shoot.LEVEL43_LINES: win
+frame 135, proper true, 81 px above the wall's top).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

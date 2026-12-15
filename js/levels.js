@@ -921,6 +921,43 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 119 / 205, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 43, 'decoy portal' (TASK-370, lineK 3): the ball hops on a small pad at the top of a shaft on the left. In its way
+    // stands a tower: portal A is low on its left wall (centre (600,650), facing left), the flag stands in the tower's upper
+    // room (y 410..530, open only to the right), and B is in the lower room, right under the flag. The pair looks like the way
+    // through the wall, but it is a decoy: B's room is closed on every side except the field's bottom edge, so a ball that
+    // goes into A drops out of the field under the flag. The win never teleports: one line tips the ball off the pad, a '\'
+    // line under the shaft throws it up over the tower (top y 410), and a steep '/' line on the far side sends it back
+    // left into the flag's room. The room's floor is short (to x 790) under a deep roof (to x 870), so the ball has to come
+    // in flat. The throw needs a '\' and the return a '/', so one straight line cannot do both jobs. The shaft's left wall is
+    // short (y 260) on purpose: with a long one, a ball that a long '/' line threw to the left came back off the wall's foot
+    // and hopped up that line over the tower (2-line wins, TASK-370 iterations.md).
+    // tests/visual/shoot.py LEVEL43_LINES; tools/route_check.py pred43: no teleport, and the ball crosses A's wall above its top.
+    ballX: 120,
+    ballY: 145,
+    flagX: 742,
+    flagY: 530,
+    flagRotate: 0,
+    lineK: 3,
+    lines: [
+        new Line(600, 410, 600, 800, dotRadius, levelLineColor, 'line'),
+        new Line(710, 410, 710, 800, dotRadius, levelLineColor, 'line'),
+        new Line(100, 170, 140, 170, dotRadius, levelLineColor, 'line'),
+        new Line(60, 90, 60, 260, dotRadius, levelLineColor, 'line'),
+        new Line(180, 90, 180, 560, dotRadius, levelLineColor, 'line'),
+        new Line(60, 90, 180, 90, dotRadius, levelLineColor, 'line'),
+        new Line(600, 410, 870, 410, dotRadius, levelLineColor, 'line'),
+        new Line(710, 530, 790, 530, dotRadius, levelLineColor, 'line'),
+        new Line(790, 530, 920, 800, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (600, 650) on the tower's left wall facing left (-1, 0);
+    // B at (710, 650) on the lower room's left wall facing right (1, 0)
+    portals: [
+        { line: 0, u: 240 / 390, side: 1, h: 45, name: 'A' },
+        { line: 1, u: 240 / 390, side: -1, h: 45, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -929,10 +966,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41, 27 since TASK-370 added srcId 43 after 42) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {

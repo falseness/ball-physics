@@ -76,6 +76,9 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
   42 'the long way round' (TASK-368)  the ball must first go far away from the flag: the largest distance between the ball's
      centre (frame ends up to the win) and the flag's base is at least the distance at the ball's start + 500 px. P42.
      runs: [{startDist, maxDist, extra, frame, pos}] (frame, pos = where the distance is largest).
+  43 'decoy portal' (TASK-370)  the portals are a trap, the win flies over them: no teleport at or before the win frame, and
+     the ball's centre crosses the x of A's wall from left to right above the wall's top end. P43.
+     runs: [{nTeleports, overFrame, overY, clearance}] (the first such crossing; clearance = px above the top end).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -606,7 +609,36 @@ def pred42(row):
     return True, [], runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42}  # TASK-300: pred32 removed (TASK-299)
+# srcId 43: the wall that hosts portal A (js/levels.js level line 0): its x and the y of its top end
+P43 = {'x': 600.0, 'top': 410.0}
+
+
+def pred43(row):
+    """srcId 43 'decoy portal' (TASK-370): no teleport at or before the win, and the ball's centre crosses the x of A's wall
+    from left to right above the wall's top end."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    over = []
+    for f in range(2, win + 1):
+        (x0, y0), (x1, y1) = trace[f - 2]['pos'], trace[f - 1]['pos']
+        if x0 <= P43['x'] < x1 and not trace[f - 1].get('tp'):
+            y = y0 + (P43['x'] - x0) / (x1 - x0) * (y1 - y0)
+            if y < P43['top']:
+                over.append((f, round(y, 1)))
+    reasons = []
+    if tps:
+        reasons.append('%d teleport(s) before the win (first in frame %d, %s -> %s): the pair is the decoy'
+                       % (len(tps), tps[0]['frame'], tps[0]['from'], tps[0]['to']))
+    if not over:
+        reasons.append("the ball never crosses the portal wall (x %g) above its top (y %g)" % (P43['x'], P43['top']))
+    runs = [{'nTeleports': len(tps), 'overFrame': over[0][0] if over else -1, 'overY': over[0][1] if over else None,
+             'clearance': round(P43['top'] - over[0][1], 1) if over else None}]
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):
