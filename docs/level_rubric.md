@@ -234,7 +234,10 @@ without such a teleport should not exist. Example: `python3 tools/route_check.py
 `pred42` (TASK-368, srcId 42 'the long way round'): the flag hangs next to the ball's start, behind a wall, and the ball must
 first go far away from it: up to the win, the largest distance between the ball's centre and the flag's base is at least the
 distance at the ball's start + 500 px (`P42`: flag, ball start, extra). Example: `python3 tools/route_check.py --level 42
---lines '329,197,412,160;1176,599,1265,348;648,782,805,708;78,674,202,789'` (shoot.LEVEL42_LINES: win frame 214, proper true).
+--lines '329,197,412,160;1176,599,1265,348;648,782,805,708;14,707,114,787'` (shoot.LEVEL42_LINES: win frame 218, proper true).
+TASK-369 extended the tunnel's roof (level line 0) from x 260 to x 130, under the flag. Uniform samples found no 3-line win on the
+old layout, but an evolutionary search aimed at the flag found some that also win in the real engine: one long, almost flat floor
+line did the valley's and the lift's job. pred42 is true for every win through B, so it cannot flag such a shortcut; count the lines.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap

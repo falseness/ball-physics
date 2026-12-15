@@ -890,6 +890,10 @@ null, // srcId 32: removed (TASK-299)
     // that comes down the valley is steep, so without the third line it misses the tunnel, and one long floor line for the
     // last two jobs needs a long chain of hops under the ceiling. The balcony under B (y 620) keeps B's stream high, so one
     // long '/' cannot turn the stream back and be the valley's line as well.
+    // TASK-369: the tunnel's roof (line 0) goes on past the chute to x 130, under the flag. With the roof ending at the chute
+    // (x 260) one long, almost flat floor line did the last two jobs: the ball hopped steeply through the tunnel and straight
+    // up to the flag (3-line wins). Now it comes out left of the flag and still moving left, so the last line has to send it
+    // back to the right.
     // tests/visual/shoot.py LEVEL42_LINES; tools/route_check.py pred42: the ball gets >= 500 px farther from the flag than
     // it was at its start.
     ballX: 330,
@@ -899,7 +903,7 @@ null, // srcId 32: removed (TASK-299)
     flagRotate: Math.PI,
     lineK: 4,
     lines: [
-        new Line(260, 690, 680, 690, dotRadius, levelLineColor, 'line'),
+        new Line(130, 690, 680, 690, dotRadius, levelLineColor, 'line'),
         new Line(1010, 415, 1010, 620, dotRadius, levelLineColor, 'line'),
         new Line(310, 200, 350, 200, dotRadius, levelLineColor, 'line'),
         new Line(260, 100, 260, 690, dotRadius, levelLineColor, 'line'),
@@ -913,7 +917,7 @@ null, // srcId 32: removed (TASK-299)
     // wall portals {line, u, side, h, name} (see portalResolve): A at (330, 690), the chute's floor, facing up (0, -1);
     // B at (1010, 534) on the block's right wall facing right (1, 0)
     portals: [
-        { line: 0, u: 70 / 420, side: -1, h: 45, name: 'A' },
+        { line: 0, u: 200 / 550, side: -1, h: 45, name: 'A' },
         { line: 1, u: 119 / 205, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0

@@ -807,11 +807,13 @@ LEVEL41_LINES = [((516, 234), (359, 399))]
 LEVEL41_MAX_FRAMES = 1500
 # Level 42 ('the long way round', TASK-368, lineK 4): line 1 (a '/' under the ball) tips it off the pad into A; line 2 (a
 # steep '/' at the far right) turns B's stream back over the block; line 3 (a shallow '/' at the valley's foot) sends the
-# falling ball flat into the low tunnel; line 4 (a '\\' at the tunnel's end) throws it up to the flag (win frame 214). How it was
+# falling ball flat into the low tunnel; line 4 (a '\\' at the tunnel's end) throws it up to the flag. How it was
 # found: a staged random search of these four jobs in a fast approximate simulator, then a hill climb of its wins towards
 # the ones that keep winning when the ends move (artifacts/TASK-368/proto beam.py, climb.py), then the real engine (38 of
 # the best 40 win, proto/g7.jsonl); this is the best of them. No end snaps onto a level line. Keep these exact integers.
-LEVEL42_LINES = [((329, 197), (412, 160)), ((1176, 599), (1265, 348)), ((648, 782), (805, 708)), ((78, 674), (202, 789))]
+# TASK-369: the tunnel's roof now reaches x 130, so line 4 moved left, from (78,674)-(202,789): it throws the ball up and
+# back to the right (win frame 218; 27 of 32 +-2 px variants win).
+LEVEL42_LINES = [((329, 197), (412, 160)), ((1176, 599), (1265, 348)), ((648, 782), (805, 708)), ((14, 707), (114, 787))]
 LEVEL42_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
