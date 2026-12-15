@@ -210,6 +210,12 @@ that teleport count, because the ball can bounce on the tip line on the deck man
 Example: `python3 tools/route_check.py --level 38 --lines '900,646,1000,614;90,785,1120,785'` (shoot.LEVEL38_LINES: win
 frame 155, proper true, 4 skips in frames 54, 82, 109, 136).
 
+`pred39` (TASK-362, srcId 39 'two-cushion bank'): after the last player-line contact before the win the ball must bank
+off the two diagonal level walls: first the lower cushion (level line 6), in a later frame the upper one (line 7)
+(`P39`; contacts are frame-end `contacts` plus sub-frame `hit`/`hitL`). Touches of other level lines are allowed.
+Example: `python3 tools/route_check.py --level 39 --lines '100,250,155,198;1105,420,1251,552;1087,765,1225,631'`
+(shoot.LEVEL39_LINES: win frame 132, proper true, last player contact in frame 78, cushions in frames 91 and 114).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

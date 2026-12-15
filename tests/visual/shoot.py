@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38)
 
 
 def sc_next_level_order(page, info):
@@ -781,6 +781,16 @@ LEVEL37_MAX_FRAMES = 1500
 # single-coordinate +-2 px variants all win and are proper (proto/g2loc.jsonl). Keep these exact integer coordinates.
 LEVEL38_LINES = [((900, 646), (1000, 614)), ((90, 785), (1120, 785))]
 LEVEL38_MAX_FRAMES = 1500
+# Level 39 ('two-cushion bank', TASK-362, lineK 3): line 1 (a '/' over the pad) tips the ball into A; B throws it right
+# over the block. Line 2 (a '\' past the block's end) turns the stream down, line 3 (a '/' below it) turns it back left,
+# flat under the block: it banks off the lower 45 deg wall up the shaft and off the upper one left onto the flag (last
+# player contact frame 78, cushions in frames 91 and 114, win frame 132). How it was found: 700 random pairs of 30..70 deg
+# mirrors with 4 tips (artifacts/TASK-362/proto/g3m.jsonl: 18 wins), the +-2 px robustness of those wins (g3loc.jsonl:
+# this mirror pair kept 16/16), then 198 tips with this pair (g3tip.jsonl: 10 wins) and their robustness (g3loc2.jsonl):
+# best of them, (105, 246)-(155, 198), whose lower end snaps onto the pad's left end (100, 250), written here as placed.
+# Robustness of this reference: artifacts/TASK-362/local_ref.json. Keep these exact integer coordinates.
+LEVEL39_LINES = [((100, 250), (155, 198)), ((1105, 420), (1251, 552)), ((1087, 765), (1225, 631))]
+LEVEL39_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1059,6 +1069,11 @@ def sc_level37(page, info):
 def sc_level38(page, info):
     # TASK-360: the ball skips along one flat player line over the pit (route predicate pred38)
     play_solution(page, info, 38, LEVEL38_LINES, LEVEL38_MAX_FRAMES, 'level38')
+
+
+def sc_level39(page, info):
+    # TASK-362: the ball banks off two diagonal level walls onto the flag (route predicate pred39)
+    play_solution(page, info, 39, LEVEL39_LINES, LEVEL39_MAX_FRAMES, 'level39')
 
 
 def sc_level31(page, info):
@@ -6428,6 +6443,7 @@ SCENARIOS = {
     'level36': sc_level36,  # TASK-356
     'level37': sc_level37,  # TASK-358
     'level38': sc_level38,  # TASK-360
+    'level39': sc_level39,  # TASK-362
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

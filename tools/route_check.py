@@ -57,6 +57,11 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      from the next by at least 5 frames without contact with that line. Thresholds: P38.
      runs: [{line, angle, from, skips, seq: [[f0, f1, x0], ...]}] (from = the frame of that last teleport, 0 if none) of
      the flat line with the most skips.
+  39 'two-cushion bank' (TASK-362)  after the last player-line contact before the win (frame-end 'contacts' plus sub-frame
+     'hit') the ball must touch the lower cushion (level line 6, the 45 deg wall at the shaft's foot) and in a later
+     frame the upper one (level line 7), so at least 2 different level lines and no player line in between or after.
+     Touches of other level lines are allowed. Indices and the count: P39.
+     runs: [{lastPlayer, cushion1, cushion2, levelLines, seq: [[line, frame], ...]}] (-1 = not hit).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -479,7 +484,41 @@ def pred38(row):
                                % (best['skips'], P38['minSkips'])]), [best]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38}  # TASK-300: pred32 removed (TASK-299)
+# srcId 39: the two diagonal level walls (cushions) by level line index, in the order the ball must hit them
+P39 = {'cushions': (6, 7), 'minLines': 2}
+
+
+def pred39(row):
+    """srcId 39 'two-cushion bank' (TASK-362): after the last player-line contact before the win the ball touches the
+    lower cushion and, in a later frame, the upper one (so >= 2 different level lines and no player line)."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, info = row['trace'], row['win'], row['lineInfo']
+    touched = [set(e.get('hit', [])) | set(e.get('hitL', [])) | {c[0] for c in e['contacts']} for e in trace[:win]]
+    last = max([f for f, t in enumerate(touched, 1) if any(info[i][0] for i in t)], default=0)
+    if not last:
+        return False, ['no player-line contact before the win'], []
+    seq = []  # level lines in the order of contact, repeats in a row merged: [line, first frame]
+    for f in range(last + 1, win + 1):
+        for i in sorted(touched[f - 1]):
+            if not seq or seq[-1][0] != i:
+                seq.append([i, f])
+    c1, c2 = P39['cushions']
+    f1 = next((f for i, f in seq if i == c1), -1)
+    f2 = next((f for i, f in seq if i == c2 and 0 < f1 < f), -1)
+    n = len({i for i, _ in seq})
+    reasons = []
+    if n < P39['minLines']:
+        reasons.append('%d different level line(s) after the last player-line contact (frame %d), < %d' % (n, last, P39['minLines']))
+    if f1 < 0:
+        reasons.append('lower cushion (line %d) not hit after the last player-line contact (frame %d)' % (c1, last))
+    elif f2 < 0:
+        reasons.append('upper cushion (line %d) not hit after the lower one (frame %d)' % (c2, f1))
+    runs = [{'lastPlayer': last, 'cushion1': f1, 'cushion2': f2, 'levelLines': n, 'seq': seq[:20]}]
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):
