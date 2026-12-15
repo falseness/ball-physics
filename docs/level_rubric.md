@@ -215,6 +215,9 @@ off the two diagonal level walls: first the lower cushion (level line 6), in a l
 (`P39`; contacts are frame-end `contacts` plus sub-frame `hit`/`hitL`). Touches of other level lines are allowed.
 Example: `python3 tools/route_check.py --level 39 --lines '100,250,155,198;1105,420,1251,552;1087,765,1225,631'`
 (shoot.LEVEL39_LINES: win frame 132, proper true, last player contact in frame 78, cushions in frames 91 and 114).
+TASK-363 added two level lines (index 15: a slope from the chute's top to the roof, 16: the shaft's right side down to the
+field's bottom edge). Uniform random samples (G4) found no win at all, but a probe aimed over the roof found 14 wins past both
+cushions; with the lines the only way in is the gap at the shaft's foot.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap

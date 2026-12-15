@@ -768,6 +768,9 @@ null, // srcId 32: removed (TASK-299)
     // (x 680..800, y 80..200) at its top turns it left onto the flag. There is no floor under the block or under the
     // chamber, so a steep or slow ball drops out: only a fast, flat shot makes both banks. B's stream runs the wrong way,
     // so two player lines turn it round the block's end, down and then back left, flat onto the lower cushion.
+    // TASK-363: the last two lines (a slope from the chute's top to the roof, and the shaft's right side down to the
+    // field's bottom edge) shut the space under the chamber: without them a ball thrown over the roof or under the shaft's
+    // foot could be bounced up to the flag by the third line, past both cushions.
     // tests/visual/shoot.py LEVEL39_LINES; tools/route_check.py pred39: after the last player-line contact the ball hits
     // the lower cushion (line 6) and then the upper one (line 7).
     ballX: 120,
@@ -791,7 +794,9 @@ null, // srcId 32: removed (TASK-299)
         new Line(420, 240, 460, 240, dotRadius, levelLineColor, 'line'),
         new Line(800, 480, 1080, 480, dotRadius, levelLineColor, 'line'),
         new Line(1080, 480, 1080, 600, dotRadius, levelLineColor, 'line'),
-        new Line(800, 600, 1080, 600, dotRadius, levelLineColor, 'line')
+        new Line(800, 600, 1080, 600, dotRadius, levelLineColor, 'line'),
+        new Line(180, 140, 420, 80, dotRadius, levelLineColor, 'line'),
+        new Line(800, 720, 800, 800, dotRadius, levelLineColor, 'line')
     ],
     // wall portals {line, u, side, h, name} (see portalResolve): A at (120, 720), the chute's floor, facing up (0, -1);
     // B at (800, 400) on the shaft's right wall facing right (1, 0)
