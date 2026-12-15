@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39)
 
 
 def sc_next_level_order(page, info):
@@ -791,6 +791,14 @@ LEVEL38_MAX_FRAMES = 1500
 # Robustness of this reference: artifacts/TASK-362/local_ref.json. Keep these exact integer coordinates.
 LEVEL39_LINES = [((100, 250), (155, 198)), ((1105, 420), (1251, 552)), ((1087, 765), (1225, 631))]
 LEVEL39_MAX_FRAMES = 1500
+# Level 40 ('ceiling bounce', TASK-364, lineK 2): line 1 (a '\' left of the ball, through the shelf) pushes the ball right,
+# off the shelf's end, into A; B shoots it straight up. Line 2 (a shallow '\' over B) is hit from below in frame 83 and
+# knocks the ball down to the left through the mouth of the flag's bottle (win frame 105). How it was found: 480 random
+# tip + ceiling pairs (artifacts/TASK-364/proto/g6.jsonl: 80 wins, all proper) and the +-2 px robustness of the 39 quickest
+# (g6loc.jsonl), on a layout with two more level lines; on the final one (g7.jsonl) this pair wins the same way, and so
+# do 14 of its 16 single-coordinate +-2 px variants. Keep these exact integer coordinates.
+LEVEL40_LINES = [((69, 211), (117, 261)), ((832, 74), (990, 160))]
+LEVEL40_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1074,6 +1082,11 @@ def sc_level38(page, info):
 def sc_level39(page, info):
     # TASK-362: the ball banks off two diagonal level walls onto the flag (route predicate pred39)
     play_solution(page, info, 39, LEVEL39_LINES, LEVEL39_MAX_FRAMES, 'level39')
+
+
+def sc_level40(page, info):
+    # TASK-364: a ceiling line over B knocks the rising ball down into the flag's bottle (route predicate pred40)
+    play_solution(page, info, 40, LEVEL40_LINES, LEVEL40_MAX_FRAMES, 'level40')
 
 
 def sc_level31(page, info):
@@ -6444,6 +6457,7 @@ SCENARIOS = {
     'level37': sc_level37,  # TASK-358
     'level38': sc_level38,  # TASK-360
     'level39': sc_level39,  # TASK-362
+    'level40': sc_level40,  # TASK-364
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

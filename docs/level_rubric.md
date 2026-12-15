@@ -219,6 +219,12 @@ TASK-363 added two level lines (index 15: a slope from the chute's top to the ro
 field's bottom edge). Uniform random samples (G4) found no win at all, but a probe aimed over the roof found 14 wins past both
 cushions; with the lines the only way in is the gap at the shaft's foot.
 
+`pred40` (TASK-364, srcId 40 'ceiling bounce'): after the last teleport before the win the rising ball must hit a player line
+from below: a contact (frame-end `contacts` plus sub-frame `hit`) where in the frame before the ball centre is below the
+line's closest point and vy < 0. Contacts before that teleport (the tip line in the ball's chamber) do not count.
+Example: `python3 tools/route_check.py --level 40 --lines '69,211,117,261;832,74,990,160'` (shoot.LEVEL40_LINES: win frame
+105, proper true, ceiling hit in frame 83).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

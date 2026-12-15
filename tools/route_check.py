@@ -62,6 +62,12 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      frame the upper one (level line 7), so at least 2 different level lines and no player line in between or after.
      Touches of other level lines are allowed. Indices and the count: P39.
      runs: [{lastPlayer, cushion1, cushion2, levelLines, seq: [[line, frame], ...]}] (-1 = not hit).
+  40 'ceiling bounce' (TASK-364)  the ball must hit a player line from below on its way up: after the last teleport before
+     the win there is a contact with a player line (frame-end 'contacts' plus sub-frame 'hit') where, in the frame before,
+     the ball centre is below the line (below the line's closest point) and vy < 0 (position difference; right after a
+     teleport the exit speed). Contacts before that teleport (the tip line in the ball's chamber) do not count.
+     runs: [{line, angle, from, frame, pos, vyIn, vyOut, hits}] of the first such contact (from = the frame of the
+     last teleport, 0 if none; pos = the ball in the frame before; vyOut = vy in the frame after; hits = their number).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -518,7 +524,37 @@ def pred39(row):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39}  # TASK-300: pred32 removed (TASK-299)
+def pred40(row):
+    """srcId 40 'ceiling bounce' (TASK-364): after the last teleport before the win the ball, moving up (vy < 0 in the
+    frame before), touches a player line from below (the ball centre is below the line's closest point)."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, info = row['trace'], row['win'], row['lineInfo']
+    nLevel = sum(1 for p, _ in info if not p)  # player lines follow the level lines, in row['lines'] order
+    start = max([t['frame'] for t in teleports(trace) if t['frame'] <= win], default=0)
+
+    def vy(f):  # px per frame in frame f (1-based); the frame of a teleport jumps, so it takes the exit speed's sign
+        if trace[f - 1].get('tp'):
+            return trace[f - 1]['tp'][-1]['after'][3]
+        return trace[f - 1]['pos'][1] - trace[f - 2]['pos'][1]
+
+    hits = []
+    for f in range(max(start + 1, 3), win + 1):
+        e, (x, y) = trace[f - 1], trace[f - 2]['pos']
+        for i in sorted(set(e.get('hit', [])) | {c[0] for c in e['contacts'] if c[1] == 'player'}):
+            x1, y1, x2, y2 = row['lines'][i - nLevel]
+            dx, dy = x2 - x1, y2 - y1
+            t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)))
+            if y > y1 + t * dy and vy(f - 1) < 0:
+                hits.append((f, i))
+    if not hits:
+        return False, ['no player line hit from below by a rising ball after the last teleport (frame %d)' % start], []
+    f, i = hits[0]
+    return True, [], [{'line': i, 'angle': info[i][1], 'from': start, 'frame': f, 'pos': trace[f - 2]['pos'],
+                       'vyIn': round(vy(f - 1), 2), 'vyOut': round(vy(f + 1), 2) if f < len(trace) else None, 'hits': len(hits)}]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

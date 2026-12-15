@@ -805,6 +805,47 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 0.5, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 40, 'ceiling bounce' (TASK-364, lineK 2): the ball hops in place (8 px) on a shelf at the top of a closed
+    // chute on the left whose floor is portal A (y 720, facing up). A player line pushes it right, off the shelf's open end,
+    // into A, and B (on a short floor right of a tall wall, centre (900,420), facing up) shoots it straight up. B is
+    // 300 px higher than A, so a tipped ball has far more speed than it needs to leave through the top of the field, where
+    // it is lost. The flag stands in a bottle behind that wall: a slanted roof leaves only a narrow mouth at the top, next
+    // to the wall. So the ball has to come down: the second line is a ceiling over B (a shallow slope falling to the right)
+    // that the rising ball hits from below and that knocks it down to the left into the mouth. One straight line cannot do
+    // both jobs: the shelf is joined to the chute's left wall, so the only way down is the gap on its right, and a line that
+    // touches the ball and goes on to the place over B closes that gap (the ball starts so low that any line it can touch is
+    // at most ~18 px above the shelf there, too low for the 20 px ball to slip under). There is no wall right of B on
+    // purpose: a line inside the chute can give the ball a lot of sideways speed, and a wall would turn such a flat shot
+    // back to the left, over the bottle; without it the ball flies off to the right.
+    // tests/visual/shoot.py LEVEL40_LINES; tools/route_check.py pred40: after the last teleport the rising ball hits a
+    // player line from below.
+    ballX: 105,
+    ballY: 232,
+    flagX: 740,
+    flagY: 520,
+    flagRotate: 0,
+    lineK: 2,
+    lines: [
+        new Line(60, 720, 180, 720, dotRadius, levelLineColor, 'line'),
+        new Line(840, 420, 960, 420, dotRadius, levelLineColor, 'line'),
+        new Line(60, 250, 130, 250, dotRadius, levelLineColor, 'line'),
+        new Line(60, 140, 60, 720, dotRadius, levelLineColor, 'line'),
+        new Line(180, 140, 180, 720, dotRadius, levelLineColor, 'line'),
+        new Line(60, 140, 180, 140, dotRadius, levelLineColor, 'line'),
+        new Line(840, 240, 840, 520, dotRadius, levelLineColor, 'line'),
+        new Line(680, 330, 680, 520, dotRadius, levelLineColor, 'line'),
+        new Line(680, 520, 840, 520, dotRadius, levelLineColor, 'line'),
+        new Line(680, 330, 770, 240, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (120, 720), the chute's floor, facing up (0, -1);
+    // B at (900, 420), the short floor right of the bottle, facing up (0, -1)
+    portals: [
+        { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
+        { line: 1, u: 0.5, side: -1, h: 45, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -813,10 +854,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {
