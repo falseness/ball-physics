@@ -692,6 +692,40 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 0.5, side: 1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 37, 'round trip' (TASK-358, lineK 3): the ball and the flag are shut in a box (x 40..880, y 140..) whose
+    // only way out is portal A in its floor (centre (320,720), facing up). The ball starts bouncing in place at
+    // (130,480) and the flag hangs from (790,265), higher than the ball can rise: every contact is elastic, so the
+    // ball's energy only changes at a teleport. B stands on a tall wall far to the right (x 1180, centre y 460,
+    // facing left, outside the box). A teleport keeps the offset along the opening, so a ball that goes into A near
+    // its left end leaves B near the top, and one that comes back into B near the bottom leaves A at its right end
+    // faster: out high, back in low lifts the ball ~150 px. The flag is too far right of A for a free arc out of A to
+    // reach even then (the safety parabola), so a third line under it has to turn the ball upward. The floor stops at
+    // x 440: under the flag there is a hole (a floor there would let the ball hop up to the flag by itself), and the
+    // box's right wall runs down to the field's bottom edge, so the ball can only get between the box and B's side
+    // through the pair. Three lines: into A, back into B low, and up to the flag. tests/visual/shoot.py LEVEL37_LINES;
+    // tools/route_check.py pred37: a teleport A -> B and a later one B -> A before the win.
+    ballX: 130,
+    ballY: 480,
+    flagX: 790,
+    flagY: 265,
+    flagRotate: Math.PI,
+    lineK: 3,
+    lines: [
+        new Line(40, 720, 440, 720, dotRadius, levelLineColor, 'line'),
+        new Line(1180, 260, 1180, 660, dotRadius, levelLineColor, 'line'),
+        new Line(40, 140, 40, 720, dotRadius, levelLineColor, 'line'),
+        new Line(880, 140, 880, 800, dotRadius, levelLineColor, 'line'),
+        new Line(40, 140, 880, 140, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (320, 720) on the box's floor facing up (0, -1);
+    // B at (1180, 460) on the tall wall at the right facing left (-1, 0)
+    portals: [
+        { line: 0, u: 0.7, side: -1, h: 80, name: 'A' },
+        { line: 1, u: 0.5, side: 1, h: 80, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -700,10 +734,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {

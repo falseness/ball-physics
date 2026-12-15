@@ -195,6 +195,14 @@ line); before TASK-356 a fast bounce off a host line was missed. Example: `pytho
 --lines '505,662,595,528;158,618,242,702'` (shoot.LEVEL36_LINES: proper true, back contact from frame 1, then the A -> B
 teleport).
 
+`pred37` (TASK-358, srcId 37 'round trip'): before the win the ball must go through the pair both ways: a teleport
+A -> B and, in a later frame (at or before the win), a teleport B -> A (`teleports()` of the trace, entry portal and
+exit portal). The layout makes this the only way to win: the ball and the flag are shut in a box whose only way out is
+A, every contact is elastic, so the ball can never rise above its start without a teleport, and the lift comes from
+leaving B high and coming back into it low (a teleport keeps the offset along the opening). Example: `python3
+tools/route_check.py --level 37 --lines '94,505,166,647;988,423,1032,577;783,401,707,429'` (shoot.LEVEL37_LINES: win
+frame 105, proper true, A -> B in frame 35, B -> A in frame 54).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

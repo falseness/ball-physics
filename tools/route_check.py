@@ -48,6 +48,9 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      (P36['host']) while the ball centre is on the side opposite A's front (d = (p - a).n <= 0, n = A's front normal
      side * (-ty, tx), as in portalResolve), and a teleport from A in a later frame, at or before the win.
      runs: [{backFrames, firstBack, firstBackPos, firstBackD, lastBackBeforeA, aFrame, aKind, aTeleports}].
+  37 'round trip' (TASK-358)  the ball must go through the pair both ways before the win: a teleport A -> B and, in
+     a later frame (at or before the win), a teleport B -> A.
+     runs: [{seq (entry portals in order, first 12), ab (first A -> B frame), ba (first later B -> A frame), nTeleports}].
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -419,7 +422,26 @@ def pred36(row, P=None):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36}  # TASK-300: pred32 removed (TASK-299)
+def pred37(row):
+    """srcId 37 'round trip' (TASK-358): before the win the ball goes through the pair both ways: a teleport A -> B and,
+    in a later frame (at or before the win), a teleport B -> A."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    win = row['win']
+    tps = [t for t in teleports(row['trace']) if t['frame'] <= win]
+    ab = [t for t in tps if t['from'] == 'A' and t['to'] == 'B']
+    ba = [t for t in tps if t['from'] == 'B' and t['to'] == 'A' and ab and t['frame'] > ab[0]['frame']]
+    reasons = []
+    if not ab:
+        reasons.append('no teleport A -> B before the win')
+    elif not ba:
+        reasons.append('no teleport B -> A after the first A -> B (frame %d) before the win' % ab[0]['frame'])
+    runs = [{'seq': ''.join(t['from'] for t in tps)[:12], 'ab': ab[0]['frame'] if ab else -1,
+             'ba': ba[0]['frame'] if ba else -1, 'nTeleports': len(tps)}]
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

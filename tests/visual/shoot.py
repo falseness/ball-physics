@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36)
 
 
 def sc_next_level_order(page, info):
@@ -762,6 +762,18 @@ LEVEL35_MAX_FRAMES = 1500
 # loc12b.jsonl.*; the short lines kept 10/16). No end snaps onto a level line. Keep these exact integer coordinates.
 LEVEL36_LINES = [((505, 662), (595, 528)), ((158, 618), (242, 702))]
 LEVEL36_MAX_FRAMES = 1500
+# Level 37 ('round trip', TASK-358, lineK 3): the ball and the flag are shut in a box whose only way out is A in its
+# floor; the flag hangs higher than the ball can rise. Line 1 (a steep '\\' in the ball's column) drops it into A
+# near A's left end, so it leaves B (tall, far right) near the top; line 2 (a steep line left of B) throws it back
+# into B near the bottom, so it leaves A at its right end ~150 px of height richer; line 3 (a shallow '/' under the
+# flag) turns the arc upward onto the flag, which no free arc out of A reaches. How it was found: line 1 from a grid of
+# 1024 column lines (artifacts/TASK-358/proto/g6_l1.jsonl.*: a block of angles/heights that all land at s -62..-88),
+# line 2 from 1690 lines left of B (g6_l2.jsonl.*: a diagonal cluster with apex ~335), both lengthened to 160 px along
+# themselves, line 3 from 1485 lines under the flag (g8_l3b.jsonl.*: 151 of the first 650 win, all proper; the middle
+# of that window, 80 px long): 22 of the 24 single-coordinate +-2 px variants win (g8_loc.jsonl.*). No end snaps onto
+# a level line. Keep these exact integer coordinates.
+LEVEL37_LINES = [((94, 505), (166, 647)), ((988, 423), (1032, 577)), ((783, 401), (707, 429))]
+LEVEL37_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1030,6 +1042,11 @@ def sc_level35(page, info):
 def sc_level36(page, info):
     # TASK-356: a win through the pair (A->B) after the ball bounced off A's back (route predicate pred36)
     play_solution(page, info, 36, LEVEL36_LINES, LEVEL36_MAX_FRAMES, 'level36')
+
+
+def sc_level37(page, info):
+    # TASK-358: a round trip through the pair (A->B, later B->A) before the win (route predicate pred37)
+    play_solution(page, info, 37, LEVEL37_LINES, LEVEL37_MAX_FRAMES, 'level37')
 
 
 def sc_level31(page, info):
@@ -6397,6 +6414,7 @@ SCENARIOS = {
     'level34': sc_level34,  # TASK-352
     'level35': sc_level35,  # TASK-354
     'level36': sc_level36,  # TASK-356
+    'level37': sc_level37,  # TASK-358
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,
