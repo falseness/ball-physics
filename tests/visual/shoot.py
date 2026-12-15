@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37)
 
 
 def sc_next_level_order(page, info):
@@ -774,6 +774,13 @@ LEVEL36_MAX_FRAMES = 1500
 # a level line. Keep these exact integer coordinates.
 LEVEL37_LINES = [((94, 505), (166, 647)), ((988, 423), (1032, 577)), ((783, 401), (707, 429))]
 LEVEL37_MAX_FRAMES = 1500
+# Level 38 ('skipping stone', TASK-360, lineK 2): line 1 (a '/' under the ball) tips it left off the deck into A; line 2
+# is one long flat line along the floorless tunnel under the deck: B throws the ball level onto it and it skips over the
+# pit (4 contacts, x 133, 417, 692, 966) to the flag. How it was found: a grid of 20 tilts x 2 heights of line 1 and 7
+# long lines 2 (artifacts/TASK-360/proto/g2.jsonl: 123 of 280 win, all proper); of the fastest wins, one whose 16
+# single-coordinate +-2 px variants all win and are proper (proto/g2loc.jsonl). Keep these exact integer coordinates.
+LEVEL38_LINES = [((900, 646), (1000, 614)), ((90, 785), (1120, 785))]
+LEVEL38_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1047,6 +1054,11 @@ def sc_level36(page, info):
 def sc_level37(page, info):
     # TASK-358: a round trip through the pair (A->B, later B->A) before the win (route predicate pred37)
     play_solution(page, info, 37, LEVEL37_LINES, LEVEL37_MAX_FRAMES, 'level37')
+
+
+def sc_level38(page, info):
+    # TASK-360: the ball skips along one flat player line over the pit (route predicate pred38)
+    play_solution(page, info, 38, LEVEL38_LINES, LEVEL38_MAX_FRAMES, 'level38')
 
 
 def sc_level31(page, info):
@@ -6415,6 +6427,7 @@ SCENARIOS = {
     'level35': sc_level35,  # TASK-354
     'level36': sc_level36,  # TASK-356
     'level37': sc_level37,  # TASK-358
+    'level38': sc_level38,  # TASK-360
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

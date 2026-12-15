@@ -51,6 +51,12 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
   37 'round trip' (TASK-358)  the ball must go through the pair both ways before the win: a teleport A -> B and, in
      a later frame (at or before the win), a teleport B -> A.
      runs: [{seq (entry portals in order, first 12), ab (first A -> B frame), ba (first later B -> A frame), nTeleports}].
+  38 'skipping stone' (TASK-360)  the ball must skip along one flat player line: after the last teleport before the win
+     (the tip line on the deck, which the ball may hit again and again, does not count), at least 3 separate contact
+     runs (frame-end 'contacts' plus sub-frame 'hit') on the same player line with |angle| <= 15 deg, each separated
+     from the next by at least 5 frames without contact with that line. Thresholds: P38.
+     runs: [{line, angle, from, skips, seq: [[f0, f1, x0], ...]}] (from = the frame of that last teleport, 0 if none) of
+     the flat line with the most skips.
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -441,7 +447,39 @@ def pred37(row):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37}  # TASK-300: pred32 removed (TASK-299)
+# srcId 38 thresholds: >= 3 contact runs on one player line at most 15 deg off level, >= 5 contact-free frames between them
+P38 = {'minSkips': 3, 'minGap': 5, 'maxAngle': 15.0}
+
+
+def pred38(row):
+    """srcId 38 'skipping stone' (TASK-360): after the last teleport before the win the ball skips along one flat player
+    line: >= 3 contact runs on it, with >= 5 frames without contact between one run and the next."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, info = row['trace'], row['win'], row['lineInfo']
+    start = max([t['frame'] for t in teleports(trace) if t['frame'] <= win], default=0)
+    best = None
+    for i, (player, angle) in enumerate(info):
+        if not player or abs(angle) > P38['maxAngle']:
+            continue
+        seq = []
+        for f, e in enumerate(trace[:win], 1):
+            if f <= start or i not in e.get('hit', []) and i not in [c[0] for c in e['contacts']]:
+                continue
+            if seq and f - seq[-1][1] - 1 < P38['minGap']:
+                seq[-1][1] = f
+            else:
+                seq.append([f, f, e['pos'][0]])
+        if best is None or len(seq) > best['skips']:
+            best = {'line': i, 'angle': angle, 'from': start, 'skips': len(seq), 'seq': seq}
+    if best is None:
+        return False, ['no player line with |angle| <= %g' % P38['maxAngle']], []
+    ok = best['skips'] >= P38['minSkips']
+    return ok, ([] if ok else ['at most %d separate contact run(s) on one flat player line after the last teleport (< %d)'
+                               % (best['skips'], P38['minSkips'])]), [best]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):
