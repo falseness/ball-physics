@@ -998,40 +998,42 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 45, 'redirect the geyser' (TASK-374, lineK 2): the ball falls freely in the right room. Portal A (centre (1000,700),
-    // facing up) lies on a low floor to the right of it; B (centre (110,500), facing up) is the floor of a shaft at the left edge
-    // of the field. B is 200 px higher than A, so a ball that drops into A shoots straight up out of B like a geyser and leaves
-    // the field through the top. The flag stands far to the right of the shaft, on a ledge on the middle wall, behind a window
-    // (y 220..330) in the shaft's right wall. So the first line ('\') sends the ball right, into A, and the second line (a '/'
-    // across the shaft at the window's height) catches the rising stream and turns it sideways through the window to the ledge.
-    // One line for both was never found: the direct tip to the right needs a '\', and only a '/' turns a rising ball to the
-    // right (a long '/' can tip the ball by way of the middle wall, but such a line lies too flat or too low in the shaft). A ball that enters A moving right leaves B moving left (the teleport turns the sideways speed round), so
-    // the stream alone never leans towards the window. The ledge is 20 px thick (as in level 44: the flag's pole ends on its top
-    // line, so a ball touching a single line from below would win), and between window and ledge is a pit.
+    // Level 45, 'redirect the geyser' (TASK-374, new layout TASK-375, lineK 2): the ball falls freely in the right room. Portal A
+    // (centre (1080,750), facing up) is a low floor, only as wide as its opening, to the right of it; B (centre (110,320), facing
+    // up) is the floor of a wide shaft at the left edge of the field. B is 430 px higher than A, so a ball that drops into A shoots
+    // up out of B like a geyser and leaves the field (top or left edge). The flag stands far to the right, on a ledge on the
+    // middle wall, behind a window (y 90..190) in the shaft's right wall. So the first line ('\') sends the ball right, into A,
+    // and the second line (a '/' across the shaft at the window's height) catches the rising stream and turns it sideways through
+    // the window to the ledge. Keep the ball's start (y 310) no higher than about B's floor (y 320): one line that lies under the
+    // ball and also over B is then always a '\', which turns a rising ball to the left. On TASK-374's layout (ball y 150, B y 500)
+    // one long flat '/' did both jobs and won. Keep A's floor short and the shaft wide (x 50..340): on a longer floor the ball bounced
+    // back into A moving left, so that the stream leaned to the right and out through the window, with one line.
+    // The ledge is 20 px thick (as in level 44: the flag's pole ends on its top line, so a ball touching a single line from below
+    // would win), and between window and ledge is a pit.
     // tests/visual/shoot.py LEVEL45_LINES; tools/route_check.py pred45: after the teleport the next contact is a player line
     // hit by the rising ball, which turns it to the right.
     ballX: 760,
-    ballY: 150,
+    ballY: 310,
     flagX: 550,
-    flagY: 400,
+    flagY: 310,
     flagRotate: 0,
     lineK: 2,
     lines: [
-        new Line(930, 700, 1070, 700, dotRadius, levelLineColor, 'line'),
-        new Line(50, 500, 230, 500, dotRadius, levelLineColor, 'line'),
+        new Line(1030, 750, 1130, 750, dotRadius, levelLineColor, 'line'),
+        new Line(50, 320, 340, 320, dotRadius, levelLineColor, 'line'),
         new Line(640, 0, 640, 800, dotRadius, levelLineColor, 'line'),
-        new Line(230, 330, 230, 500, dotRadius, levelLineColor, 'line'),
-        new Line(230, 0, 230, 220, dotRadius, levelLineColor, 'line'),
-        new Line(230, 220, 400, 220, dotRadius, levelLineColor, 'line'),
-        new Line(500, 400, 640, 400, dotRadius, levelLineColor, 'line'),
-        new Line(500, 420, 640, 420, dotRadius, levelLineColor, 'line'),
-        new Line(500, 400, 500, 420, dotRadius, levelLineColor, 'line')
+        new Line(340, 190, 340, 320, dotRadius, levelLineColor, 'line'),
+        new Line(340, 0, 340, 90, dotRadius, levelLineColor, 'line'),
+        new Line(340, 90, 450, 90, dotRadius, levelLineColor, 'line'),
+        new Line(500, 310, 640, 310, dotRadius, levelLineColor, 'line'),
+        new Line(500, 330, 640, 330, dotRadius, levelLineColor, 'line'),
+        new Line(500, 310, 500, 330, dotRadius, levelLineColor, 'line')
     ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (1000, 700) on the low floor facing up (0, -1);
-    // B at (110, 500), the shaft's floor, facing up (0, -1)
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (1080, 750) on the low floor facing up (0, -1);
+    // B at (110, 320), the shaft's floor, facing up (0, -1)
     portals: [
         { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
-        { line: 1, u: 60 / 180, side: -1, h: 45, name: 'B' }
+        { line: 1, u: 60 / 290, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0
 }

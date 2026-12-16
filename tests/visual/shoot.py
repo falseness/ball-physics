@@ -828,12 +828,11 @@ LEVEL43_MAX_FRAMES = 1500
 # approximate simulator (artifacts/TASK-373/adv/ref.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win.
 LEVEL44_LINES = [((320, 194), (572, 91)), ((1052, 734), (1277, 546))]
 LEVEL44_MAX_FRAMES = 1500
-# Level 45 ('redirect the geyser', TASK-374, lineK 2): line 1 (a steep '\' under the ball) sends the falling ball right, into A;
+# Level 45 ('redirect the geyser', TASK-374, lineK 2): line 1 (a '\' under the ball) sends the falling ball right, into A;
 # line 2 (a '/' across the shaft over B) catches the rising stream and turns it right, through the window to the flag's ledge
-# (win frame 87). How it was found: random short 2-line search and hill climbing for wins that survive joint +-3/+-7 px jitter
-# in a fast approximate simulator (artifacts/TASK-374/proto ref.py), then checked in the real engine (16 of 16 single-coordinate +-2 px
-# variants win, refvar.jsonl).
-LEVEL45_LINES = [((669, 54), (792, 325)), ((25, 361), (144, 118))]
+# (win frame 91). Re-found for the TASK-375 layout: random short 2-line search for wins that survive joint +-2/+-8 px jitter in a
+# fast approximate simulator (artifacts/TASK-375/adv/ref.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win.
+LEVEL45_LINES = [((674, 307), (817, 457)), ((31, 263), (107, 34))]
 LEVEL45_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the

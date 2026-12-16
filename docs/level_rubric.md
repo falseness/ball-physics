@@ -261,7 +261,13 @@ reached from below needs a thick shelf (two lines); the flag also stands 70 px b
 `pred45` (TASK-374, srcId 45 'redirect the geyser'): after the last teleport before the win (it must be A -> B) the next contact is a
 player line, hit while the ball is still rising, and the ball moves to the right after it. B's own floor does not count as a contact
 (`P45`); a wall touched first makes the win not proper. Example: `python3 tools/route_check.py --level 45 --lines
-'669,54,792,325;25,361,144,118'` (shoot.LEVEL45_LINES: win frame 87, proper true).
+'674,307,817,457;31,263,107,34'` (shoot.LEVEL45_LINES: win frame 91, proper true).
+
+TASK-375 changed srcId 45's layout: on TASK-374's layout one long flat '/' line, under the ball and also across the shaft over B, won alone
+(7 real one-line wins; dense1 had 0 of 12821). Two lessons. (1) If one line can lie both under the ball and over B, check its slope: with
+the ball's start no higher than about B's floor such a line is always a '\' and turns the stream the wrong way. (2) An aimed search is only as
+good as its distance to the flag: the first one counted a ball pressed against the far side of the middle wall as 'near'. Count the
+distance only on the flag's side of a wall, and check how many of the aimed runs use the portal.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
