@@ -823,10 +823,10 @@ LEVEL43_LINES = [((61, 196), (103, 106)), ((20, 674), (235, 737)), ((1181, 538),
 LEVEL43_MAX_FRAMES = 1500
 # Level 44 ('speed from height', TASK-372, lineK 2): line 1 (a flat '/' high up under the ball) turns the falling ball to the
 # left early, so it drops ~600 px into A and B's stream crosses the pit through the window; line 2 (a '/' at the bottom of the
-# far room) throws it back up and to the left onto the flag's shelf (win frame 114). How it was found: random 2-line search and
-# hill climbing for wins that survive joint +-3/+-7 px jitter in a fast approximate simulator (artifacts/TASK-372/proto two.py,
-# climb.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win (refvar.jsonl).
-LEVEL44_LINES = [((311, 200), (580, 92)), ((1042, 720), (1252, 556))]
+# far room) throws it back up and to the left onto the flag's shelf (win frame 114). Re-found for the TASK-373 layout (thick
+# shelf, flag at x 1030) from the TASK-372 reference: hill climbing for wins that survive joint +-3/+-6 px jitter in a fast
+# approximate simulator (artifacts/TASK-373/adv/ref.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win.
+LEVEL44_LINES = [((320, 194), (572, 91)), ((1052, 734), (1277, 546))]
 LEVEL44_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the

@@ -966,14 +966,17 @@ null, // srcId 32: removed (TASK-299)
     // (centre (150,700), facing up) lies on a low floor 320 px to the left of it. B (centre (620,250), facing right) is on a
     // wall over a wide pit: the far wall (x 1000) has only a window (y 380..470) and everything below it is lost. The flag
     // stands on a shelf on the back of the far wall, above the window, so the second line is needed there, to send the ball
-    // back up and to the left. The total speed at A is always the same (elastic contacts), but only the part that goes
+    // back up and to the left. TASK-373, against one-line wins: the shelf is 20 px thick (the flag's pole ends on its top line,
+    // so a ball that touched a single-line shelf from below won through it), and the flag stands back from the shelf's end (a
+    // ball rising straight past the end must not graze it).
+    // The total speed at A is always the same (elastic contacts), but only the part that goes
     // straight down into A comes out of B as speed across the pit; the sideways part comes out pointing down into the pit.
     // So the first line has to turn the ball to the left high up, and the long drop after it makes the stream reach the
     // window. A ball that is turned late, just above A, comes in flat and its stream drops into the pit.
     // tests/visual/shoot.py LEVEL44_LINES; tools/route_check.py pred44: speed straight into A >= 22 px/frame (484 px of fall).
     ballX: 470,
     ballY: 60,
-    flagX: 1050,
+    flagX: 1030,
     flagY: 330,
     flagRotate: 0,
     lineK: 2,
@@ -982,7 +985,9 @@ null, // srcId 32: removed (TASK-299)
         new Line(620, 0, 620, 800, dotRadius, levelLineColor, 'line'),
         new Line(1000, 0, 1000, 380, dotRadius, levelLineColor, 'line'),
         new Line(1000, 470, 1000, 800, dotRadius, levelLineColor, 'line'),
-        new Line(1000, 330, 1100, 330, dotRadius, levelLineColor, 'line')
+        new Line(1000, 330, 1100, 330, dotRadius, levelLineColor, 'line'),
+        new Line(1000, 350, 1100, 350, dotRadius, levelLineColor, 'line'),
+        new Line(1100, 330, 1100, 350, dotRadius, levelLineColor, 'line')
     ],
     // wall portals {line, u, side, h, name} (see portalResolve): A at (150, 700) on the low floor facing up (0, -1);
     // B at (620, 250) on the wall over the pit facing right (1, 0)

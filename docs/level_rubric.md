@@ -251,8 +251,12 @@ pred43 is true for most of them, so it cannot flag a missing line: count the lin
 `pred44` (TASK-372, srcId 44 'speed from height'): the last entry into A before the win is fast straight into the opening
 (>= 22 px/frame downwards, the speed of a 484 px free fall; `P44`), and B's stream then crosses the pit to the far wall's x without
 touching a player line. The total speed at A is always ~25 px/frame; only its downward part comes out of B as speed across the pit.
-Example: `python3 tools/route_check.py --level 44 --lines '311,200,580,92;1042,720,1252,556'` (shoot.LEVEL44_LINES: win frame 114,
-proper true, speed into A 24.47). Rare wins with a weak entry exist (a long line in the pit lifts the stream); pred44 rejects them.
+Example: `python3 tools/route_check.py --level 44 --lines '320,194,572,91;1052,734,1277,546'` (shoot.LEVEL44_LINES: win frame 114,
+proper true, speed into A 24.48). Rare wins with a weak entry exist (a long line in the pit lifts the stream); pred44 rejects them.
+
+TASK-373 changed srcId 44's layout: on TASK-372's layout an aimed search found real one-line wins that the dense1 lattice (12925 lines, 0 wins)
+had missed. The flag's pole ends on its shelf's line, so a ball touching the shelf **from below** won through it. A flag whose shelf can be
+reached from below needs a thick shelf (two lines); the flag also stands 70 px back from the shelf's end now.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
