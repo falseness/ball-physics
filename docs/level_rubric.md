@@ -281,11 +281,15 @@ portal), not only at random.
 
 `pred47` (TASK-378, srcId 47 'overshoot and come back'): before the win the ball crosses the flag's x at least twice at >= 60 px from the
 flag; one of these crossings is to the right after the last teleport (B's stream over the flag), and the ball then gets beyond
-the deck's right end (x > 900) before it comes back. Example: `python3 tools/route_check.py --level 47 --lines '21,399,515,431;1182,140,1214,350;775,660,954,684'`
-(shoot.LEVEL47_LINES: win frame 261, proper true).
+the deck's right end (x > 900) before it comes back. Example: `python3 tools/route_check.py --level 47 --lines '49,392,565,432;1193,144,1198,406;759,727,1062,749'`
+(shoot.LEVEL47_LINES: win frame 263, proper true).
 Lesson of TASK-378: a tall steep line can do two jobs when the ball zigzags between it and a level wall. Let the pocket open
 downwards behind a long lip, so that the return needs a steep line and a flat one, and keep the feed line's extension away from the
 space below the opening.
+Lesson of TASK-379: the free tip of a level line near the opening can do a player line's job. TASK-378's layout had 2-line wins in the real
+engine (18 of 2274 aimed pairs) in which the backstop's tip kicked the ball up; a random sample would hardly show them. Join such tips
+to their neighbours. And when hill climbing for leaks, do not score by the straight distance to the flag: through a wall it has a
+plateau, and "0 wins after climbing" then proves little; score the progress along the only way in.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap

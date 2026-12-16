@@ -1085,15 +1085,17 @@ null, // srcId 32: removed (TASK-299)
 {
     // Level 47, 'overshoot and come back' (TASK-378, lineK 3): B (centre (60,110), facing right) shoots the ball along the top of a
     // long deck (y 180, to x 900). The flag hangs right under that deck, on a shelf (y 340) in a pocket that is closed at the top, at the
-    // left and, by the deck's long lip (x 900, down to y 480), at the right: the only way in is from below, through the gap between
+    // left and, by the deck's long lip (x 900, down to y 560), at the right: the only way in is from below, through the gap between
     // the shelf's end (x 760) and the lip. So the stream flies close over the flag, and the ball has to
     // pass it, go on past the end of the deck and come back under it: line 1 feeds the ball (330,400) into portal A (centre
     // (660,770), facing up), line 2, steep beyond the deck, stops the stream and sends it down and back, line 3, flat
     // below the gap, bounces it up into the pocket. The flag is higher than the ball's start and contacts are elastic, so the height
     // has to come from A -> B.
-    // Against 2-line wins (TASK-378 iterations.md): the lip is long, so that one tall steep line cannot throw the ball in from
+    // Against 2-line wins (TASK-378, TASK-379 iterations.md): the lip is long, so that one tall steep line cannot throw the ball in from
     // the side; A is left of the gap and its floor is only as wide as its opening, so that neither the floor nor the '\' feed line
-    // is a trampoline under the gap; the backstop right of A leans out to the right, so that a ball coming back is sent down from it.
+    // is a trampoline under the gap; the backstop right of A goes up to the shelf's end and leans out to the right, so that a ball coming
+    // back is sent down from it. TASK-379: it used to end at (748,560), and its free tip kicked a ball up into the pocket that had
+    // zigzagged down between one tall line and the lip; with the lip at y 480 a ball could also climb between the backstop and one line.
     // tests/visual/shoot.py LEVEL47_LINES; tools/route_check.py pred47: over the flag, beyond the deck's end and back.
     ballX: 330,
     ballY: 400,
@@ -1106,12 +1108,12 @@ null, // srcId 32: removed (TASK-299)
         new Line(612, 770, 708, 770, dotRadius, levelLineColor, 'line'),
         new Line(300, 435, 360, 435, dotRadius, levelLineColor, 'line'),
         new Line(60, 180, 900, 180, dotRadius, levelLineColor, 'line'),
-        new Line(900, 180, 900, 480, dotRadius, levelLineColor, 'line'),
+        new Line(900, 180, 900, 560, dotRadius, levelLineColor, 'line'),
         new Line(520, 180, 520, 360, dotRadius, levelLineColor, 'line'),
         new Line(520, 340, 760, 340, dotRadius, levelLineColor, 'line'),
         new Line(520, 360, 760, 360, dotRadius, levelLineColor, 'line'),
         new Line(760, 340, 760, 360, dotRadius, levelLineColor, 'line'),
-        new Line(748, 560, 708, 770, dotRadius, levelLineColor, 'line')
+        new Line(760, 360, 708, 770, dotRadius, levelLineColor, 'line')
     ],
     // wall portals {line, u, side, h, name} (see portalResolve): A at (660, 770) on the floor facing up (0, -1); B at (60, 110) on
     // the wall at the deck's left end facing right (1, 0)

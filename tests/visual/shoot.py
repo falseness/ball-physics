@@ -843,10 +843,11 @@ LEVEL46_LINES = [((182, 305), (295, 406)), ((482, 771), (660, 609)), ((1236, 258
 LEVEL46_MAX_FRAMES = 1500
 # Level 47 ('overshoot and come back', TASK-378, lineK 3): line 1 (a '\' under the ball) feeds it into A; line 2 (steep, beyond the
 # deck's end) turns B's stream down and back to the left; line 3 (flat, below the gap) bounces it up into the flag's pocket (win
-# frame 261). How it was found: random search in three stages (feed, then lines 2 and 3 by the least distance to the flag), then
-# hill climbing for wins that survive joint +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-378/proto srch.py,
-# ref.py, trim.py), then checked in the real engine (24 of 24 single-coordinate +-2 px variants win, refvar.jsonl).
-LEVEL47_LINES = [((21, 399), (515, 431)), ((1182, 140), (1214, 350)), ((775, 660), (954, 684))]
+# frame 263). Re-found for the TASK-379 layout (backstop up to the shelf, lip down to y 560): random search in three stages (feed,
+# then lines 2 and 3 by the progress through the pocket's mouth), then hill climbing for wins that survive joint +-2/+-5 px jitter
+# in a fast approximate simulator (artifacts/TASK-379/adv q2.py, ref.py), then checked in the real engine (24 of 24
+# single-coordinate +-2 px variants win, artifacts/TASK-379/g3_local.json).
+LEVEL47_LINES = [((49, 392), (565, 432)), ((1193, 144), (1198, 406)), ((759, 727), (1062, 749))]
 LEVEL47_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
