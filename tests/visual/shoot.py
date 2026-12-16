@@ -836,10 +836,10 @@ LEVEL45_LINES = [((674, 307), (817, 457)), ((31, 263), (107, 34))]
 LEVEL45_MAX_FRAMES = 1500
 # Level 46 ('backwards through the pair', TASK-376, lineK 3): line 1 (a '\' under the ball) tips it off the pad to the right, away
 # from A; line 2 (a '/' at the bottom of the gap) sends the falling ball left through the tunnel into B; line 3 (steep, at the right
-# edge) sends A's fast stream back left onto the flag (win frame 161). How it was found: staged random search, line by line, then
+# edge) sends A's fast stream back left onto the flag (win frame 202). Re-found for the TASK-377 layout (ball y 290, h 30): staged random search, line by line, then
 # hill climbing for wins that survive joint +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-376/proto find4.py,
-# ref.py), then checked in the real engine (24 of 24 single-coordinate +-2 px variants win, refvar.jsonl).
-LEVEL46_LINES = [((98, 131), (235, 268)), ((396, 758), (586, 579)), ((1241, 311), (1190, 498))]
+# ref.py), then checked in the real engine (single-coordinate +-2 px variants: artifacts/TASK-377/g3_local.json).
+LEVEL46_LINES = [((182, 305), (295, 406)), ((482, 771), (660, 609)), ((1236, 258), (1182, 538))]
 LEVEL46_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the

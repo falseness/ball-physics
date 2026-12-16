@@ -271,8 +271,13 @@ distance only on the flag's side of a wall, and check how many of the aimed runs
 
 `pred46` (TASK-376, srcId 46 'backwards through the pair'): at least one teleport before the win, and every one of them is B -> A; a win
 that also went into A (the trap beside the start) is not proper. The flag is higher than the ball's start, so a win needs the height that
-only B -> A gives. Example: `python3 tools/route_check.py --level 46 --lines '98,131,235,268;396,758,586,579;1241,311,1190,498'`
-(shoot.LEVEL46_LINES: win frame 161, proper true).
+only B -> A gives. Example: `python3 tools/route_check.py --level 46 --lines '182,305,295,406;482,771,660,609;1236,258,1182,538'`
+(shoot.LEVEL46_LINES: win frame 202, proper true).
+Lesson of TASK-377: a round trip A -> B -> A is not free of height. Each teleport mirrors the offset along the opening, so a ball that enters low
+and leaves high gains up to 2 h (+ ~10 px, the ball touching the rim) per teleport. TASK-376's layout (h 45, flag 60 px over the start)
+had robust wins that went into the trap first (20 of 20 +-2 px variants in the real engine), although a random sample showed none. If a
+win must not come from such a trip, put the flag more than 4 h + 20 px over the ball's start, and search for wins by route (first
+portal), not only at random.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap

@@ -1044,15 +1044,18 @@ null, // srcId 32: removed (TASK-299)
     // of B slowly and is lost below, and it has lost all that height. The pair has to be used the other way round, A is the
     // gun's muzzle: one line tips the ball off the pad to the right, away from A, over the block's edge (x 330); it falls down the
     // gap, and a '/' line at the bottom sends it left through the tunnel into B. It comes out of A 395 px higher and with the speed
-    // of the fall, flies right under the pad, over the gap and through the window (x 700, y 290..560) that a slow ball cannot
+    // of the fall, flies right, over the gap and through the window (x 700, y 290..560) that a slow ball cannot
     // reach, and bounces on the platform. The third line, steep at the right edge, sends it back left onto the flag's block.
-    // The flag (y 150) is higher than the ball's start (y 200) and contacts are elastic, so the height has to come from B -> A.
+    // The flag (y 150) is higher than the ball's start (y 290) and contacts are elastic, so the height has to come from B -> A.
+    // Against A -> B -> A wins (TASK-377 iterations.md; with the ball at y 200 and h 45 they were robust): a teleport mirrors the
+    // offset along the opening, so one round trip can win back about 4 h (2 h per teleport) + 20 px. h is 30 (140 px) and the
+    // flag is 150 px over the start. Keep 4 h + 20 below that difference.
     // Against 2-line wins (TASK-376 iterations.md): the flag stands on a closed block (to x 860) that fills the space over the
     // window, and is reached only from the right, so a line that feeds B can hardly also send the stream to the flag. On a thin
     // ledge a pixel-exact win bounced between one long '/' line and the ledge's underside.
     // tests/visual/shoot.py LEVEL46_LINES; tools/route_check.py pred46: every teleport of the win is B -> A, at least one.
     ballX: 200,
-    ballY: 200,
+    ballY: 290,
     flagX: 745,
     flagY: 150,
     flagRotate: 0,
@@ -1060,7 +1063,7 @@ null, // srcId 32: removed (TASK-299)
     lines: [
         new Line(60, 150, 60, 370, dotRadius, levelLineColor, 'line'),
         new Line(60, 640, 60, 770, dotRadius, levelLineColor, 'line'),
-        new Line(170, 235, 230, 235, dotRadius, levelLineColor, 'line'),
+        new Line(170, 325, 230, 325, dotRadius, levelLineColor, 'line'),
         new Line(60, 370, 330, 370, dotRadius, levelLineColor, 'line'),
         new Line(330, 370, 330, 640, dotRadius, levelLineColor, 'line'),
         new Line(60, 640, 330, 640, dotRadius, levelLineColor, 'line'),
@@ -1074,8 +1077,8 @@ null, // srcId 32: removed (TASK-299)
     // wall portals {line, u, side, h, name} (see portalResolve): A at (60, 310) on the left wall beside the pad facing right
     // (1, 0); B at (60, 705) on the tunnel's end wall facing right (1, 0)
     portals: [
-        { line: 0, u: 160 / 220, side: -1, h: 45, name: 'A' },
-        { line: 1, u: 65 / 130, side: -1, h: 45, name: 'B' }
+        { line: 0, u: 160 / 220, side: -1, h: 30, name: 'A' },
+        { line: 1, u: 65 / 130, side: -1, h: 30, name: 'B' }
     ],
     unlock: 0
 }
