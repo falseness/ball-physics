@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44; TASK-376: + srcId 46 after 45; TASK-378: + srcId 47 after 46)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44; TASK-376: + srcId 46 after 45; TASK-378: + srcId 47 after 46; TASK-380: + srcId 48 after 47)
 
 
 def sc_next_level_order(page, info):
@@ -849,6 +849,12 @@ LEVEL46_MAX_FRAMES = 1500
 # single-coordinate +-2 px variants win, artifacts/TASK-379/g3_local.json).
 LEVEL47_LINES = [((49, 392), (565, 432)), ((1193, 144), (1198, 406)), ((759, 727), (1062, 749))]
 LEVEL47_MAX_FRAMES = 1500
+# Level 48 ('ski jump', TASK-380, lineK 2): line 1 (a '\' under the ball) sends it into A; line 2 is the ramp between the in-run slope
+# and the wall: the ball leaves it upwards and flies over the wall into the flag's pit (win frame 149). How it was found: random
+# pairs, then hill climbing for direct wins with short lines that survive joint +-2/+-5 px jitter in a fast approximate simulator
+# (artifacts/TASK-380/proto ref.py), then checked in the real engine (16 of 16 single-coordinate +-2 px variants win, refvar.jsonl).
+LEVEL48_LINES = [((33, 590), (165, 720)), ((465, 736), (760, 659))]
+LEVEL48_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1175,6 +1181,11 @@ def sc_level46(page, info):
 def sc_level47(page, info):
     # TASK-378: over the flag, beyond the deck's end and back under it (route predicate pred47)
     play_solution(page, info, 47, LEVEL47_LINES, LEVEL47_MAX_FRAMES, 'level47')
+
+
+def sc_level48(page, info):
+    # TASK-380: up from the player's ramp and over the wall (route predicate pred48)
+    play_solution(page, info, 48, LEVEL48_LINES, LEVEL48_MAX_FRAMES, 'level48')
 
 
 def sc_level31(page, info):
@@ -6553,6 +6564,7 @@ SCENARIOS = {
     'level45': sc_level45,  # TASK-374
     'level46': sc_level46,  # TASK-376
     'level47': sc_level47,  # TASK-378
+    'level48': sc_level48,  # TASK-380
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

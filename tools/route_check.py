@@ -93,6 +93,11 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      the ball then gets beyond the deck's right end (x > P47 beyond, 300 px past the flag) and comes back to win. The last such
      crossing is reported.
      runs: [{crossings: [[frame, dir, distance], ...], overFrame, overDist, maxX, maxFrame}] (dir 1 = to the right; first 12).
+  48 'ski jump' (TASK-380)  the win comes over the wall, thrown up by a player line: the flight is the ball's last crossing of the
+     wall top's x (P48) to the right before the win; it must pass above the top, the last player-line contact before it (frame-end
+     'contacts' plus sub-frame 'hit') must be after the last teleport, lie lower than the wall's top, and the ball must leave
+     it with vy < 0. runs: [{line, angle, takeOff, pos, vOut, overFrame, overY, clearance, direct}] (takeOff = the contact's last
+     frame, pos = the ball there, direct = no level line touched between take-off and the wall; reported, not required).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -793,7 +798,47 @@ def pred47(row):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47}  # TASK-300: pred32 removed (TASK-299)
+# srcId 48: the top end of the wall in front of the flag's pit (js/levels.js level line 4)
+P48 = {'x': 840.0, 'top': 270.0}
+
+
+def pred48(row):
+    """srcId 48 'ski jump' (TASK-380): the ball leaves a player line with vy < 0, lower than the wall's top, and its flight then
+    passes above that top; the last crossing of the wall before the win counts."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, info = row['trace'], row['win'], row['lineInfo']
+    tps = [t['frame'] for t in teleports(trace) if t['frame'] <= win]
+    start = tps[-1] if tps else 0
+    over = 0
+    for f in range(2, win + 1):   # a teleport's jump is no crossing
+        if f not in tps and trace[f - 2]['pos'][0] < P48['x'] <= trace[f - 1]['pos'][0]:
+            over = f
+    if not over:
+        return False, ["the ball never crosses the wall's x to the right"], []
+    (x0, y0), (x1, y1) = trace[over - 2]['pos'], trace[over - 1]['pos']
+    overY = y0 + (P48['x'] - x0) / (x1 - x0) * (y1 - y0)
+    player = lambda e: sorted(set(e.get('hit', [])) | {c[0] for c in e['contacts'] if c[1] == 'player'})
+    level = lambda e: e.get('hitL') or any(c[1] == 'level' for c in e['contacts'])
+    run = {'line': -1, 'overFrame': over, 'overY': round(overY, 1), 'clearance': round(P48['top'] - overY, 1)}
+    reasons = []
+    if overY >= P48['top']:
+        reasons.append("the ball crosses the wall's x below its top (y %.1f >= %g)" % (overY, P48['top']))
+    f = next((k for k in range(over - 1, start, -1) if player(trace[k - 1])), None)
+    if f is None:
+        return False, reasons + ['no player line touched between the last teleport (frame %d) and the wall' % start], [run]
+    i, pos = player(trace[f - 1])[0], trace[f - 1]['pos']
+    vOut = [round(trace[f]['pos'][k] - pos[k], 2) for k in (0, 1)]
+    run.update(line=i, angle=info[i][1], takeOff=f, pos=pos, vOut=vOut,
+               direct=not any(level(trace[k - 1]) for k in range(f + 1, over + 1)))
+    if vOut[1] >= 0:
+        reasons.append('the ball does not leave the player line upwards (frame %d, vy %.2f)' % (f, vOut[1]))
+    if pos[1] <= P48['top']:
+        reasons.append("the take-off (y %.1f) is not lower than the wall's top" % pos[1])
+    return not reasons, reasons, [run]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):
