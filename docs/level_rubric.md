@@ -242,8 +242,11 @@ line did the valley's and the lift's job. pred42 is true for every win through B
 `pred43` (TASK-370, srcId 43 'decoy portal'): the portals are a trap and the win flies over them: no teleport at or before the
 win frame, and the ball's centre crosses the x of A's wall from left to right above the wall's top end (`P43`: x, top). The
 level's G4 gate therefore expects wins without a teleport (the 'winsWithoutTeleport 0' rule does not apply to it). Example:
-`python3 tools/route_check.py --level 43 --lines '108,183,161,132;51,691,204,751;964,517,1023,388'` (shoot.LEVEL43_LINES: win
-frame 135, proper true, 81 px above the wall's top).
+`python3 tools/route_check.py --level 43 --lines '61,196,103,106;20,674,235,737;1181,538,1249,296'` (shoot.LEVEL43_LINES: win
+frame 169, proper true, 60 px above the wall's top). TASK-371 changed the layout (shaft at the left edge with a ledge in it, longer
+floor under the flag, roof over B's room to the right edge): an aimed search won TASK-370's layout with 2 lines, which uniform
+samples had missed. A few 2-line wins are left; all of those found are pixel-exact (none of 20 random +-2 px variants of each wins).
+pred43 is true for most of them, so it cannot flag a missing line: count the lines.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap

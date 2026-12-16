@@ -923,18 +923,19 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 43, 'decoy portal' (TASK-370, lineK 3): the ball hops on a small pad at the top of a shaft on the left. In its way
-    // stands a tower: portal A is low on its left wall (centre (600,650), facing left), the flag stands in the tower's upper
-    // room (y 410..530, open only to the right), and B is in the lower room, right under the flag. The pair looks like the way
-    // through the wall, but it is a decoy: B's room is closed on every side except the field's bottom edge, so a ball that
-    // goes into A drops out of the field under the flag. The win never teleports: one line tips the ball off the pad, a '\'
-    // line under the shaft throws it up over the tower (top y 410), and a steep '/' line on the far side sends it back
-    // left into the flag's room. The room's floor is short (to x 790) under a deep roof (to x 870), so the ball has to come
-    // in flat. The throw needs a '\' and the return a '/', so one straight line cannot do both jobs. The shaft's left wall is
-    // short (y 260) on purpose: with a long one, a ball that a long '/' line threw to the left came back off the wall's foot
-    // and hopped up that line over the tower (2-line wins, TASK-370 iterations.md).
+    // Level 43, 'decoy portal' (TASK-370, layout TASK-371, lineK 3): the ball hops on a small pad at the top of a shaft at the
+    // left edge. In its way stands a tower: portal A is low on its left wall (centre (600,650), facing left), the flag stands in
+    // the tower's upper room (y 410..530, open only to the right), and B is in the lower room, right under the flag. The pair
+    // looks like the way through the wall, but it is a decoy: B's room is closed on every side except the field's bottom edge,
+    // so a ball that goes into A drops out of the field under the flag. The win never teleports: one line tips the ball off the
+    // pad, a '\' line under the shaft throws it up over the tower (top y 410), and a steep '/' line at the right edge sends it
+    // back left into the flag's room. Against 2-line wins (TASK-371, found by an aimed search on TASK-370's layout, where up
+    // to 45% of a win's +-2 px variants won): the shaft is at the field's left edge and has a ledge (62,280)-(130,245), so one
+    // long '/' line has no room to carry the ball out of it; the flag's floor is as deep as the roof (to x 870) and goes on as a roof over
+    // B's room to the right edge, so nothing comes up from below. Known rest: a few pixel-exact 2-line wins (TASK-371
+    // residuals.md).
     // tests/visual/shoot.py LEVEL43_LINES; tools/route_check.py pred43: no teleport, and the ball crosses A's wall above its top.
-    ballX: 120,
+    ballX: 70,
     ballY: 145,
     flagX: 742,
     flagY: 530,
@@ -943,13 +944,14 @@ null, // srcId 32: removed (TASK-299)
     lines: [
         new Line(600, 410, 600, 800, dotRadius, levelLineColor, 'line'),
         new Line(710, 410, 710, 800, dotRadius, levelLineColor, 'line'),
-        new Line(100, 170, 140, 170, dotRadius, levelLineColor, 'line'),
-        new Line(60, 90, 60, 260, dotRadius, levelLineColor, 'line'),
-        new Line(180, 90, 180, 560, dotRadius, levelLineColor, 'line'),
-        new Line(60, 90, 180, 90, dotRadius, levelLineColor, 'line'),
+        new Line(50, 170, 90, 170, dotRadius, levelLineColor, 'line'),
+        new Line(10, 90, 10, 300, dotRadius, levelLineColor, 'line'),
+        new Line(130, 90, 130, 560, dotRadius, levelLineColor, 'line'),
+        new Line(10, 90, 130, 90, dotRadius, levelLineColor, 'line'),
         new Line(600, 410, 870, 410, dotRadius, levelLineColor, 'line'),
-        new Line(710, 530, 790, 530, dotRadius, levelLineColor, 'line'),
-        new Line(790, 530, 920, 800, dotRadius, levelLineColor, 'line')
+        new Line(710, 530, 870, 530, dotRadius, levelLineColor, 'line'),
+        new Line(870, 530, 1280, 640, dotRadius, levelLineColor, 'line'),
+        new Line(62, 280, 130, 245, dotRadius, levelLineColor, 'line')
     ],
     // wall portals {line, u, side, h, name} (see portalResolve): A at (600, 650) on the tower's left wall facing left (-1, 0);
     // B at (710, 650) on the lower room's left wall facing right (1, 0)

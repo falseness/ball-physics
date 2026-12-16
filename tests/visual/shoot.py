@@ -815,12 +815,11 @@ LEVEL41_MAX_FRAMES = 1500
 # back to the right (win frame 218; 27 of 32 +-2 px variants win).
 LEVEL42_LINES = [((329, 197), (412, 160)), ((1176, 599), (1265, 348)), ((648, 782), (805, 708)), ((14, 707), (114, 787))]
 LEVEL42_MAX_FRAMES = 1500
-# Level 43 ('decoy portal', TASK-370, lineK 3): line 1 (a '/' under the ball) tips it off the pad; line 2 (a '\\' under the
-# shaft) throws it up over the portal tower; line 3 (a steep '/' right of the tower) sends it back left into the flag's room
-# (win frame 135, no teleport). How it was found: a staged random search of these three jobs in a fast approximate simulator
-# (artifacts/TASK-370/proto three.py), then the real engine: 58 of its best 60 win (g10b.jsonl), and 24 of 24 single-coordinate
-# +-2 px variants of this one win (rank.py, local_ref.json). Keep these exact integer coordinates.
-LEVEL43_LINES = [((108, 183), (161, 132)), ((51, 691), (204, 751)), ((964, 517), (1023, 388))]
+# Level 43 ('decoy portal', TASK-370, layout TASK-371, lineK 3): line 1 (a '/' under the ball) tips it off the pad; line 2 (a
+# flat '\\' under the shaft) throws it up over the portal tower; line 3 (a steep '/' at the right edge) sends it back left into
+# the flag's room (win frame 169, no teleport). Found in the approximate simulator for the TASK-371 layout, then checked in
+# the real engine (artifacts/TASK-371 g3_local.json). Keep these exact integer coordinates.
+LEVEL43_LINES = [((61, 196), (103, 106)), ((20, 674), (235, 737)), ((1181, 538), (1249, 296))]
 LEVEL43_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
