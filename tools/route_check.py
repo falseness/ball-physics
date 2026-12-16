@@ -88,6 +88,11 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      vIn = the ball in the frame before the hit, vOut = in the frame after it).
   46 'backwards through the pair' (TASK-376)  at least one teleport before the win, and every one of them is B -> A (a win that
      also went into A, the trap, is not proper). runs: [{frame, from, to, yIn, yOut}] (the ball before / after each teleport).
+  47 'overshoot and come back' (TASK-378)  the ball crosses the flag's x at least twice before the win while it is >= 60 px away
+     from the flag (pole and pennant), and one of these crossings is the overshoot: to the right, after the last teleport, and
+     the ball then gets beyond the deck's right end (x > P47 beyond, 300 px past the flag) and comes back to win. The last such
+     crossing is reported.
+     runs: [{crossings: [[frame, dir, distance], ...], overFrame, overDist, maxX, maxFrame}] (dir 1 = to the right; first 12).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -739,7 +744,56 @@ def pred46(row):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46}  # TASK-300: pred32 removed (TASK-299)
+# srcId 47: the flag's base, the flag's outline (js/flag.js flagCoords, flagRotate 0), the least distance of a counted crossing
+# and the x of the deck's right end (js/levels.js level line 3)
+P47 = {'flag': (600.0, 340.0), 'outline': [(-9, 0), (-9, -99), (0, -99), (50, -75), (0, -50), (0, 0)], 'away': 60.0, 'beyond': 900.0}
+
+
+def flag_dist47(p):
+    """Distance from p to the outline of srcId 47's flag."""
+    pts = [(P47['flag'][0] + x, P47['flag'][1] + y) for x, y in P47['outline']]
+    best = math.inf
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy))
+    return best
+
+
+def pred47(row):
+    """srcId 47 'overshoot and come back' (TASK-378): >= 2 crossings of the flag's x at >= 60 px from the flag, one of them to the
+    right after the last teleport, then beyond the deck's right end and back to the flag."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, fx = row['trace'][:row['win']], row['win'], P47['flag'][0]
+    tps = [t['frame'] for t in teleports(row['trace']) if t['frame'] <= win]
+    cross = []
+    for f in range(2, win + 1):
+        a, b = trace[f - 2]['pos'], trace[f - 1]['pos']
+        if f in tps or (a[0] < fx) == (b[0] < fx):   # a teleport's jump is no crossing
+            continue
+        t = (fx - a[0]) / (b[0] - a[0])
+        d = flag_dist47((fx, a[1] + t * (b[1] - a[1])))
+        if d >= P47['away']:
+            cross.append([f, 1 if b[0] > a[0] else -1, round(d, 1)])
+    last = tps[-1] if tps else 0
+    right = [c for c in cross if c[1] == 1 and c[0] > last]
+    far = lambda c: max((trace[f - 1]['pos'][0], f) for f in range(c[0], win + 1))
+    over = next((c for c in reversed(right) if far(c)[0] > P47['beyond']), right[-1] if right else None)
+    maxX, maxF = far(over) if over else (-1, -1)
+    runs = [{'crossings': cross[:12], 'overFrame': over[0] if over else -1, 'overDist': over[2] if over else -1,
+             'maxX': maxX, 'maxFrame': maxF}]
+    reasons = []
+    if len(cross) < 2:
+        reasons.append('the ball crosses the flag\'s x only %d times at >= %g px from the flag (< 2)' % (len(cross), P47['away']))
+    if not over:
+        reasons.append('no far crossing of the flag\'s x to the right after the last teleport')
+    elif maxX <= P47['beyond']:
+        reasons.append('after the overshoot the ball gets only to x %.1f (<= %g, the deck\'s end)' % (maxX, P47['beyond']))
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

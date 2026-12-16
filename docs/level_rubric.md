@@ -279,6 +279,14 @@ had robust wins that went into the trap first (20 of 20 +-2 px variants in the r
 win must not come from such a trip, put the flag more than 4 h + 20 px over the ball's start, and search for wins by route (first
 portal), not only at random.
 
+`pred47` (TASK-378, srcId 47 'overshoot and come back'): before the win the ball crosses the flag's x at least twice at >= 60 px from the
+flag; one of these crossings is to the right after the last teleport (B's stream over the flag), and the ball then gets beyond
+the deck's right end (x > 900) before it comes back. Example: `python3 tools/route_check.py --level 47 --lines '21,399,515,431;1182,140,1214,350;775,660,954,684'`
+(shoot.LEVEL47_LINES: win frame 261, proper true).
+Lesson of TASK-378: a tall steep line can do two jobs when the ball zigzags between it and a level wall. Let the pocket open
+downwards behind a long lip, so that the return needs a steep line and a flat one, and keep the feed line's extension away from the
+space below the opening.
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

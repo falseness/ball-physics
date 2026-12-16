@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44; TASK-376: + srcId 46 after 45)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44; TASK-376: + srcId 46 after 45; TASK-378: + srcId 47 after 46)
 
 
 def sc_next_level_order(page, info):
@@ -841,6 +841,13 @@ LEVEL45_MAX_FRAMES = 1500
 # ref.py), then checked in the real engine (single-coordinate +-2 px variants: artifacts/TASK-377/g3_local.json).
 LEVEL46_LINES = [((182, 305), (295, 406)), ((482, 771), (660, 609)), ((1236, 258), (1182, 538))]
 LEVEL46_MAX_FRAMES = 1500
+# Level 47 ('overshoot and come back', TASK-378, lineK 3): line 1 (a '\' under the ball) feeds it into A; line 2 (steep, beyond the
+# deck's end) turns B's stream down and back to the left; line 3 (flat, below the gap) bounces it up into the flag's pocket (win
+# frame 261). How it was found: random search in three stages (feed, then lines 2 and 3 by the least distance to the flag), then
+# hill climbing for wins that survive joint +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-378/proto srch.py,
+# ref.py, trim.py), then checked in the real engine (24 of 24 single-coordinate +-2 px variants win, refvar.jsonl).
+LEVEL47_LINES = [((21, 399), (515, 431)), ((1182, 140), (1214, 350)), ((775, 660), (954, 684))]
+LEVEL47_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1162,6 +1169,11 @@ def sc_level45(page, info):
 def sc_level46(page, info):
     # TASK-376: away from A, into B, out of A to the flag (route predicate pred46)
     play_solution(page, info, 46, LEVEL46_LINES, LEVEL46_MAX_FRAMES, 'level46', via=('B', 'A'))
+
+
+def sc_level47(page, info):
+    # TASK-378: over the flag, beyond the deck's end and back under it (route predicate pred47)
+    play_solution(page, info, 47, LEVEL47_LINES, LEVEL47_MAX_FRAMES, 'level47')
 
 
 def sc_level31(page, info):
@@ -6539,6 +6551,7 @@ SCENARIOS = {
     'level44': sc_level44,  # TASK-372
     'level45': sc_level45,  # TASK-374
     'level46': sc_level46,  # TASK-376
+    'level47': sc_level47,  # TASK-378
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,
