@@ -960,6 +960,37 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 240 / 390, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 44, 'speed from height' (TASK-372, lineK 2): the ball falls freely down a wide room on the left, and portal A
+    // (centre (150,700), facing up) lies on a low floor 320 px to the left of it. B (centre (620,250), facing right) is on a
+    // wall over a wide pit: the far wall (x 1000) has only a window (y 380..470) and everything below it is lost. The flag
+    // stands on a shelf on the back of the far wall, above the window, so the second line is needed there, to send the ball
+    // back up and to the left. The total speed at A is always the same (elastic contacts), but only the part that goes
+    // straight down into A comes out of B as speed across the pit; the sideways part comes out pointing down into the pit.
+    // So the first line has to turn the ball to the left high up, and the long drop after it makes the stream reach the
+    // window. A ball that is turned late, just above A, comes in flat and its stream drops into the pit.
+    // tests/visual/shoot.py LEVEL44_LINES; tools/route_check.py pred44: speed straight into A >= 22 px/frame (484 px of fall).
+    ballX: 470,
+    ballY: 60,
+    flagX: 1050,
+    flagY: 330,
+    flagRotate: 0,
+    lineK: 2,
+    lines: [
+        new Line(60, 700, 240, 700, dotRadius, levelLineColor, 'line'),
+        new Line(620, 0, 620, 800, dotRadius, levelLineColor, 'line'),
+        new Line(1000, 0, 1000, 380, dotRadius, levelLineColor, 'line'),
+        new Line(1000, 470, 1000, 800, dotRadius, levelLineColor, 'line'),
+        new Line(1000, 330, 1100, 330, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (150, 700) on the low floor facing up (0, -1);
+    // B at (620, 250) on the wall over the pit facing right (1, 0)
+    portals: [
+        { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
+        { line: 1, u: 250 / 800, side: -1, h: 45, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -968,10 +999,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41, 27 since TASK-370 added srcId 43 after 42) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41, 27 since TASK-370 added srcId 43 after 42, 28 since TASK-372 added srcId 44 after 43) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {

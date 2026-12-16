@@ -79,6 +79,9 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
   43 'decoy portal' (TASK-370)  the portals are a trap, the win flies over them: no teleport at or before the win frame, and
      the ball's centre crosses the x of A's wall from left to right above the wall's top end. P43.
      runs: [{nTeleports, overFrame, overY, clearance}] (the first such crossing; clearance = px above the top end).
+  44 'speed from height' (TASK-372)  the last entry into A before the win is fast straight into the opening (downward speed
+     >= P44 minSpeed px/frame, i.e. a long drop), and B's stream then crosses the pit up to the far wall's x without touching
+     a player line. P44. runs: [{frame, speedIn, dropPx, crossFrame, crossY}] (dropPx = the free fall that gives speedIn).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -638,7 +641,42 @@ def pred43(row):
     return not reasons, reasons, runs
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43}  # TASK-300: pred32 removed (TASK-299)
+# srcId 44: the far wall of the pit (js/levels.js level lines 2, 3): its x; the least downward speed into A (px/frame) with
+# which B's stream can reach the window in that wall (sweep in artifacts/TASK-372/design.md); gravity in px/frame^2
+P44 = {'farX': 1000.0, 'minSpeed': 22.0, 'g': 0.5}
+
+
+def pred44(row):
+    """srcId 44 'speed from height' (TASK-372): the last A -> B teleport before the win is entered with >= P44 minSpeed straight
+    into A, and B's stream then crosses the pit to the far wall's x without touching a player line. A faces up and B right, so
+    the downward speed into A is the stream's rightward speed, constant in flight: it is read from the first whole frame after
+    the teleport (the teleport records round the per-cycle speed too coarsely)."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    into = [t for t in teleports(trace) if t['from'] == 'A' and t['frame'] <= win]
+    if not into:
+        return False, ['no teleport from A before the win'], []
+    f = into[-1]['frame']
+    v = trace[f]['pos'][0] - trace[f - 1]['pos'][0] if f < win else 0.0
+    run = {'frame': f, 'speedIn': round(v, 2), 'dropPx': round(v * v / (2 * P44['g'])), 'crossFrame': -1, 'crossY': None}
+    reasons = []
+    if v < P44['minSpeed']:
+        reasons.append('speed into A %.2f < %g px/frame: no long drop before A' % (v, P44['minSpeed']))
+    for k in range(f + 1, win + 1):
+        e, (x0, y0), (x1, y1) = trace[k - 1], trace[k - 2]['pos'], trace[k - 1]['pos']
+        if x0 < P44['farX'] <= x1:
+            run.update(crossFrame=k, crossY=round(y0 + (P44['farX'] - x0) / (x1 - x0) * (y1 - y0), 1))
+            break
+        if e.get('hit'):
+            reasons.append("B's stream touches a player line over the pit (frame %d)" % k)
+            break
+    else:
+        reasons.append("B's stream never crosses the pit")
+    return not reasons, reasons, [run]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

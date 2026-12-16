@@ -248,6 +248,12 @@ floor under the flag, roof over B's room to the right edge): an aimed search won
 samples had missed. A few 2-line wins are left; all of those found are pixel-exact (none of 20 random +-2 px variants of each wins).
 pred43 is true for most of them, so it cannot flag a missing line: count the lines.
 
+`pred44` (TASK-372, srcId 44 'speed from height'): the last entry into A before the win is fast straight into the opening
+(>= 22 px/frame downwards, the speed of a 484 px free fall; `P44`), and B's stream then crosses the pit to the far wall's x without
+touching a player line. The total speed at A is always ~25 px/frame; only its downward part comes out of B as speed across the pit.
+Example: `python3 tools/route_check.py --level 44 --lines '311,200,580,92;1042,720,1252,556'` (shoot.LEVEL44_LINES: win frame 114,
+proper true, speed into A 24.47). Rare wins with a weak entry exist (a long line in the pit lifts the stream); pred44 rejects them.
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by
