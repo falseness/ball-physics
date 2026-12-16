@@ -258,6 +258,11 @@ TASK-373 changed srcId 44's layout: on TASK-372's layout an aimed search found r
 had missed. The flag's pole ends on its shelf's line, so a ball touching the shelf **from below** won through it. A flag whose shelf can be
 reached from below needs a thick shelf (two lines); the flag also stands 70 px back from the shelf's end now.
 
+`pred45` (TASK-374, srcId 45 'redirect the geyser'): after the last teleport before the win (it must be A -> B) the next contact is a
+player line, hit while the ball is still rising, and the ball moves to the right after it. B's own floor does not count as a contact
+(`P45`); a wall touched first makes the win not proper. Example: `python3 tools/route_check.py --level 45 --lines
+'669,54,792,325;25,361,144,118'` (shoot.LEVEL45_LINES: win frame 87, proper true).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

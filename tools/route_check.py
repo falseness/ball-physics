@@ -82,6 +82,10 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
   44 'speed from height' (TASK-372)  the last entry into A before the win is fast straight into the opening (downward speed
      >= P44 minSpeed px/frame, i.e. a long drop), and B's stream then crosses the pit up to the far wall's x without touching
      a player line. P44. runs: [{frame, speedIn, dropPx, crossFrame, crossY}] (dropPx = the free fall that gives speedIn).
+  45 'redirect the geyser' (TASK-374)  after the last teleport before the win, which is A -> B, the next contact (B's own floor
+     does not count) is a player line hit while the ball is still rising (vy < 0), and it turns the ball to the right (vx > 0
+     after it), towards the flag. P45. runs: [{from, frame, line, angle, pos, vIn, vOut}] (from = that teleport's frame; pos and
+     vIn = the ball in the frame before the hit, vOut = in the frame after it).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -676,7 +680,49 @@ def pred44(row):
     return not reasons, reasons, [run]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44}  # TASK-300: pred32 removed (TASK-299)
+# srcId 45: the index of B's host line (the shaft's floor, js/levels.js): the stream starts on it, so it is not a 'next contact'
+P45 = {'hostB': 1}
+
+
+def pred45(row):
+    """srcId 45 'redirect the geyser' (TASK-374): B shoots the ball up; the next contact after that teleport (the last one before
+    the win) is a player line, hit while vy < 0, and the ball moves to the right after it."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, info = row['trace'], row['win'], row['lineInfo']
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    if not tps:
+        return False, ['no teleport before the win'], []
+    if tps[-1]['from'] != 'A':
+        return False, ['the last teleport before the win is not A -> B'], []
+    start = tps[-1]['frame']
+
+    def vel(f):  # px per frame in frame f (1-based); the frame of the teleport jumps, so the next frame's is used there
+        f = max(f, start + 1)
+        (x0, y0), (x1, y1) = trace[f - 2]['pos'], trace[f - 1]['pos']
+        return [round(x1 - x0, 2), round(y1 - y0, 2)]
+
+    for f in range(start + 1, win + 1):
+        e = trace[f - 1]
+        player = sorted(set(e.get('hit', [])) | {c[0] for c in e['contacts'] if c[1] == 'player'})
+        level = sorted((set(e.get('hitL', [])) | {c[0] for c in e['contacts'] if c[1] == 'level'}) - {P45['hostB']})
+        if level:
+            return False, ['the stream touches level line %d first (frame %d), not a player line alone' % (level[0], f)], []
+        if player:
+            break
+    else:
+        return False, ['no contact with a player line after the teleport (frame %d)' % start], []
+    vIn, vOut = vel(f - 1), vel(min(f + 1, len(trace)))
+    reasons = []
+    if vIn[1] >= 0:
+        reasons.append('the ball is not rising when it hits the player line (frame %d)' % f)
+    if vOut[0] <= 0:
+        reasons.append('the player line does not turn the ball to the right (frame %d)' % f)
+    return not reasons, reasons, [{'from': start, 'frame': f, 'line': player[0], 'angle': info[player[0]][1],
+                                   'pos': trace[f - 2]['pos'], 'vIn': vIn, 'vOut': vOut}]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

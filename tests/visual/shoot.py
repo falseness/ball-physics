@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44)
 
 
 def sc_next_level_order(page, info):
@@ -828,6 +828,13 @@ LEVEL43_MAX_FRAMES = 1500
 # approximate simulator (artifacts/TASK-373/adv/ref.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win.
 LEVEL44_LINES = [((320, 194), (572, 91)), ((1052, 734), (1277, 546))]
 LEVEL44_MAX_FRAMES = 1500
+# Level 45 ('redirect the geyser', TASK-374, lineK 2): line 1 (a steep '\' under the ball) sends the falling ball right, into A;
+# line 2 (a '/' across the shaft over B) catches the rising stream and turns it right, through the window to the flag's ledge
+# (win frame 87). How it was found: random short 2-line search and hill climbing for wins that survive joint +-3/+-7 px jitter
+# in a fast approximate simulator (artifacts/TASK-374/proto ref.py), then checked in the real engine (16 of 16 single-coordinate +-2 px
+# variants win, refvar.jsonl).
+LEVEL45_LINES = [((669, 54), (792, 325)), ((25, 361), (144, 118))]
+LEVEL45_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1139,6 +1146,11 @@ def sc_level43(page, info):
 def sc_level44(page, info):
     # TASK-372: a long drop into A gives B's stream the speed to cross the pit (route predicate pred44)
     play_solution(page, info, 44, LEVEL44_LINES, LEVEL44_MAX_FRAMES, 'level44')
+
+
+def sc_level45(page, info):
+    # TASK-374: B shoots the ball up, a player line turns the rising stream to the flag (route predicate pred45)
+    play_solution(page, info, 45, LEVEL45_LINES, LEVEL45_MAX_FRAMES, 'level45')
 
 
 def sc_level31(page, info):
@@ -6514,6 +6526,7 @@ SCENARIOS = {
     'level42': sc_level42,  # TASK-368
     'level43': sc_level43,  # TASK-370
     'level44': sc_level44,  # TASK-372
+    'level45': sc_level45,  # TASK-374
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,
