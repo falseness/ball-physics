@@ -86,6 +86,8 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      does not count) is a player line hit while the ball is still rising (vy < 0), and it turns the ball to the right (vx > 0
      after it), towards the flag. P45. runs: [{from, frame, line, angle, pos, vIn, vOut}] (from = that teleport's frame; pos and
      vIn = the ball in the frame before the hit, vOut = in the frame after it).
+  46 'backwards through the pair' (TASK-376)  at least one teleport before the win, and every one of them is B -> A (a win that
+     also went into A, the trap, is not proper). runs: [{frame, from, to, yIn, yOut}] (the ball before / after each teleport).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -722,7 +724,22 @@ def pred45(row):
                                    'pos': trace[f - 2]['pos'], 'vIn': vIn, 'vOut': vOut}]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45}  # TASK-300: pred32 removed (TASK-299)
+def pred46(row):
+    """srcId 46 'backwards through the pair' (TASK-376): the win teleports at least once and only B -> A (A is the trap)."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    if not tps:
+        return False, ['no teleport before the win'], []
+    runs = [{'frame': t['frame'], 'from': t['from'], 'to': t['to'], 'yIn': trace[max(t['frame'] - 2, 0)]['pos'][1],
+             'yOut': trace[t['frame'] - 1]['pos'][1]} for t in tps]
+    wrong = [t['frame'] for t in tps if t['from'] != 'B']
+    reasons = ['the ball went into A, the trap (frames %s)' % wrong[:5]] if wrong else []
+    return not reasons, reasons, runs
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

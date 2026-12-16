@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44; TASK-376: + srcId 46 after 45)
 
 
 def sc_next_level_order(page, info):
@@ -834,6 +834,13 @@ LEVEL44_MAX_FRAMES = 1500
 # fast approximate simulator (artifacts/TASK-375/adv/ref.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win.
 LEVEL45_LINES = [((674, 307), (817, 457)), ((31, 263), (107, 34))]
 LEVEL45_MAX_FRAMES = 1500
+# Level 46 ('backwards through the pair', TASK-376, lineK 3): line 1 (a '\' under the ball) tips it off the pad to the right, away
+# from A; line 2 (a '/' at the bottom of the gap) sends the falling ball left through the tunnel into B; line 3 (steep, at the right
+# edge) sends A's fast stream back left onto the flag (win frame 161). How it was found: staged random search, line by line, then
+# hill climbing for wins that survive joint +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-376/proto find4.py,
+# ref.py), then checked in the real engine (24 of 24 single-coordinate +-2 px variants win, refvar.jsonl).
+LEVEL46_LINES = [((98, 131), (235, 268)), ((396, 758), (586, 579)), ((1241, 311), (1190, 498))]
+LEVEL46_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1150,6 +1157,11 @@ def sc_level44(page, info):
 def sc_level45(page, info):
     # TASK-374: B shoots the ball up, a player line turns the rising stream to the flag (route predicate pred45)
     play_solution(page, info, 45, LEVEL45_LINES, LEVEL45_MAX_FRAMES, 'level45')
+
+
+def sc_level46(page, info):
+    # TASK-376: away from A, into B, out of A to the flag (route predicate pred46)
+    play_solution(page, info, 46, LEVEL46_LINES, LEVEL46_MAX_FRAMES, 'level46', via=('B', 'A'))
 
 
 def sc_level31(page, info):
@@ -6526,6 +6538,7 @@ SCENARIOS = {
     'level43': sc_level43,  # TASK-370
     'level44': sc_level44,  # TASK-372
     'level45': sc_level45,  # TASK-374
+    'level46': sc_level46,  # TASK-376
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,

@@ -269,6 +269,11 @@ the ball's start no higher than about B's floor such a line is always a '\' and 
 good as its distance to the flag: the first one counted a ball pressed against the far side of the middle wall as 'near'. Count the
 distance only on the flag's side of a wall, and check how many of the aimed runs use the portal.
 
+`pred46` (TASK-376, srcId 46 'backwards through the pair'): at least one teleport before the win, and every one of them is B -> A; a win
+that also went into A (the trap beside the start) is not proper. The flag is higher than the ball's start, so a win needs the height that
+only B -> A gives. Example: `python3 tools/route_check.py --level 46 --lines '98,131,235,268;396,758,586,579;1241,311,1190,498'`
+(shoot.LEVEL46_LINES: win frame 161, proper true).
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

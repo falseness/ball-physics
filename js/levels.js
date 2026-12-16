@@ -1036,6 +1036,48 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 60 / 290, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 46, 'backwards through the pair' (TASK-376, lineK 3): the ball hops on a small pad at the upper left. Portal A
+    // (centre (60,310), facing right) is in the left wall right beside it, a nudge to the left is enough to go in: the trap. B
+    // (centre (60,705), facing right) is 395 px lower, at the end of a low tunnel under the block; a ball that takes A falls out
+    // of B slowly and is lost below, and it has lost all that height. The pair has to be used the other way round, A is the
+    // gun's muzzle: one line tips the ball off the pad to the right, away from A, over the block's edge (x 330); it falls down the
+    // gap, and a '/' line at the bottom sends it left through the tunnel into B. It comes out of A 395 px higher and with the speed
+    // of the fall, flies right under the pad, over the gap and through the window (x 700, y 290..560) that a slow ball cannot
+    // reach, and bounces on the platform. The third line, steep at the right edge, sends it back left onto the flag's block.
+    // The flag (y 150) is higher than the ball's start (y 200) and contacts are elastic, so the height has to come from B -> A.
+    // Against 2-line wins (TASK-376 iterations.md): the flag stands on a closed block (to x 860) that fills the space over the
+    // window, and is reached only from the right, so a line that feeds B can hardly also send the stream to the flag. On a thin
+    // ledge a pixel-exact win bounced between one long '/' line and the ledge's underside.
+    // tests/visual/shoot.py LEVEL46_LINES; tools/route_check.py pred46: every teleport of the win is B -> A, at least one.
+    ballX: 200,
+    ballY: 200,
+    flagX: 745,
+    flagY: 150,
+    flagRotate: 0,
+    lineK: 3,
+    lines: [
+        new Line(60, 150, 60, 370, dotRadius, levelLineColor, 'line'),
+        new Line(60, 640, 60, 770, dotRadius, levelLineColor, 'line'),
+        new Line(170, 235, 230, 235, dotRadius, levelLineColor, 'line'),
+        new Line(60, 370, 330, 370, dotRadius, levelLineColor, 'line'),
+        new Line(330, 370, 330, 640, dotRadius, levelLineColor, 'line'),
+        new Line(60, 640, 330, 640, dotRadius, levelLineColor, 'line'),
+        new Line(700, 150, 860, 150, dotRadius, levelLineColor, 'line'),
+        new Line(860, 150, 860, 290, dotRadius, levelLineColor, 'line'),
+        new Line(700, 290, 860, 290, dotRadius, levelLineColor, 'line'),
+        new Line(700, 560, 1060, 560, dotRadius, levelLineColor, 'line'),
+        new Line(700, 560, 700, 800, dotRadius, levelLineColor, 'line'),
+        new Line(700, 0, 700, 290, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (60, 310) on the left wall beside the pad facing right
+    // (1, 0); B at (60, 705) on the tunnel's end wall facing right (1, 0)
+    portals: [
+        { line: 0, u: 160 / 220, side: -1, h: 45, name: 'A' },
+        { line: 1, u: 65 / 130, side: -1, h: 45, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -1044,10 +1086,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41, 27 since TASK-370 added srcId 43 after 42, 28 since TASK-372 added srcId 44 after 43, 29 since TASK-374 added srcId 45 after 44) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41, 27 since TASK-370 added srcId 43 after 42, 28 since TASK-372 added srcId 44 after 43, 29 since TASK-374 added srcId 45 after 44, 30 since TASK-376 added srcId 46 after 45) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {
