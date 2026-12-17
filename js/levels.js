@@ -1158,14 +1158,15 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 49, 'switchback' (TASK-382, lineK 3): the ball zigzags down a staircase and turns round at each player line. Deck 1 (under the
-    // ball, with a stop behind it) sends it to the right; line 1, upright beyond the deck's end, turns it back to the left under the
-    // deck; line 2, a steep '\' at the left edge, turns it to the right again, under deck 2 and into portal A (centre (510,720), facing
+    // Level 49, 'switchback' (TASK-382, layout of TASK-383, lineK 3): the ball zigzags down a staircase and turns round at each player
+    // line. Deck 1 (under the ball, with a stop behind it) sends it to the right; line 1, upright beyond the deck's end, turns it back to the left under the
+    // deck; line 2, a steep '\' at the left edge, turns it to the right again, under deck 2 and into portal A (centre (480,720), facing
     // left). B (centre (640,150), facing right) sends the stream along deck 3; line 3, beyond its end, turns it back to the left
     // under the deck, where the flag (760,420) stands.
-    // Against fewer lines (artifacts/TASK-382/iterations.md): below the right half there is nothing that could send a ball back, so a ball that
-    // misses line 1 leaves the field; deck 2 ends at x 510, so that this ball cannot hop on it; the floor under the flag goes to the
-    // field's edge and is double, so that the right half is entered only through B and the flag cannot be touched from below.
+    // Against fewer lines (artifacts/TASK-383/iterations.md): under B the wall leans out to the right, (640,225)-(700,450), so a ball that misses
+    // line 1 and hops off deck 2 is thrown down and leaves the field; an upright wall there threw it back over deck 2 (it did line 1's
+    // job). The floor under the flag goes to the field's edge and is double, with its left end closed by the leaning wall: the right half
+    // is entered only through B, and no ball gets between the two floors to touch the flag from below.
     // tests/visual/shoot.py LEVEL49_LINES; tools/route_check.py pred49: turns round at >= 3 different lines, >= 2 of them the player's.
     ballX: 110,
     ballY: 195,
@@ -1174,20 +1175,21 @@ null, // srcId 32: removed (TASK-299)
     flagRotate: 0,
     lineK: 3,
     lines: [
-        new Line(510, 540, 510, 800, dotRadius, levelLineColor, 'line'),
-        new Line(640, 60, 640, 450, dotRadius, levelLineColor, 'line'),
+        new Line(480, 540, 480, 800, dotRadius, levelLineColor, 'line'),
+        new Line(640, 60, 640, 225, dotRadius, levelLineColor, 'line'),
         new Line(70, 150, 70, 200, dotRadius, levelLineColor, 'line'),
         new Line(70, 200, 330, 290, dotRadius, levelLineColor, 'line'),
-        new Line(240, 540, 510, 540, dotRadius, levelLineColor, 'line'),
+        new Line(220, 540, 480, 540, dotRadius, levelLineColor, 'line'),
         new Line(640, 225, 1040, 225, dotRadius, levelLineColor, 'line'),
-        new Line(640, 420, 1280, 420, dotRadius, levelLineColor, 'line'),
-        new Line(640, 450, 1280, 450, dotRadius, levelLineColor, 'line')
+        new Line(692, 420, 1280, 420, dotRadius, levelLineColor, 'line'),
+        new Line(700, 450, 1280, 450, dotRadius, levelLineColor, 'line'),
+        new Line(640, 225, 700, 450, dotRadius, levelLineColor, 'line')
     ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (510, 720) on the pillar's left side facing left (-1, 0); B at
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (480, 720) on the pillar's left side facing left (-1, 0); B at
     // (640, 150) on the wall's right side facing right (1, 0)
     portals: [
         { line: 0, u: 180 / 260, side: 1, h: 30, name: 'A' },
-        { line: 1, u: 90 / 390, side: -1, h: 30, name: 'B' }
+        { line: 1, u: 90 / 165, side: -1, h: 30, name: 'B' }
     ],
     unlock: 0
 }

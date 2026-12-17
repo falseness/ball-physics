@@ -855,11 +855,11 @@ LEVEL47_MAX_FRAMES = 1500
 # simulator (artifacts/TASK-381/adv/ref.py), then checked in the real engine (50 of 50 joint +-2 px variants win, adv/refvar.jsonl).
 LEVEL48_LINES = [((42, 460), (167, 540)), ((549, 714), (788, 637))]
 LEVEL48_MAX_FRAMES = 1500
-# Level 49 ('switchback', TASK-382, lineK 3): line 1 turns the ball back to the left beyond deck 1, line 2 (a steep '\') turns it to the right
-# under deck 2 into A, line 3 turns B's stream back to the left under deck 3, to the flag (win frame 172). How it was found: random
+# Level 49 ('switchback', TASK-382, layout of TASK-383, lineK 3): line 1 turns the ball back to the left beyond deck 1, line 2 (a steep '\') turns it to the right
+# under deck 2 into A, line 3 turns B's stream back to the left under deck 3, to the flag (win frame 171). How it was found: random
 # triples with one line in each turning zone, then hill climbing for wins with exactly 3 turns and short lines that survive joint
-# +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-382/proto/ref.py), then checked in the real engine (24 of 24
-# single-coordinate +-2 px variants win, proto/var.jsonl).
+# +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-382/proto/ref.py), then checked in the real engine on
+# TASK-383's layout (50 of 50 joint +-2 px variants win, artifacts/TASK-383/adv/ref.jsonl).
 LEVEL49_LINES = [((396, 212), (398, 394)), ((52, 602), (179, 781)), ((1063, 44), (1221, 228))]
 LEVEL49_MAX_FRAMES = 1500
 

@@ -303,10 +303,14 @@ to the feed line's extension, and give balls that stay low a way out of the fiel
 
 `pred49` (TASK-382, srcId 49 'switchback'): before the win the ball's horizontal direction turns round at contacts with at least 3 different
 lines, at least 2 of them player lines (a teleport is no turn). Example:
-`python3 tools/route_check.py --level 49 --lines '396,212,398,394;52,602,179,781;1063,44,1221,228'` (shoot.LEVEL49_LINES: win frame 172, proper true).
+`python3 tools/route_check.py --level 49 --lines '396,212,398,394;52,602,179,781;1063,44,1221,228'` (shoot.LEVEL49_LINES: win frame 171, proper true).
 Lesson of TASK-382: a shaft that swallows the balls that miss a line can be dammed by the next line's far end, and the ball then comes
 back off the shaft's wall. Let such balls fall out of the field over open space instead. And a flag on a thin floor can be touched
 from below: make that floor double, or keep balls away from its underside.
+Lesson of TASK-383: TASK-382's layout had 2-line wins in the real engine (4 of 2065 aimed pairs; dense1 and 700,000 random pairs had none). An
+upright level wall opposite a deck does a turning line's job: it threw the ball back over deck 2. Lean such a wall so that it throws
+the ball down. Close the ends of a double floor: a 30 px gap lets the 20 px ball in. And climb on the two halves of the run apart
+(way to A, then way from B to the flag, round the level lines), starting from the best single lines: that is what found the wins.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
