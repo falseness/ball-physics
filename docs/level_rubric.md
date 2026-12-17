@@ -312,6 +312,13 @@ upright level wall opposite a deck does a turning line's job: it threw the ball 
 the ball down. Close the ends of a double floor: a 30 px gap lets the 20 px ball in. And climb on the two halves of the run apart
 (way to A, then way from B to the flag, round the level lines), starting from the best single lines: that is what found the wins.
 
+`pred50` (TASK-384, srcId 50 'bridge over the trap'): before the first teleport the ball crosses B's opening on a player line (it is over the
+opening, touches the line there and leaves on the other side of the opening's centre), and the first teleport is from A. Example:
+`python3 tools/route_check.py --level 50 --lines '479,264,624,512;958,787,1126,598'` (shoot.LEVEL50_LINES: win frame 128, proper true).
+Lesson of TASK-384: any line that throws the ball into A can also catch the stream that a wrong entry sends out of A, and return it. To keep
+that from being a one-line win, make sure no single line can do it a second time: here a ceiling over A falls to a narrow mouth. Such a pair
+can also gain height without the idea: each wrong round trip moves the ball by up to one opening (2h), because entry and exit offsets differ.
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

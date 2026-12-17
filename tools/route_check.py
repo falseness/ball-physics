@@ -102,6 +102,11 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      (P49 turns), at contacts with 3 different lines (player or level; frame-end 'contacts' plus sub-frame 'hit'/'hitL' of the
      frame of the turn or the one before), at least 2 of them player lines. A teleport is no turn. Each line counts once.
      runs: [{turns: [[frame, line, 1 player / 0 level, x, dir after], ...], lines, playerLines}] (the first turn at each line).
+  50 'bridge over the trap' (TASK-384)  before the first teleport the ball crosses B's opening on a player line: it is over the opening
+     (P50: |s| <= h, at most 150 px above it), touches a player line there (frame-end 'contacts' plus sub-frame 'hit') and leaves on
+     the other side of the opening's centre than it came from (or started at); and the first teleport is from A.
+     runs: [{cross: {line, touchFrame, pos, overFrame, overPos}, firstTeleport: [frame, from], under: [frame, line, pos]}]
+     (under = the first player line touched after the last A teleport: the bridge from below; reported, not required).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -880,7 +885,49 @@ def pred49(row):
     return not reasons, reasons, [run]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48, 49: pred49}  # TASK-300: pred32 removed (TASK-299)
+# srcId 50: B's opening (centre, half width) and how far above it the ball still counts as over it (the ball starts 140 px above)
+P50 = {'x': 590.0, 'y': 480.0, 'h': 35.0, 'above': 150.0}
+
+
+def pred50(row):
+    """srcId 50 'bridge over the trap' (TASK-384): over B's opening on a player line, without a teleport, then into A first."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    first = tps[0]['frame'] if tps else win + 1
+    cross, side, touch = None, 0, None   # side = the half of the opening where this stay over it began, touch = first player contact
+    for f in range(1, min(first, win + 1)):
+        e = trace[f - 1]
+        s, d = e['pos'][0] - P50['x'], P50['y'] - e['pos'][1]
+        if abs(s) <= P50['h'] and 0 < d <= P50['above']:
+            side = side or (1 if s > 0 else -1)
+            on = e.get('hit', []) + [c[0] for c in e['contacts'] if c[1] == 'player']
+            if on and touch is None:
+                touch = [f, on[0], e['pos']]
+            continue
+        if side and touch and s * side < 0 and abs(s) > P50['h'] and d > 0:
+            cross = {'line': touch[1], 'touchFrame': touch[0], 'pos': touch[2], 'overFrame': f, 'overPos': e['pos']}
+            break
+        side, touch = 0, None
+    reasons = []
+    if cross is None:
+        reasons.append("the ball does not cross B's opening on a player line before the first teleport")
+    if not tps or tps[0]['from'] != 'A':
+        reasons.append('the first teleport is %s, not from A' % ('from ' + tps[0]['from'] if tps else 'missing'))
+    run = {'cross': cross, 'firstTeleport': [tps[0]['frame'], tps[0]['from']] if tps else None}
+    # reported, not required: the first player line touched after the last A -> B teleport while the ball is rising (the bridge's underside)
+    last = [t['frame'] for t in tps if t['from'] == 'A'][-1:]
+    for f in range(last[0] + 1 if last else win + 1, win + 1):
+        e = trace[f - 1]
+        on = e.get('hit', []) + [c[0] for c in e['contacts'] if c[1] == 'player']
+        if on:
+            run['under'] = [f, on[0], e['pos']]
+            break
+    return not reasons, reasons, [run]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48, 49: pred49, 50: pred50}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

@@ -225,7 +225,7 @@ def sc_complete_last(page, info):
     frames(page)
 
 
-NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44; TASK-376: + srcId 46 after 45; TASK-378: + srcId 47 after 46; TASK-380: + srcId 48 after 47; TASK-382: + srcId 49 after 48)
+NEXT_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 2, 4, 5, 6, 9, 10]  # TASK-299 LEVEL_ORDER (TASK-308: no srcId 7; TASK-350: + srcId 33 after 26; TASK-352: + srcId 34 after 33; TASK-354: + srcId 35 after 34; TASK-356: + srcId 36 after 35; TASK-358: + srcId 37 after 36; TASK-360: + srcId 38 after 37; TASK-362: + srcId 39 after 38; TASK-364: + srcId 40 after 39; TASK-366: + srcId 41 after 40; TASK-368: + srcId 42 after 41; TASK-370: + srcId 43 after 42; TASK-372: + srcId 44 after 43; TASK-374: + srcId 45 after 44; TASK-376: + srcId 46 after 45; TASK-378: + srcId 47 after 46; TASK-380: + srcId 48 after 47; TASK-382: + srcId 49 after 48; TASK-384: + srcId 50 after 49)
 
 
 def sc_next_level_order(page, info):
@@ -862,6 +862,12 @@ LEVEL48_MAX_FRAMES = 1500
 # TASK-383's layout (50 of 50 joint +-2 px variants win, artifacts/TASK-383/adv/ref.jsonl).
 LEVEL49_LINES = [((396, 212), (398, 394)), ((52, 602), (179, 781)), ((1063, 44), (1221, 228))]
 LEVEL49_MAX_FRAMES = 1500
+# Level 50 ('bridge over the trap', TASK-384, lineK 2): line 1 is the bridge over B (and later the plate that B's stream hits from below),
+# line 2 sends the ball back into A (win frame 128). How it was found: random pairs (one line over B, one beyond the corridor's mouth),
+# then hill climbing on the win rate under joint +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-384/proto/ref2.py),
+# then checked in the real engine (16 of 16 single-coordinate +-2 px variants win, artifacts/TASK-384/proto/var.jsonl).
+LEVEL50_LINES = [((479, 264), (624, 512)), ((958, 787), (1126, 598))]
+LEVEL50_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
 # best of the winning random candidates of tools/level_search.py sample runs, ranked by the share of its single-
@@ -1198,6 +1204,11 @@ def sc_level48(page, info):
 def sc_level49(page, info):
     # TASK-382: the ball turns round at each of the player's three lines (route predicate pred49)
     play_solution(page, info, 49, LEVEL49_LINES, LEVEL49_MAX_FRAMES, 'level49')
+
+
+def sc_level50(page, info):
+    # TASK-384: the ball rolls over portal B on line 1, then goes into A (route predicate pred50)
+    play_solution(page, info, 50, LEVEL50_LINES, LEVEL50_MAX_FRAMES, 'level50')
 
 
 def sc_level31(page, info):
@@ -6578,6 +6589,7 @@ SCENARIOS = {
     'level47': sc_level47,  # TASK-378
     'level48': sc_level48,  # TASK-380
     'level49': sc_level49,  # TASK-382
+    'level50': sc_level50,  # TASK-384
     'l19_rim_backside': sc_l19_rim_backside,
     'l24_center_entry': sc_l24_center_entry,
     'progress_reload': sc_progress_reload,
