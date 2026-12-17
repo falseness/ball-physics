@@ -98,6 +98,10 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      'contacts' plus sub-frame 'hit') must be after the last teleport, lie lower than the wall's top, and the ball must leave
      it with vy < 0. runs: [{line, angle, takeOff, pos, vOut, overFrame, overY, clearance, direct}] (takeOff = the contact's last
      frame, pos = the ball there, direct = no level line touched between take-off and the wall; reported, not required).
+  49 'switchback' (TASK-382)  the ball zigzags: before the win, the horizontal direction of its flight turns round at least 3 times
+     (P49 turns), at contacts with 3 different lines (player or level; frame-end 'contacts' plus sub-frame 'hit'/'hitL' of the
+     frame of the turn or the one before), at least 2 of them player lines. A teleport is no turn. Each line counts once.
+     runs: [{turns: [[frame, line, 1 player / 0 level, x, dir after], ...], lines, playerLines}] (the first turn at each line).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -838,7 +842,45 @@ def pred48(row):
     return not reasons, reasons, [run]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48}  # TASK-300: pred32 removed (TASK-299)
+# srcId 49: turns = lines at which the ball must turn round, player = how many of them must be player lines
+P49 = {'turns': 3, 'player': 2}
+
+
+def pred49(row):
+    """srcId 49 'switchback' (TASK-382): the sign of vx turns round at contacts with >= 3 different lines, >= 2 of them the player's."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, info = row['trace'], row['win'], row['lineInfo']
+    tps = {t['frame'] for t in teleports(trace) if t['frame'] <= win}
+    # player lines first: where a player line crosses a level line the ball may touch both
+    touched = lambda e: sorted(set(e.get('hit', [])) | set(e.get('hitL', [])) | {c[0] for c in e['contacts']}, key=lambda i: (-info[i][0], i))
+    turns, seen, s = [], set(), 0
+    for f in range(2, win + 1):
+        if f in tps:
+            s = 0   # the pair may turn the ball; that is no turn at a line
+            continue
+        vx = trace[f - 1]['pos'][0] - trace[f - 2]['pos'][0]
+        if abs(vx) < 0.05:
+            continue
+        d = 1 if vx > 0 else -1
+        if s and d != s:
+            near = touched(trace[f - 1]) or touched(trace[f - 2])
+            new = [i for i in near if i not in seen]
+            if new:
+                seen.add(new[0])
+                turns.append([f, new[0], info[new[0]][0], trace[f - 1]['pos'][0], d])
+        s = d
+    nP = sum(t[2] for t in turns)
+    run = {'turns': turns, 'lines': len(turns), 'playerLines': nP}
+    reasons = []
+    if len(turns) < P49['turns']:
+        reasons.append('the ball turns round at %d different lines only (needs %d)' % (len(turns), P49['turns']))
+    if nP < P49['player']:
+        reasons.append('only %d of them are player lines (needs %d)' % (nP, P49['player']))
+    return not reasons, reasons, [run]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48, 49: pred49}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

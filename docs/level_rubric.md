@@ -301,6 +301,13 @@ its end is also the ramp); neither dense1 nor the old hill climbing had found it
 to the feed line's extension, and give balls that stay low a way out of the field. A fast simulator must copy the engine's portal rule
 (capture on touch, depth kept at the exit, `portalClampU`, refused exits): one that teleports at the plane missed whole classes of wins.
 
+`pred49` (TASK-382, srcId 49 'switchback'): before the win the ball's horizontal direction turns round at contacts with at least 3 different
+lines, at least 2 of them player lines (a teleport is no turn). Example:
+`python3 tools/route_check.py --level 49 --lines '396,212,398,394;52,602,179,781;1063,44,1221,228'` (shoot.LEVEL49_LINES: win frame 172, proper true).
+Lesson of TASK-382: a shaft that swallows the balls that miss a line can be dammed by the next line's far end, and the ball then comes
+back off the shaft's wall. Let such balls fall out of the field over open space instead. And a flag on a thin floor can be touched
+from below: make that floor double, or keep balls away from its underside.
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by
