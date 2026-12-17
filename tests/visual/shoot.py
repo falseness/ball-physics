@@ -877,7 +877,7 @@ LEVEL51_MAX_FRAMES = 1500
 # How it was found: random funnels ranked by the teleport rate under +-2 px jitter, random lines for B's stream, then 14 rounds of mutation
 # that keep the best joint +-2/+-5 px win rates, all in a fast approximate simulator (artifacts/TASK-388/proto/ref.py, climb.py); the
 # candidates were then checked in the real engine (artifacts/TASK-388/local_ref.json).
-LEVEL52_LINES = [((424, 131), (484, 177)), ((508, 787), (665, 674)), ((316, 528), (453, 663)), ((823, 494), (1010, 752))]
+LEVEL52_LINES = [((442, 148), (559, 218)), ((540, 727), (699, 575)), ((488, 572), (405, 752)), ((813, 499), (1062, 720))]
 LEVEL52_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the

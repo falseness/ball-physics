@@ -1257,15 +1257,19 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 52, 'tiny portal funnel' (TASK-388, lineK 4): portal A (centre (480,730), facing up) is barely wider than the ball (h 18) and lies
-    // behind a 90 px high lip under a low roof. The ball bounces in place on its pad; line 1 tips it into the shaft on the right. At the
+    // Level 52, 'tiny portal funnel' (TASK-388, lineK 4): portal A (centre (480,780), facing up) is barely wider than the ball (h 18) and lies
+    // in a closed pit: a 130 px high lip on its right, a low roof over it that goes on to the field's left edge. The ball bounces in place on
+    // its pad; line 1 tips it into the shaft on the right. At the
     // shaft's foot it falls fast, and the gap over the lip is too flat for a direct shot into the opening: one line throws the ball
     // over A. So the player builds a funnel over A: a right wall under the shaft (line 2) throws the ball over the lip, a left wall
     // beyond A (line 3) turns it back down, against the lip and into the opening. B (centre (1240,720), facing left) lies in the
     // right half behind a leaning wall; line 4 sends its stream up to the flag (1150,245) on the deck. The leaning wall throws
-    // a ball that line 4 missed down out of the field, and the curtain (960,130)-(960,200) stops rebounds from high up.
+    // a ball that line 4 missed down out of the field, and the curtain (1100,130)-(1100,180) stops rebounds from high up.
+    // TASK-389: the closed left side, the 26 px gap and the deep pit just above the field's edge are there against wins with ONE wall at A;
+    // the lean of the wall and the short deck against wins without line 4. The second line under the deck (y 265) keeps a ball that flies
+    // straight up from touching the flag's foot through the deck.
     // tests/visual/shoot.py LEVEL52_LINES; tools/route_check.py pred52: within 60 frames before a teleport through A the ball bounces
-    // off two player lines in turn, one on each side of A.
+    // off two player lines in turn, one on each side of the ball.
     ballX: 480,
     ballY: 120,
     flagX: 1150,
@@ -1273,19 +1277,20 @@ null, // srcId 32: removed (TASK-299)
     flagRotate: 0,
     lineK: 4,
     lines: [
-        new Line(450, 730, 510, 730, dotRadius, levelLineColor, 'line'),
+        new Line(450, 780, 510, 780, dotRadius, levelLineColor, 'line'),
         new Line(1240, 130, 1240, 780, dotRadius, levelLineColor, 'line'),
-        new Line(510, 640, 510, 730, dotRadius, levelLineColor, 'line'),
-        new Line(360, 604, 560, 604, dotRadius, levelLineColor, 'line'),
-        new Line(560, 200, 560, 604, dotRadius, levelLineColor, 'line'),
-        new Line(620, 80, 620, 604, dotRadius, levelLineColor, 'line'),
+        new Line(510, 650, 510, 800, dotRadius, levelLineColor, 'line'),
+        new Line(0, 624, 560, 624, dotRadius, levelLineColor, 'line'),
+        new Line(560, 200, 560, 624, dotRadius, levelLineColor, 'line'),
+        new Line(620, 80, 620, 624, dotRadius, levelLineColor, 'line'),
         new Line(455, 200, 505, 200, dotRadius, levelLineColor, 'line'),
-        new Line(830, 0, 720, 800, dotRadius, levelLineColor, 'line'),
-        new Line(1040, 245, 1240, 245, dotRadius, levelLineColor, 'line'),
-        new Line(960, 130, 1240, 130, dotRadius, levelLineColor, 'line'),
-        new Line(960, 130, 960, 200, dotRadius, levelLineColor, 'line')
+        new Line(880, 0, 720, 800, dotRadius, levelLineColor, 'line'),
+        new Line(1100, 245, 1240, 245, dotRadius, levelLineColor, 'line'),
+        new Line(1100, 130, 1240, 130, dotRadius, levelLineColor, 'line'),
+        new Line(1100, 130, 1100, 180, dotRadius, levelLineColor, 'line'),
+        new Line(1100, 265, 1240, 265, dotRadius, levelLineColor, 'line')
     ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (480, 730) on the funnel's floor facing up (0, -1); B at
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (480, 780) on the pit's floor facing up (0, -1); B at
     // (1240, 720) on the right wall facing left (-1, 0)
     portals: [
         { line: 0, u: 0.5, side: -1, h: 18, name: 'A' },

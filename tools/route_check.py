@@ -112,7 +112,7 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      runs: [{from, to, frame, yIn, yOut, topBefore, topAfter}] (topBefore / topAfter: least y before / after that teleport).
   52 'tiny portal funnel' (TASK-388)  within 60 frames before a teleport through A (h 18, <= 20) at or before the win, and since the
      teleport before it, the ball bounces off two different player lines in turn (sub-frame 'hit' runs, gaps <= 2 frames merged),
-     both times under the roof over A (y > 604) and on opposite sides of A's centre: the funnel's two walls. Thresholds: P52.
+     both times under the roof over A (y > 624), one wall on the ball's right and one on its left: the funnel's two walls. Thresholds: P52.
      runs: [{aFrame, kind, h, funnelPairs, seq: [[line, f0, f1, side 'L'/'R', x, y], ...]}] of the first such teleport.
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
@@ -961,15 +961,25 @@ def pred51(row):
 
 
 # srcId 52: portal A (js/levels.js; h must stay <= maxH), the roof over it (y) and the frames before the teleport that count
-P52 = {'ax': 480.0, 'h': 18, 'maxH': 20, 'roofY': 604.0, 'window': 60, 'gap': 2}
+P52 = {'h': 18, 'maxH': 20, 'roofY': 624.0, 'window': 60, 'gap': 2}
+
+
+def wall_side(line, pos):
+    """'L' or 'R': the side of the ball on which the line's nearest point lies."""
+    x0, y0, x1, y1 = line
+    dx, dy = x1 - x0, y1 - y0
+    t = max(0.0, min(1.0, ((pos[0] - x0) * dx + (pos[1] - y0) * dy) / float(dx * dx + dy * dy or 1)))
+    return 'L' if x0 + t * dx < pos[0] else 'R'
 
 
 def pred52(row):
     """srcId 52 'tiny portal funnel' (TASK-388): within 60 frames before a teleport through the tiny portal A the ball bounces off two
-    different player lines in turn, under the roof and on opposite sides of A: the two walls of a funnel."""
+    different player lines in turn, under the roof, one on the ball's right and one on its left: the two walls of a funnel.
+    (TASK-389: the side is the wall's, seen from the ball; comparing the ball's x with A's centre missed left walls that lean over A.)"""
     if row['win'] <= 0:
         return False, ['not won (end %s)' % row['end']], []
     trace, win = row['trace'], row['win']
+    first = sum(not i[0] for i in row['lineInfo'])   # index of the first player line
     tps = [t for t in teleports(trace) if t['frame'] <= win]
     entries = [t for t in tps if t['from'] == 'A']
     if not entries:
@@ -980,7 +990,7 @@ def pred52(row):
         # bounces since the previous teleport, at most 60 frames before this one, below the roof over A
         start = max([f - P52['window']] + [q['frame'] + 1 for q in tps if q['frame'] < f])
         seq = [r for r in hit_runs(trace[:f], P52['gap']) if r['f0'] >= start and r['y0'] > P52['roofY']]
-        side = lambda r: 'L' if trace[r['f0'] - 1]['pos'][0] < P52['ax'] else 'R'
+        side = lambda r: wall_side(row['c'][r['line'] - first], trace[r['f0'] - 1]['pos'])
         # in the teleport's own frame the position is already B's: those bounces have no side
         seq = [r for r in seq if r['f0'] < f]
         pairs = sum(a['line'] != b['line'] and side(a) != side(b) for a, b in zip(seq, seq[1:]))
@@ -988,7 +998,7 @@ def pred52(row):
                      'seq': [[r['line'], r['f0'], r['f1'], side(r)] + trace[r['f0'] - 1]['pos'] for r in seq]})
     good = [r for r in runs if r['funnelPairs'] >= 1 and r['h'] <= P52['maxH']]
     if not good:
-        return False, ['no two bounces in turn off two player lines on opposite sides of A within %d frames before a teleport through A'
+        return False, ['no two bounces in turn off two player lines, one on each side of the ball, within %d frames before a teleport through A'
                        % P52['window']], runs[:1]
     return True, [], [good[0]]
 
