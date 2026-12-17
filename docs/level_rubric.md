@@ -293,9 +293,13 @@ plateau, and "0 wins after climbing" then proves little; score the progress alon
 
 `pred48` (TASK-380, srcId 48 'ski jump'): the ball's last crossing of the wall's x before the win passes above the wall's top, and the last
 player-line contact before it is after the last teleport, lower than that top, and left with vy < 0. Example:
-`python3 tools/route_check.py --level 48 --lines '33,590,165,720;465,736,760,659'` (shoot.LEVEL48_LINES: win frame 149, proper true).
+`python3 tools/route_check.py --level 48 --lines '42,460,167,540;549,714,788,637'` (shoot.LEVEL48_LINES: win frame 147, proper true).
 Lesson of TASK-380: with elastic contacts a ball between two upright level walls keeps its height and zigzags until it gets over the
 lower one. Cover the start with one long ceiling (a ball that comes back over it runs off the field) and lean the wall out.
+Lesson of TASK-381: TASK-380's layout had a 1-line win in the real engine ((42,693)-(732,795): a feed line drawn on through the pillar, so that
+its end is also the ramp); neither dense1 nor the old hill climbing had found it. Keep the space beyond a portal's host line closed
+to the feed line's extension, and give balls that stay low a way out of the field. A fast simulator must copy the engine's portal rule
+(capture on touch, depth kept at the exit, `portalClampU`, refused exits): one that teleports at the plane missed whole classes of wins.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap

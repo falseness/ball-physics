@@ -849,11 +849,11 @@ LEVEL46_MAX_FRAMES = 1500
 # single-coordinate +-2 px variants win, artifacts/TASK-379/g3_local.json).
 LEVEL47_LINES = [((49, 392), (565, 432)), ((1193, 144), (1198, 406)), ((759, 727), (1062, 749))]
 LEVEL47_MAX_FRAMES = 1500
-# Level 48 ('ski jump', TASK-380, lineK 2): line 1 (a '\' under the ball) sends it into A; line 2 is the ramp between the in-run slope
-# and the wall: the ball leaves it upwards and flies over the wall into the flag's pit (win frame 149). How it was found: random
-# pairs, then hill climbing for direct wins with short lines that survive joint +-2/+-5 px jitter in a fast approximate simulator
-# (artifacts/TASK-380/proto ref.py), then checked in the real engine (16 of 16 single-coordinate +-2 px variants win, refvar.jsonl).
-LEVEL48_LINES = [((33, 590), (165, 720)), ((465, 736), (760, 659))]
+# Level 48 ('ski jump', TASK-380, layout of TASK-381, lineK 2): line 1 (a '\' under the ball) sends it into A; line 2 is the ramp across
+# the in-run slope's lower half: the ball leaves it upwards and flies over the wall into the flag's pit (win frame 147). How it was
+# found: random pairs, then hill climbing for direct wins with short lines that survive joint +-2/+-5 px jitter in a fast approximate
+# simulator (artifacts/TASK-381/adv/ref.py), then checked in the real engine (50 of 50 joint +-2 px variants win, adv/refvar.jsonl).
+LEVEL48_LINES = [((42, 460), (167, 540)), ((549, 714), (788, 637))]
 LEVEL48_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the

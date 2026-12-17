@@ -799,7 +799,7 @@ def pred47(row):
 
 
 # srcId 48: the top end of the wall in front of the flag's pit (js/levels.js level line 4)
-P48 = {'x': 840.0, 'top': 270.0}
+P48 = {'x': 840.0, 'top': 230.0}
 
 
 def pred48(row):

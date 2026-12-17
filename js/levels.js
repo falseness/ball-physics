@@ -1124,35 +1124,36 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 48, 'ski jump' (TASK-380, lineK 2): the flag (1040,640) stands in a pit behind a wall whose top (840,270) is higher than the
-    // ball's start (120,440). Line 1, a '\' under the ball, sends it into portal A (centre (400,750), low on the pillar, facing left);
-    // B (centre (440,455), on the pillar's other side, 295 px higher, facing right) gives the height. The stream runs down along the
-    // in-run slope and would fall out under the wall: line 2 is the ramp in the gap between the slope and the wall; the ball
-    // leaves it upwards at y ~660 and flies over the wall's top into the pit.
-    // Against 1-line wins (TASK-380 iterations.md): the ceiling (y 400) covers the start and ends as a roof over B, so a stream that
-    // comes out rising is knocked down, and a ball that returns over the roof runs off the field at the left; A is so low
-    // that no flat '\' through its opening also reaches the gap; the wall leans out over the gap and sends a ball that hits it down.
+    // Level 48, 'ski jump' (TASK-380, layout of TASK-381, lineK 2): the flag (1040,520) stands in a pit behind a wall whose top (840,230) is
+    // higher than the ball's start (120,440). Line 1, a '\' under the ball, sends it into portal A (centre (400,760), low on the pillar,
+    // facing left); B (centre (440,455), on the pillar's other side, 305 px higher, facing right) gives the height. The stream runs down
+    // along the in-run slope and would fall out of the field: line 2 is the ramp across the slope's lower half; the ball leaves
+    // it upwards at y ~655 and flies over the wall's top into the pit.
+    // Against 1-line wins (artifacts/TASK-381/iterations.md): the ceiling (y 400) covers the start and ends as a roof over B; the in-run goes down
+    // to the field's floor, so that a feed line drawn on through A stays under it and cannot also be the ramp; the pit's floor and
+    // the wall's foot are high (y 520), so that a ball that stays low runs out under the pit and never comes back into the gap; the
+    // pit's right wall goes up to y 300, so that nothing comes in from the right.
     // tests/visual/shoot.py LEVEL48_LINES; tools/route_check.py pred48: up from a player line, then over the wall's top.
     ballX: 120,
     ballY: 440,
     flagX: 1040,
-    flagY: 640,
+    flagY: 520,
     flagRotate: 0,
     lineK: 2,
     lines: [
         new Line(400, 400, 400, 800, dotRadius, levelLineColor, 'line'),
         new Line(440, 400, 440, 505, dotRadius, levelLineColor, 'line'),
         new Line(0, 400, 700, 400, dotRadius, levelLineColor, 'line'),
-        new Line(440, 505, 560, 625, dotRadius, levelLineColor, 'line'),
-        new Line(840, 270, 900, 800, dotRadius, levelLineColor, 'line'),
-        new Line(882, 640, 1170, 640, dotRadius, levelLineColor, 'line'),
-        new Line(1170, 440, 1170, 640, dotRadius, levelLineColor, 'line')
+        new Line(440, 505, 680, 800, dotRadius, levelLineColor, 'line'),
+        new Line(840, 230, 871, 520, dotRadius, levelLineColor, 'line'),
+        new Line(871, 520, 1170, 520, dotRadius, levelLineColor, 'line'),
+        new Line(1170, 300, 1170, 520, dotRadius, levelLineColor, 'line')
     ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (400, 750) on the pillar's left side facing left (-1, 0); B at
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (400, 760) on the pillar's left side facing left (-1, 0); B at
     // (440, 455) on its right side facing right (1, 0)
     portals: [
-        { line: 0, u: 350 / 400, side: 1, h: 45, name: 'A' },
-        { line: 1, u: 55 / 105, side: -1, h: 45, name: 'B' }
+        { line: 0, u: 360 / 400, side: 1, h: 30, name: 'A' },
+        { line: 1, u: 55 / 105, side: -1, h: 30, name: 'B' }
     ],
     unlock: 0
 }
