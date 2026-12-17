@@ -107,6 +107,9 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
      the other side of the opening's centre than it came from (or started at); and the first teleport is from A.
      runs: [{cross: {line, touchFrame, pos, overFrame, overPos}, firstTeleport: [frame, from], under: [frame, line, pos]}]
      (under = the first player line touched after the last A teleport: the bridge from below; reported, not required).
+  51 'portal elevator' (TASK-386)  a teleport before the win puts the ball out >= 100 px above its start y (P51), and before that
+     teleport the ball was never that high: the lift comes from the pair.
+     runs: [{from, to, frame, yIn, yOut, topBefore, topAfter}] (topBefore / topAfter: least y before / after that teleport).
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -927,7 +930,33 @@ def pred50(row):
     return not reasons, reasons, [run]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48, 49: pred49, 50: pred50}  # TASK-300: pred32 removed (TASK-299)
+# srcId 51: the ball's start y (js/levels.js) and how far above it a teleport must put the ball out
+P51 = {'startY': 470.0, 'lift': 100.0}
+
+
+def pred51(row):
+    """srcId 51 'portal elevator' (TASK-386): a teleport lifts the ball: it comes out >= 100 px above its start y, and before that
+    teleport the ball was never that high."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win, limit = row['trace'], row['win'], P51['startY'] - P51['lift']
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    if not tps:
+        return False, ['no teleport before the win'], []
+    runs = []
+    for t in tps:
+        f = t['frame']
+        # frame f itself ends after the teleport; its entry point 'before' is the last position before it
+        before = min([P51['startY'], t['before'][1]] + [e['pos'][1] for e in trace[:f - 1]])
+        runs.append({'from': t['from'], 'to': t['to'], 'frame': f, 'yIn': t['before'][1], 'yOut': t['after'][1], 'topBefore': before,
+                     'topAfter': min(e['pos'][1] for e in trace[f - 1:win])})
+    good = [r for r in runs if r['yOut'] <= limit < r['topBefore']]
+    if not good:
+        return False, ['no teleport lifts the ball from below to above y %g (%g px over its start)' % (limit, P51['lift'])], runs[:1]
+    return True, [], [good[0]]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48, 49: pred49, 50: pred50, 51: pred51}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):

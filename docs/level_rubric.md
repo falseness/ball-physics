@@ -323,6 +323,11 @@ One line, a steep one at A's outlet or a floor under it, gave the ball back to A
 enter it at the end of the opening that comes out next to the field's edge, so that no line fits under the stream. And make the flag's entrance fit only the
 idea's stream: a curtain at the box's mouth lets the flat stream from the bridge's underside pass and stops the lobs that come straight out of B.
 
+`pred51` (TASK-386, srcId 51 'portal elevator'): a teleport before the win puts the ball out >= 100 px above its start y, and the ball was never
+that high before that teleport (the lift comes from the pair, not from a throw as in srcId 41). Example:
+`python3 tools/route_check.py --level 51 --lines '590,575,1074,745'` (shoot.LEVEL51_LINES: win frame 104, proper true).
+Lesson of TASK-386: with elastic contacts the ball never gets above its start without a teleport, so a flag well above the start proves the idea by itself.
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

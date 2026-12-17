@@ -1227,6 +1227,34 @@ null, // srcId 32: removed (TASK-299)
         { line: 1, u: 70 / 130, side: -1, h: 28, name: 'B' }
     ],
     unlock: 0
+},
+{
+    // Level 51, 'portal elevator' (TASK-386, lineK 1): the flag (650,240) stands on the upper floor, right over the ball (700,470), and 230 px
+    // higher than its start. Every contact is elastic, so no line can throw the ball up there. The pair is the elevator: A (centre
+    // (1100,700), facing left) is its door at the bottom right, B (centre (180,150), facing right) its door at the top left, 550 px
+    // higher. A faces left and B right, so the ball keeps its velocity: it walks in to the right at the bottom and walks
+    // out to the right at the top, over the gap between B and the flag's floor. The one line leads the ball down and away from the
+    // flag to A, fast and flat enough to cross that gap. tests/visual/shoot.py LEVEL51_LINES; tools/route_check.py pred51: a
+    // teleport puts the ball out >= 100 px above its start, where it has never been before.
+    ballX: 700,
+    ballY: 470,
+    flagX: 650,
+    flagY: 240,
+    flagRotate: 0,
+    lineK: 1,
+    lines: [
+        new Line(1100, 480, 1100, 800, dotRadius, levelLineColor, 'line'),
+        new Line(180, 60, 180, 260, dotRadius, levelLineColor, 'line'),
+        new Line(540, 240, 720, 240, dotRadius, levelLineColor, 'line'),
+        new Line(720, 110, 720, 240, dotRadius, levelLineColor, 'line')
+    ],
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (1100, 700) on the right wall facing left (-1, 0); B at
+    // (180, 150) on the left wall facing right (1, 0)
+    portals: [
+        { line: 0, u: 220 / 320, side: 1, h: 40, name: 'A' },
+        { line: 1, u: 90 / 200, side: -1, h: 40, name: 'B' }
+    ],
+    unlock: 0
 }
 )
 // TASK-177: stable source ids. srcId = the level's definition number (1-based, the order above, never
@@ -1235,10 +1263,10 @@ null, // srcId 32: removed (TASK-299)
 // definitions are null placeholders above so every remaining level keeps its srcId. levelBySrc() returns -1 for
 // them; saved data naming them (bp.progress.v1, bp.lines.v1, bp.stats.v1) is ignored on load and left as stored.
 // TASK-299: the play order is the explicit srcId list LEVEL_ORDER (the user's order): the first 16 (17 since TASK-350
-// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41, 27 since TASK-370 added srcId 43 after 42, 28 since TASK-372 added srcId 44 after 43, 29 since TASK-374 added srcId 45 after 44, 30 since TASK-376 added srcId 46 after 45, 31 since TASK-378 added srcId 47 after 46, 32 since TASK-380 added srcId 48 after 47, 33 since TASK-382 added srcId 49 after 48, 34 since TASK-384 added srcId 50 after 49) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
+// added srcId 33 after 26, 18 since TASK-352 added srcId 34 after 33, 19 since TASK-354 added srcId 35 after 34, 20 since TASK-356 added srcId 36 after 35, 21 since TASK-358 added srcId 37 after 36, 22 since TASK-360 added srcId 38 after 37, 23 since TASK-362 added srcId 39 after 38, 24 since TASK-364 added srcId 40 after 39, 25 since TASK-366 added srcId 41 after 40, 26 since TASK-368 added srcId 42 after 41, 27 since TASK-370 added srcId 43 after 42, 28 since TASK-372 added srcId 44 after 43, 29 since TASK-374 added srcId 45 after 44, 30 since TASK-376 added srcId 46 after 45, 31 since TASK-378 added srcId 47 after 46, 32 since TASK-380 added srcId 48 after 47, 33 since TASK-382 added srcId 49 after 48, 34 since TASK-384 added srcId 50 after 49, 35 since TASK-386 added srcId 51 after 50) are the upper route, the last 6 (TASK-308) the lower layer (route-map floor row). 'next level' follows it; after the last one the win
 // window shows 'Thanks for playing!'. It must name every defined srcId exactly once (checked here at load and by
 // tests/levels/order_check.mjs).
-const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 2, 4, 5, 6, 9, 10]
+const LEVEL_ORDER = [1, 3, 18, 21, 15, 12, 19, 17, 22, 31, 13, 16, 20, 23, 24, 26, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 2, 4, 5, 6, 9, 10]
 levels.forEach((l, i) => { if (l) l.srcId = i + 1 })
 levels = levels.filter(l => l)
 {
