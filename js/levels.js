@@ -1194,33 +1194,37 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 50, 'bridge over the trap' (TASK-384, lineK 2): the ball hangs right over portal B (centre (590,480), facing up), and B is a trap:
-    // it drops the ball to A (centre (650,750), facing right, 270 px lower), and the stream leaves the field at the bottom. Line 1, a
-    // steep '\' across B's opening, is a bridge: the ball rolls over B and flies off to the right. Line 2, beyond the
-    // corridor's mouth, sends it back to the left into A. Now the pair lifts the ball by 270 px: it comes up out of B, hits the
-    // bridge from below and flies to the left, to the flag (180,300), which stands 40 px higher than the start.
+    // Level 50, 'bridge over the trap' (TASK-384, layout TASK-385, lineK 2): the ball hangs right over portal B (centre (590,480), facing
+    // up), and B is a trap: it drops the ball to A (centre (650,762), facing right, 282 px lower), and the stream leaves the field at the
+    // bottom. Line 1, a steep '\' across B's opening, is a bridge: the ball rolls over B and flies off to the right. Line 2, beyond the
+    // corridor's mouth, sends it back to the left into A. Now the pair lifts the ball by 282 px: it comes up out of B, hits the
+    // bridge from below and flies to the left, to the flag (180,280), which stands 60 px higher than the start.
     // Against fewer lines (artifacts/TASK-384/iterations.md): the ceiling (650,700)-(930,742) over A falls to a narrow mouth, so that no
     // single line can catch the trap's stream and also bring the ball back from B a second time; the roof over the flag stops lobs.
+    // Against wins without the bridge (artifacts/TASK-385/iterations.md): the ball starts over the left end of B's opening, so that the
+    // trap's stream leaves A at its lowest point, 11 px above the field's edge; and the curtain (360,160)-(360,220) stops the lobs
+    // that come out of B without touching the bridge (the bridge's underside makes the stream flat enough to pass under it).
     // tests/visual/shoot.py LEVEL50_LINES; tools/route_check.py pred50: over B's opening on a player line first, then into A.
-    ballX: 558,
+    ballX: 563,
     ballY: 340,
     flagX: 180,
-    flagY: 300,
+    flagY: 280,
     flagRotate: 0,
     lineK: 2,
     lines: [
         new Line(650, 480, 650, 800, dotRadius, levelLineColor, 'line'),
         new Line(520, 480, 650, 480, dotRadius, levelLineColor, 'line'),
-        new Line(60, 300, 300, 300, dotRadius, levelLineColor, 'line'),
-        new Line(60, 180, 60, 300, dotRadius, levelLineColor, 'line'),
+        new Line(60, 280, 300, 280, dotRadius, levelLineColor, 'line'),
+        new Line(60, 160, 60, 280, dotRadius, levelLineColor, 'line'),
         new Line(650, 700, 930, 742, dotRadius, levelLineColor, 'line'),
-        new Line(60, 180, 360, 180, dotRadius, levelLineColor, 'line')
+        new Line(60, 160, 360, 160, dotRadius, levelLineColor, 'line'),
+        new Line(360, 160, 360, 220, dotRadius, levelLineColor, 'line')
     ],
-    // wall portals {line, u, side, h, name} (see portalResolve): A at (650, 750) on the pillar's right side facing right (1, 0); B at
+    // wall portals {line, u, side, h, name} (see portalResolve): A at (650, 762) on the pillar's right side facing right (1, 0); B at
     // (590, 480) on the floor's upper side facing up (0, -1)
     portals: [
-        { line: 0, u: 270 / 320, side: -1, h: 35, name: 'A' },
-        { line: 1, u: 70 / 130, side: -1, h: 35, name: 'B' }
+        { line: 0, u: 282 / 320, side: -1, h: 28, name: 'A' },
+        { line: 1, u: 70 / 130, side: -1, h: 28, name: 'B' }
     ],
     unlock: 0
 }

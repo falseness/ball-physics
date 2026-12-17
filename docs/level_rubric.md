@@ -314,10 +314,14 @@ the ball down. Close the ends of a double floor: a 30 px gap lets the 20 px ball
 
 `pred50` (TASK-384, srcId 50 'bridge over the trap'): before the first teleport the ball crosses B's opening on a player line (it is over the
 opening, touches the line there and leaves on the other side of the opening's centre), and the first teleport is from A. Example:
-`python3 tools/route_check.py --level 50 --lines '479,264,624,512;958,787,1126,598'` (shoot.LEVEL50_LINES: win frame 128, proper true).
+`python3 tools/route_check.py --level 50 --lines '458,213,629,526;964,788,1148,579'` (shoot.LEVEL50_LINES: win frame 129, proper true).
 Lesson of TASK-384: any line that throws the ball into A can also catch the stream that a wrong entry sends out of A, and return it. To keep
 that from being a one-line win, make sure no single line can do it a second time: here a ceiling over A falls to a narrow mouth. Such a pair
 can also gain height without the idea: each wrong round trip moves the ball by up to one opening (2h), because entry and exit offsets differ.
+Lesson of TASK-385: TASK-384's layout had 2-line wins without the bridge in the real engine (312 of 1496 aimed pairs; random samples had none).
+One line, a steep one at A's outlet or a floor under it, gave the ball back to A, and the other helped it to the flag. A trap must be final: let the ball
+enter it at the end of the opening that comes out next to the field's edge, so that no line fits under the stream. And make the flag's entrance fit only the
+idea's stream: a curtain at the box's mouth lets the flat stream from the bridge's underside pass and stops the lobs that come straight out of B.
 
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap

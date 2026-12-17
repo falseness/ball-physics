@@ -886,7 +886,7 @@ def pred49(row):
 
 
 # srcId 50: B's opening (centre, half width) and how far above it the ball still counts as over it (the ball starts 140 px above)
-P50 = {'x': 590.0, 'y': 480.0, 'h': 35.0, 'above': 150.0}
+P50 = {'x': 590.0, 'y': 480.0, 'h': 28.0, 'above': 150.0}
 
 
 def pred50(row):

@@ -862,11 +862,11 @@ LEVEL48_MAX_FRAMES = 1500
 # TASK-383's layout (50 of 50 joint +-2 px variants win, artifacts/TASK-383/adv/ref.jsonl).
 LEVEL49_LINES = [((396, 212), (398, 394)), ((52, 602), (179, 781)), ((1063, 44), (1221, 228))]
 LEVEL49_MAX_FRAMES = 1500
-# Level 50 ('bridge over the trap', TASK-384, lineK 2): line 1 is the bridge over B (and later the plate that B's stream hits from below),
-# line 2 sends the ball back into A (win frame 128). How it was found: random pairs (one line over B, one beyond the corridor's mouth),
-# then hill climbing on the win rate under joint +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-384/proto/ref2.py),
-# then checked in the real engine (16 of 16 single-coordinate +-2 px variants win, artifacts/TASK-384/proto/var.jsonl).
-LEVEL50_LINES = [((479, 264), (624, 512)), ((958, 787), (1126, 598))]
+# Level 50 ('bridge over the trap', TASK-384, layout of TASK-385, lineK 2): line 1 is the bridge over B (and later the plate that B's stream hits from below),
+# line 2 sends the ball back into A (win frame 129). How it was found: random pairs (one line over B, one beyond the corridor's mouth),
+# then hill climbing on the win rate under joint +-2/+-5 px jitter in a fast approximate simulator (artifacts/TASK-385/adv/refv.py),
+# then checked in the real engine (16 of 16 single-coordinate and 14 of 14 joint +-2 px variants win, artifacts/TASK-385/adv/pick.jsonl).
+LEVEL50_LINES = [((458, 213), (629, 526)), ((964, 788), (1148, 579))]
 LEVEL50_MAX_FRAMES = 1500
 
 # Levels 1-5 (srcId 1-5, no portals) references re-found for the TASK-199/200 contact physics (TASK-202): each is the
