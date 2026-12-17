@@ -328,6 +328,12 @@ that high before that teleport (the lift comes from the pair, not from a throw a
 `python3 tools/route_check.py --level 51 --lines '590,575,1074,745'` (shoot.LEVEL51_LINES: win frame 104, proper true).
 Lesson of TASK-386: with elastic contacts the ball never gets above its start without a teleport, so a flag well above the start proves the idea by itself.
 
+`pred52` (TASK-388, srcId 52 'tiny portal funnel'): within 60 frames before a teleport through the tiny portal A (h 18, limit 20) the ball bounces off two
+different player lines in turn, both times under the roof over A and on opposite sides of A. Example:
+`python3 tools/route_check.py --level 52 --lines '424,131,484,177;508,787,665,674;316,528,453,663;823,494,1010,752'` (shoot.LEVEL52_LINES: win frame 161, proper true).
+Lesson of TASK-388: a small portal alone needs no funnel, one line can aim into it. A high lip next to the opening and a low roof make every direct shot too flat,
+so the ball has to be turned back from the other side.
+
 Known limitation (TASK-273, re-checked in TASK-254 at 50d1cf6): since the elastic contacts (TASK-270) the ball hops
 along srcId 24's panel (one contact every ~7 frames, speed still rising) instead of rolling, so the <= 2 frame gap
 merge never forms a 30-frame run and `pred24` reported the then 3-line reference (win frame 283) as easy; since TASK-329 (lineK 2) that reference is refused; the 2-line `LEVEL24_LINES` (TASK-333, win frame 386) is not 'proper' (no panel run). (srcId 32, removed by

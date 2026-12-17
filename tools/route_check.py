@@ -110,6 +110,10 @@ Predicates (PREDICATES below, chosen by srcId; documented in artifacts/TASK-250/
   51 'portal elevator' (TASK-386)  a teleport before the win puts the ball out >= 100 px above its start y (P51), and before that
      teleport the ball was never that high: the lift comes from the pair.
      runs: [{from, to, frame, yIn, yOut, topBefore, topAfter}] (topBefore / topAfter: least y before / after that teleport).
+  52 'tiny portal funnel' (TASK-388)  within 60 frames before a teleport through A (h 18, <= 20) at or before the win, and since the
+     teleport before it, the ball bounces off two different player lines in turn (sub-frame 'hit' runs, gaps <= 2 frames merged),
+     both times under the roof over A (y > 604) and on opposite sides of A's centre: the funnel's two walls. Thresholds: P52.
+     runs: [{aFrame, kind, h, funnelPairs, seq: [[line, f0, f1, side 'L'/'R', x, y], ...]}] of the first such teleport.
 
 Output (stdout, and --out FILE): compact JSON {win, frame, proper, reasons, end, level, lines, teleports, runs}.
   win: bool, frame: win frame or -1, proper: predicate result (false when not won), reasons: list of strings.
@@ -956,7 +960,40 @@ def pred51(row):
     return True, [], [good[0]]
 
 
-PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48, 49: pred49, 50: pred50, 51: pred51}  # TASK-300: pred32 removed (TASK-299)
+# srcId 52: portal A (js/levels.js; h must stay <= maxH), the roof over it (y) and the frames before the teleport that count
+P52 = {'ax': 480.0, 'h': 18, 'maxH': 20, 'roofY': 604.0, 'window': 60, 'gap': 2}
+
+
+def pred52(row):
+    """srcId 52 'tiny portal funnel' (TASK-388): within 60 frames before a teleport through the tiny portal A the ball bounces off two
+    different player lines in turn, under the roof and on opposite sides of A: the two walls of a funnel."""
+    if row['win'] <= 0:
+        return False, ['not won (end %s)' % row['end']], []
+    trace, win = row['trace'], row['win']
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    entries = [t for t in tps if t['from'] == 'A']
+    if not entries:
+        return False, ['no teleport through A before the win'], []
+    runs = []
+    for t in entries:
+        f = t['frame']
+        # bounces since the previous teleport, at most 60 frames before this one, below the roof over A
+        start = max([f - P52['window']] + [q['frame'] + 1 for q in tps if q['frame'] < f])
+        seq = [r for r in hit_runs(trace[:f], P52['gap']) if r['f0'] >= start and r['y0'] > P52['roofY']]
+        side = lambda r: 'L' if trace[r['f0'] - 1]['pos'][0] < P52['ax'] else 'R'
+        # in the teleport's own frame the position is already B's: those bounces have no side
+        seq = [r for r in seq if r['f0'] < f]
+        pairs = sum(a['line'] != b['line'] and side(a) != side(b) for a, b in zip(seq, seq[1:]))
+        runs.append({'aFrame': f, 'kind': t['kind'], 'h': P52['h'], 'funnelPairs': pairs,
+                     'seq': [[r['line'], r['f0'], r['f1'], side(r)] + trace[r['f0'] - 1]['pos'] for r in seq]})
+    good = [r for r in runs if r['funnelPairs'] >= 1 and r['h'] <= P52['maxH']]
+    if not good:
+        return False, ['no two bounces in turn off two player lines on opposite sides of A within %d frames before a teleport through A'
+                       % P52['window']], runs[:1]
+    return True, [], [good[0]]
+
+
+PREDICATES = {24: pred24, 33: pred33, 34: pred34, 35: pred35, 36: pred36, 37: pred37, 38: pred38, 39: pred39, 40: pred40, 41: pred41, 42: pred42, 43: pred43, 44: pred44, 45: pred45, 46: pred46, 47: pred47, 48: pred48, 49: pred49, 50: pred50, 51: pred51, 52: pred52}  # TASK-300: pred32 removed (TASK-299)
 
 
 def check(rows, src):
