@@ -600,33 +600,32 @@ def pred40(row):
                        'vyIn': round(vy(f - 1), 2), 'vyOut': round(vy(f + 1), 2) if f < len(trace) else None, 'hits': len(hits)}]
 
 
+# srcId 41: the index of the wall behind A (js/levels.js)
+P41 = {'wall': 5}
+
+
 def pred41(row):
-    """srcId 41 'trampoline pair' (TASK-366): before the win a teleport turns a falling ball (entry vy > 0) into a rising
-    one (exit vy < 0), and the ball then gets higher than it ever was before that teleport."""
+    """srcId 41 'mirror pair' (TASK-390): the last teleport before the win is A -> B, entered moving right and left moving left,
+    and the ball came off the wall behind A before it."""
     if row['win'] <= 0:
         return False, ['not won (end %s)' % row['end']], []
     trace, win = row['trace'], row['win']
-    runs = []
-    for t in teleports(trace):
-        f = t['frame']
-        if f > win or not (t['before'][3] > 0 > t['after'][3]):
-            continue
-        # frame f itself ends after the teleport; its entry point 'before' is the last position before it
-        before = min([e['pos'][1] for e in trace[:f - 1]] + [t['before'][1]])
-        after = min(e['pos'][1] for e in trace[f - 1:win])
-        runs.append({'from': t['from'], 'to': t['to'], 'frame': f, 'vyIn': t['before'][3], 'vyOut': t['after'][3],
-                     'topBefore': before, 'topAfter': after, 'gain': round(before - after, 2)})
-    if not runs:
-        return False, ['no teleport before the win turns a falling ball into a rising one'], []
-    good = [r for r in runs if r['gain'] > 0]
-    if not good:
-        best = max(runs, key=lambda r: r['gain'])
-        return False, ['the ball never gets higher than before its teleport (best gain %.1f px)' % best['gain']], [best]
-    return True, [], [good[0]]
+    tps = [t for t in teleports(trace) if t['frame'] <= win]
+    if not tps:
+        return False, ['no teleport before the win'], []
+    t, reasons = tps[-1], []
+    start = tps[-2]['frame'] if len(tps) > 1 else 0
+    wall = [f for f in range(start + 1, t['frame'] + 1)
+            if P41['wall'] in set(trace[f - 1].get('hitL', [])) | {c[0] for c in trace[f - 1]['contacts']}]
+    if t['from'] != 'A':
+        reasons.append('the last teleport before the win is not A -> B')
+    if not t['before'][2] > 0 > t['after'][2]:
+        reasons.append('the last teleport does not turn a ball moving right into one moving left (vx %.2f -> %.2f)' % (t['before'][2], t['after'][2]))
+    if not wall:
+        reasons.append('the ball does not come off the wall behind A before the teleport')
+    return not reasons, reasons, [{'frame': t['frame'], 'wallFrame': wall[-1] if wall else -1, 'vxIn': t['before'][2], 'vxOut': t['after'][2]}]
 
 
-
-# srcId 42: the level's flag base and ball start (js/levels.js), and how much farther than at the start the ball must get
 P42 = {'flag': (210, 100), 'ball': (330, 180), 'extra': 500.0}
 
 
@@ -708,46 +707,43 @@ def pred44(row):
     return not reasons, reasons, [run]
 
 
-# srcId 45: the index of B's host line (the shaft's floor, js/levels.js): the stream starts on it, so it is not a 'next contact'
-P45 = {'hostB': 1}
+# srcId 45: the tunnel's ends (x) (js/levels.js)
+P45 = {'in': 230.0, 'out': 600.0}
 
 
 def pred45(row):
-    """srcId 45 'redirect the geyser' (TASK-374): B shoots the ball up; the next contact after that teleport (the last one before
-    the win) is a player line, hit while vy < 0, and the ball moves to the right after it."""
+    """srcId 45 'periscope' (TASK-390): after the last A -> B teleport before the win a player line left of the tunnel sends the stream into it,
+    the ball crosses the tunnel to the right, and another player line beyond it throws the ball up (vy < 0) to the flag."""
     if row['win'] <= 0:
         return False, ['not won (end %s)' % row['end']], []
-    trace, win, info = row['trace'], row['win'], row['lineInfo']
+    trace, win = row['trace'], row['win']
     tps = [t for t in teleports(trace) if t['frame'] <= win]
-    if not tps:
-        return False, ['no teleport before the win'], []
-    if tps[-1]['from'] != 'A':
+    if not tps or tps[-1]['from'] != 'A':
         return False, ['the last teleport before the win is not A -> B'], []
     start = tps[-1]['frame']
-
-    def vel(f):  # px per frame in frame f (1-based); the frame of the teleport jumps, so the next frame's is used there
-        f = max(f, start + 1)
-        (x0, y0), (x1, y1) = trace[f - 2]['pos'], trace[f - 1]['pos']
-        return [round(x1 - x0, 2), round(y1 - y0, 2)]
-
-    for f in range(start + 1, win + 1):
-        e = trace[f - 1]
-        player = sorted(set(e.get('hit', [])) | {c[0] for c in e['contacts'] if c[1] == 'player'})
-        level = sorted((set(e.get('hitL', [])) | {c[0] for c in e['contacts'] if c[1] == 'level'}) - {P45['hostB']})
-        if level:
-            return False, ['the stream touches level line %d first (frame %d), not a player line alone' % (level[0], f)], []
-        if player:
-            break
-    else:
-        return False, ['no contact with a player line after the teleport (frame %d)' % start], []
-    vIn, vOut = vel(f - 1), vel(min(f + 1, len(trace)))
+    x = lambda f: trace[f - 1]['pos'][0]
+    enter = next((f for f in range(win, start + 1, -1) if x(f - 1) < P45['in'] <= x(f)), 0)
+    leave = next((f for f in range(enter + 1, win + 1) if x(f) >= P45['out']), 0) if enter else 0
+    if not leave:
+        return False, ["the stream does not cross the tunnel to the right"], []
+    player = lambda f: set(trace[f - 1].get('hit', [])) | {c[0] for c in trace[f - 1]['contacts'] if c[1] == 'player'}
+    one = [(f, i) for f in range(start + 1, enter + 1) for i in player(f)]
+    two = [(f, i) for f in range(leave, win + 1) for i in player(f)]
+    run = {'from': start, 'mirror1': one[-1] if one else None, 'enter': enter, 'leave': leave, 'mirror2': two[-1] if two else None}
     reasons = []
-    if vIn[1] >= 0:
-        reasons.append('the ball is not rising when it hits the player line (frame %d)' % f)
-    if vOut[0] <= 0:
-        reasons.append('the player line does not turn the ball to the right (frame %d)' % f)
-    return not reasons, reasons, [{'from': start, 'frame': f, 'line': player[0], 'angle': info[player[0]][1],
-                                   'pos': trace[f - 2]['pos'], 'vIn': vIn, 'vOut': vOut}]
+    if not one:
+        reasons.append('no player line turns the stream into the tunnel')
+    if not two:
+        reasons.append('no player line is touched beyond the tunnel')
+    else:
+        f, i = two[-1]
+        g = min(f + 1, len(trace))
+        run['vyOut'] = round(trace[g - 1]['pos'][1] - trace[g - 2]['pos'][1], 2)
+        if run['vyOut'] >= 0:
+            reasons.append('the line beyond the tunnel does not throw the ball up (frame %d)' % f)
+        if one and one[-1][1] == i:
+            reasons.append('the same line is used before and after the tunnel')
+    return not reasons, reasons, [run]
 
 
 def pred46(row):

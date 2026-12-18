@@ -167,7 +167,7 @@ add a level by writing `predN(row) -> (ok, reasons, runs)`.
 `pred33` (TASK-350, srcId 33 'portal off'): the win needs at least one refused (blocked) entry at A at or before the win
 frame and no teleport before it. The trace field `blk` (frames with refused teleports, `{A: n, B: n}` per entry portal)
 comes from wrapping `portalTeleport` in the trace script. Example: `python3 tools/route_check.py --level 33 --lines
-'24,540,24,780;450,520,930,520'` (shoot.LEVEL33_LINES: win frame 112, proper true, 5 blocked entries at A).
+'8,70,8,220;450,520,930,520'` (shoot.LEVEL33_LINES: proper true, no teleport; TASK-390 moved B up to the left edge).
 
 `pred34` (TASK-352, srcId 34 'chimney'): the win needs >= 4 bounce runs that alternate between the same two player lines
 (a, b, a, b, ...) with no teleport in between, and the ball must get >= 150 px lower over that streak (`P34`). Bounces
@@ -200,8 +200,8 @@ A -> B and, in a later frame (at or before the win), a teleport B -> A (`telepor
 exit portal). The layout makes this the only way to win: the ball and the flag are shut in a box whose only way out is
 A, every contact is elastic, so the ball can never rise above its start without a teleport, and the lift comes from
 leaving B high and coming back into it low (a teleport keeps the offset along the opening). Example: `python3
-tools/route_check.py --level 37 --lines '94,505,166,647;988,423,1032,577;783,401,707,429'` (shoot.LEVEL37_LINES: win
-frame 105, proper true, A -> B in frame 35, B -> A in frame 54).
+tools/route_check.py --level 37 --lines '16,420,155,647;1072,524,696,631'` (shoot.LEVEL37_LINES: win
+frame 154, proper true, A -> B in frame 36, B -> A in frame 71).
 
 `pred38` (TASK-360, srcId 38 'skipping stone'): after the last teleport before the win the ball must skip along one flat
 player line: at least 3 separate contact runs (frame-end `contacts` plus sub-frame `hit`) on the same player line with
@@ -225,11 +225,10 @@ line's closest point and vy < 0. Contacts before that teleport (the tip line in 
 Example: `python3 tools/route_check.py --level 40 --lines '69,211,117,261;832,74,990,160'` (shoot.LEVEL40_LINES: win frame
 105, proper true, ceiling hit in frame 83).
 
-`pred41` (TASK-366, srcId 41 'trampoline pair'): the pair must throw the ball up, higher than it fell from: a teleport at or
-before the win with entry vy > 0 (falling) and exit vy < 0 (rising), after which, up to the win, the ball's centre gets above
-the highest point it had before that teleport. Contacts are elastic and the flag hangs above the ball's start, so a win
-without such a teleport should not exist. Example: `python3 tools/route_check.py --level 41 --lines '516,234,359,399'`
-(shoot.LEVEL41_LINES: win frame 103, proper true).
+`pred41` (TASK-390, srcId 41 'mirror pair', before that TASK-366 'trampoline pair'): two portals that both face up turn the ball's
+sideways motion round, and the flag is to the left of B, so the ball has to go into A moving right. The last teleport before the win
+must be A -> B with entry vx > 0 and exit vx < 0, and the ball must have touched the wall behind A (`P41`) before it. Example:
+`python3 tools/route_check.py --level 41 --lines '230,410,501,315'` (shoot.LEVEL41_LINES: win frame 106, proper true).
 
 `pred42` (TASK-368, srcId 42 'the long way round'): the flag hangs next to the ball's start, behind a wall, and the ball must
 first go far away from it: up to the win, the largest distance between the ball's centre and the flag's base is at least the
@@ -258,16 +257,10 @@ TASK-373 changed srcId 44's layout: on TASK-372's layout an aimed search found r
 had missed. The flag's pole ends on its shelf's line, so a ball touching the shelf **from below** won through it. A flag whose shelf can be
 reached from below needs a thick shelf (two lines); the flag also stands 70 px back from the shelf's end now.
 
-`pred45` (TASK-374, srcId 45 'redirect the geyser'): after the last teleport before the win (it must be A -> B) the next contact is a
-player line, hit while the ball is still rising, and the ball moves to the right after it. B's own floor does not count as a contact
-(`P45`); a wall touched first makes the win not proper. Example: `python3 tools/route_check.py --level 45 --lines
-'674,307,817,457;31,263,107,34'` (shoot.LEVEL45_LINES: win frame 91, proper true).
-
-TASK-375 changed srcId 45's layout: on TASK-374's layout one long flat '/' line, under the ball and also across the shaft over B, won alone
-(7 real one-line wins; dense1 had 0 of 12821). Two lessons. (1) If one line can lie both under the ball and over B, check its slope: with
-the ball's start no higher than about B's floor such a line is always a '\' and turns the stream the wrong way. (2) An aimed search is only as
-good as its distance to the flag: the first one counted a ball pressed against the far side of the middle wall as 'near'. Count the
-distance only on the flag's side of a wall, and check how many of the aimed runs use the portal.
+`pred45` (TASK-390, srcId 45 'periscope', before that TASK-374 'redirect the geyser'): after the last teleport before the win (A -> B) a
+player line left of the tunnel (`P45`) must be touched, then the ball must cross the tunnel to the right, and another player line beyond
+it must throw the ball up. Example: `python3 tools/route_check.py --level 45 --lines '230,293,95,531;782,459,625,538'`
+(shoot.LEVEL45_LINES: win frame 105, proper true).
 
 `pred46` (TASK-376, srcId 46 'backwards through the pair'): at least one teleport before the win, and every one of them is B -> A; a win
 that also went into A (the trap beside the start) is not proper. The flag is higher than the ball's start, so a win needs the height that
@@ -281,8 +274,8 @@ portal), not only at random.
 
 `pred47` (TASK-378, srcId 47 'overshoot and come back'): before the win the ball crosses the flag's x at least twice at >= 60 px from the
 flag; one of these crossings is to the right after the last teleport (B's stream over the flag), and the ball then gets beyond
-the deck's right end (x > 900) before it comes back. Example: `python3 tools/route_check.py --level 47 --lines '49,392,565,432;1193,144,1198,406;759,727,1062,749'`
-(shoot.LEVEL47_LINES: win frame 263, proper true).
+the deck's right end (x > 900) before it comes back. Example: `python3 tools/route_check.py --level 47 --lines '34,337,447,471;1268,212,1279,447;661,691,1086,757'`
+(shoot.LEVEL47_LINES: win frame 190, proper true).
 Lesson of TASK-378: a tall steep line can do two jobs when the ball zigzags between it and a level wall. Let the pocket open
 downwards behind a long lip, so that the return needs a steep line and a flat one, and keep the feed line's extension away from the
 space below the opening.
@@ -324,7 +317,7 @@ enter it at the end of the opening that comes out next to the field's edge, so t
 idea's stream: a curtain at the box's mouth lets the flat stream from the bridge's underside pass and stops the lobs that come straight out of B.
 
 `pred51` (TASK-386, srcId 51 'portal elevator'): a teleport before the win puts the ball out >= 100 px above its start y, and the ball was never
-that high before that teleport (the lift comes from the pair, not from a throw as in srcId 41). Example:
+that high before that teleport (the lift comes from the pair, not from a throw off a player line). Example:
 `python3 tools/route_check.py --level 51 --lines '590,575,1074,745'` (shoot.LEVEL51_LINES: win frame 104, proper true).
 Lesson of TASK-386: with elastic contacts the ball never gets above its start without a teleport, so a flag well above the start proves the idea by itself.
 

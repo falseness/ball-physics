@@ -548,14 +548,16 @@ null, // srcId 32: removed (TASK-299)
 {
     // Level 33, 'portal off' (TASK-350, lineK 2): the ball starts sitting on portal A, which is cut into a ramp
     // (x 80..400, sloping down to the right, facing up-right), 0.2 px short of touching its opening, so pressing play
-    // drops it straight through A; B, low on a short wall near the left edge (facing left), lets it out with no speed
-    // at y ~695, far below the flag, where it falls off the bottom of the field (the trap: it can never climb back).
+    // drops it straight through A; B, on a short wall at the field's left edge (facing left), lets it out with hardly any
+    // speed 20 px from the edge, where it leaves the field (the trap).
     // No usable player line fits between the ball and A (a line within the ball radius of the ball is refused, which
     // leaves a 0.2 px gap). The only way is to switch
     // the pair off: a player line laid next to B's opening makes every exit there overlap that line, so A refuses the
     // ball (the exit-overlap block, TASK-172) and it bounces off A as off a solid ramp, rolls down and flies off the
     // ramp's end. A second line bounces it up into the flag's bell (a roof with two walls, open at the bottom) on the
     // right (tests/visual/shoot.py LEVEL33_LINES; tools/route_check.py pred33: a blocked entry at A, no teleport).
+    // TASK-390: B used to be low on the left, centre (30,660): one long flat line then lay both next to B and under the flag and
+    // won alone. Keep B high above the ramp's end, where no line next to it is also a floor.
     ballX: 243.51,
     ballY: 300.27,
     flagX: 1000,
@@ -564,7 +566,7 @@ null, // srcId 32: removed (TASK-299)
     lineK: 2,
     lines: [
         new Line(80, 220, 400, 400, dotRadius, levelLineColor, 'line'),
-        new Line(30, 560, 30, 760, dotRadius, levelLineColor, 'line'),
+        new Line(20, 60, 20, 230, dotRadius, levelLineColor, 'line'),
         new Line(930, 300, 1070, 300, dotRadius, levelLineColor, 'line'),
         new Line(930, 300, 930, 420, dotRadius, levelLineColor, 'line'),
         new Line(1070, 300, 1070, 420, dotRadius, levelLineColor, 'line')
@@ -573,7 +575,7 @@ null, // srcId 32: removed (TASK-299)
     // (0.49, -0.87); the ball sits 10.2 px in front of A's opening, 35 px down the ramp from A's centre (a start
     // already inside the touch range, < 10 px, made the first refused bounce push the ball out of the plane: an
     // energy gain, invariants I3; on A's upper half the 'start' label hit the 'portal A' label, font_fit); B at
-    // (30, 660) on the short wall facing left (-1, 0)
+    // (20, 145) on the short wall facing left (-1, 0)
     portals: [
         { line: 0, u: 0.4, side: -1, h: 45, name: 'A' },
         { line: 1, u: 0.5, side: 1, h: 45, name: 'B' }
@@ -694,24 +696,26 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 37, 'round trip' (TASK-358, lineK 3): the ball and the flag are shut in a box (x 40..880, y 140..) whose
+    // Level 37, 'round trip' (TASK-358, lineK 2 since TASK-390): the ball and the flag are shut in a box (x 40..880, y 140..) whose
     // only way out is portal A in its floor (centre (320,720), facing up). The ball starts bouncing in place at
     // (130,480) and the flag hangs from (790,265), higher than the ball can rise: every contact is elastic, so the
     // ball's energy only changes at a teleport. B stands on a tall wall far to the right (x 1180, centre y 460,
     // facing left, outside the box). A teleport keeps the offset along the opening, so a ball that goes into A near
     // its left end leaves B near the top, and one that comes back into B near the bottom leaves A at its right end
     // faster: out high, back in low lifts the ball ~150 px. The flag is too far right of A for a free arc out of A to
-    // reach even then (the safety parabola), so a third line under it has to turn the ball upward. The floor stops at
+    // reach even then (the safety parabola), so a line under it has to turn the ball upward. The floor stops at
     // x 440: under the flag there is a hole (a floor there would let the ball hop up to the flag by itself), and the
     // box's right wall runs down to the field's bottom edge, so the ball can only get between the box and B's side
-    // through the pair. Three lines: into A, back into B low, and up to the flag. tests/visual/shoot.py LEVEL37_LINES;
+    // through the pair. Two lines: into A, and one long '/' through
+    // the box's wall: its right end sends the ball back up into B, its left end throws it up to the flag. (TASK-390: lineK was 3,
+    // a line for each job, but two lines were enough.) tests/visual/shoot.py LEVEL37_LINES;
     // tools/route_check.py pred37: a teleport A -> B and a later one B -> A before the win.
     ballX: 130,
     ballY: 480,
     flagX: 790,
     flagY: 265,
     flagRotate: Math.PI,
-    lineK: 3,
+    lineK: 2,
     lines: [
         new Line(40, 720, 440, 720, dotRadius, levelLineColor, 'line'),
         new Line(1180, 260, 1180, 660, dotRadius, levelLineColor, 'line'),
@@ -848,30 +852,30 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 41, 'trampoline pair' (TASK-366, lineK 1): the ball bounces in place on a small pad at (420,300) and the flag
-    // stands on a ledge at the top right, 100 px higher. Every contact is elastic, so no line can lift the ball above its
-    // start: a ramp towards the flag only drops it. Both portals face up: A lies on a low floor at the bottom left (centre
-    // (260,740)), B on a floor 260 px higher, at the right under the flag's ledge (centre (720,480)). A ball that falls into A
-    // keeps its speed and is thrown up out of B, 260 px higher than it fell from. So the one line sends the ball down
-    // and to the left, away from the flag; the teleport also turns its sideways speed round (left in, right out), so it
-    // comes out of B in an arc to the right, over the ledge's edge and down onto the flag. B, close to the flag, is
-    // the trap: a ball that drops into B comes out of A and gets 260 px less high. tests/visual/shoot.py LEVEL41_LINES;
-    // tools/route_check.py pred41: a teleport from falling to rising, after which the ball gets higher than ever before it.
+    // Level 41, 'mirror pair' (TASK-366 'trampoline pair', new idea and layout TASK-390, lineK 1): both portals face up, so a teleport
+    // turns the ball's sideways motion round: what goes into A to the left comes out of B to the right. The flag stands on a ledge
+    // to the LEFT of B (open to the right), 100 px above the ball's start. A lies low on the left, and the ball comes from its
+    // right, so the direct way into A throws it out of B to the right, away from the flag. The one line has to send it past A
+    // against the back wall (x 110); it comes off that wall to the right, falls into A, and B throws it up and to the left onto the
+    // ledge. B is 260 px higher than A and contacts are elastic, so only A -> B gives the height. TASK-390: with the flag on the
+    // right the level was one more 'the pair lifts the ball' (srcId 51). tests/visual/shoot.py LEVEL41_LINES;
+    // tools/route_check.py pred41: off a level wall into A moving right, out of B moving left.
     ballX: 420,
     ballY: 300,
-    flagX: 930,
+    flagX: 690,
     flagY: 200,
     flagRotate: 0,
     lineK: 1,
     lines: [
         new Line(200, 740, 320, 740, dotRadius, levelLineColor, 'line'),
-        new Line(660, 480, 780, 480, dotRadius, levelLineColor, 'line'),
+        new Line(840, 480, 960, 480, dotRadius, levelLineColor, 'line'),
         new Line(395, 350, 445, 350, dotRadius, levelLineColor, 'line'),
-        new Line(860, 200, 980, 200, dotRadius, levelLineColor, 'line'),
-        new Line(980, 80, 980, 200, dotRadius, levelLineColor, 'line')
+        new Line(640, 200, 760, 200, dotRadius, levelLineColor, 'line'),
+        new Line(640, 80, 640, 200, dotRadius, levelLineColor, 'line'),
+        new Line(110, 420, 110, 740, dotRadius, levelLineColor, 'line')
     ],
     // wall portals {line, u, side, h, name} (see portalResolve): A at (260, 740) on the low floor facing up (0, -1);
-    // B at (720, 480) on the higher floor facing up (0, -1)
+    // B at (900, 480) on the higher floor facing up (0, -1)
     portals: [
         { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
         { line: 1, u: 0.5, side: -1, h: 45, name: 'B' }
@@ -998,42 +1002,37 @@ null, // srcId 32: removed (TASK-299)
     unlock: 0
 },
 {
-    // Level 45, 'redirect the geyser' (TASK-374, new layout TASK-375, lineK 2): the ball falls freely in the right room. Portal A
-    // (centre (1080,750), facing up) is a low floor, only as wide as its opening, to the right of it; B (centre (110,320), facing
-    // up) is the floor of a wide shaft at the left edge of the field. B is 430 px higher than A, so a ball that drops into A shoots
-    // up out of B like a geyser and leaves the field (top or left edge). The flag stands far to the right, on a ledge on the
-    // middle wall, behind a window (y 90..190) in the shaft's right wall. So the first line ('\') sends the ball right, into A,
-    // and the second line (a '/' across the shaft at the window's height) catches the rising stream and turns it sideways through
-    // the window to the ledge. Keep the ball's start (y 310) no higher than about B's floor (y 320): one line that lies under the
-    // ball and also over B is then always a '\', which turns a rising ball to the left. On TASK-374's layout (ball y 150, B y 500)
-    // one long flat '/' did both jobs and won. Keep A's floor short and the shaft wide (x 50..340): on a longer floor the ball bounced
-    // back into A moving left, so that the stream leaned to the right and out through the window, with one line.
-    // The ledge is 20 px thick (as in level 44: the flag's pole ends on its top line, so a ball touching a single line from below
-    // would win), and between window and ledge is a pit.
-    // tests/visual/shoot.py LEVEL45_LINES; tools/route_check.py pred45: after the teleport the next contact is a player line
-    // hit by the rising ball, which turns it to the right.
-    ballX: 760,
-    ballY: 310,
-    flagX: 550,
-    flagY: 310,
-    flagRotate: 0,
+    // Level 45, 'periscope' (TASK-374 'redirect the geyser', new idea and layout TASK-390, lineK 2): the ball hangs over portal A (centre
+    // (1080,750), facing up) and drops in by itself; B (centre (110,640), facing up) shoots it straight up like a geyser, it falls
+    // back into B, and so on for ever. The flag hangs in a bell (x 700..820, open at the bottom, y 360) on the far side of a wall
+    // (x 230), and the only way through is a low flat tunnel (y 400..480, x 230..600). So the stream has to go up, across and up
+    // again, as in a periscope: a '/' over B turns it sideways into the tunnel, a second, parallel '/' under the bell turns it up.
+    // The tunnel is so long and low that a ball that comes out of it is too flat to rise into the bell by itself.
+    // TASK-390: with one line over B that sent the stream straight to the flag the level repeated srcId 40 and 12.
+    // tests/visual/shoot.py LEVEL45_LINES; tools/route_check.py pred45: one player line before the tunnel, another one after it
+    // that throws the ball up.
+    ballX: 1080,
+    ballY: 270,
+    flagX: 760,
+    flagY: 120,
+    flagRotate: Math.PI,
     lineK: 2,
     lines: [
-        new Line(1030, 750, 1130, 750, dotRadius, levelLineColor, 'line'),
-        new Line(50, 320, 340, 320, dotRadius, levelLineColor, 'line'),
-        new Line(640, 0, 640, 800, dotRadius, levelLineColor, 'line'),
-        new Line(340, 190, 340, 320, dotRadius, levelLineColor, 'line'),
-        new Line(340, 0, 340, 90, dotRadius, levelLineColor, 'line'),
-        new Line(340, 90, 450, 90, dotRadius, levelLineColor, 'line'),
-        new Line(500, 310, 640, 310, dotRadius, levelLineColor, 'line'),
-        new Line(500, 330, 640, 330, dotRadius, levelLineColor, 'line'),
-        new Line(500, 310, 500, 330, dotRadius, levelLineColor, 'line')
+        new Line(1020, 750, 1140, 750, dotRadius, levelLineColor, 'line'),
+        new Line(50, 640, 170, 640, dotRadius, levelLineColor, 'line'),
+        new Line(230, 0, 230, 400, dotRadius, levelLineColor, 'line'),
+        new Line(230, 480, 230, 700, dotRadius, levelLineColor, 'line'),
+        new Line(230, 400, 600, 400, dotRadius, levelLineColor, 'line'),
+        new Line(230, 480, 600, 480, dotRadius, levelLineColor, 'line'),
+        new Line(700, 120, 820, 120, dotRadius, levelLineColor, 'line'),
+        new Line(700, 120, 700, 360, dotRadius, levelLineColor, 'line'),
+        new Line(820, 120, 820, 360, dotRadius, levelLineColor, 'line')
     ],
     // wall portals {line, u, side, h, name} (see portalResolve): A at (1080, 750) on the low floor facing up (0, -1);
-    // B at (110, 320), the shaft's floor, facing up (0, -1)
+    // B at (110, 640) on the floor at the left facing up (0, -1)
     portals: [
         { line: 0, u: 0.5, side: -1, h: 45, name: 'A' },
-        { line: 1, u: 60 / 290, side: -1, h: 45, name: 'B' }
+        { line: 1, u: 0.5, side: -1, h: 45, name: 'B' }
     ],
     unlock: 0
 },

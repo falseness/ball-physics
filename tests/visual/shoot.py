@@ -725,7 +725,8 @@ LEVEL31_MAX_FRAMES = 1500
 # with line 1 fixed (artifacts/TASK-350/proto/search.py, s4.log: 7 wins of 1485, all without a teleport; floors at
 # y 520 win on frame 112). 16 of its 16 single-coordinate +-2 px variants win (artifacts/TASK-350/local_ref.json).
 # Keep these exact integer coordinates.
-LEVEL33_LINES = [((24, 540), (24, 780)), ((450, 520), (930, 520))]
+# TASK-390: B moved up to the left edge (x 20, y 145), so line 1 is at x 8 now.
+LEVEL33_LINES = [((8, 70), (8, 220)), ((450, 520), (930, 520))]
 LEVEL33_MAX_FRAMES = 1500
 # Level 34 ('chimney', TASK-352, lineK 3): the ball bounces in place on a pad in a closed box above portal A. Line 1
 # tips it off the pad, it falls into A, and B (high on a short wall at x 200, facing left) throws it fast and almost
@@ -762,7 +763,7 @@ LEVEL35_MAX_FRAMES = 1500
 # loc12b.jsonl.*; the short lines kept 10/16). No end snaps onto a level line. Keep these exact integer coordinates.
 LEVEL36_LINES = [((505, 662), (595, 528)), ((158, 618), (242, 702))]
 LEVEL36_MAX_FRAMES = 1500
-# Level 37 ('round trip', TASK-358, lineK 3): the ball and the flag are shut in a box whose only way out is A in its
+# Level 37 ('round trip', TASK-358, lineK 3 until TASK-390): the ball and the flag are shut in a box whose only way out is A in its
 # floor; the flag hangs higher than the ball can rise. Line 1 (a steep '\\' in the ball's column) drops it into A
 # near A's left end, so it leaves B (tall, far right) near the top; line 2 (a steep line left of B) throws it back
 # into B near the bottom, so it leaves A at its right end ~150 px of height richer; line 3 (a shallow '/' under the
@@ -772,7 +773,9 @@ LEVEL36_MAX_FRAMES = 1500
 # themselves, line 3 from 1485 lines under the flag (g8_l3b.jsonl.*: 151 of the first 650 win, all proper; the middle
 # of that window, 80 px long): 22 of the 24 single-coordinate +-2 px variants win (g8_loc.jsonl.*). No end snaps onto
 # a level line. Keep these exact integer coordinates.
-LEVEL37_LINES = [((94, 505), (166, 647)), ((988, 423), (1032, 577)), ((783, 401), (707, 429))]
+# TASK-390: lineK 2: line 2 is one long '/' through the box's wall that sends the ball back into B and later up to the flag (win frame 154;
+# artifacts/TASK-390/fix/hunt.py, polish2.py).
+LEVEL37_LINES = [((16, 420), (155, 647)), ((1072, 524), (696, 631))]
 LEVEL37_MAX_FRAMES = 1500
 # Level 38 ('skipping stone', TASK-360, lineK 2): line 1 (a '/' under the ball) tips it left off the deck into A; line 2
 # is one long flat line along the floorless tunnel under the deck: B throws the ball level onto it and it skips over the
@@ -799,11 +802,10 @@ LEVEL39_MAX_FRAMES = 1500
 # do 14 of its 16 single-coordinate +-2 px variants. Keep these exact integer coordinates.
 LEVEL40_LINES = [((69, 211), (117, 261)), ((832, 74), (990, 160))]
 LEVEL40_MAX_FRAMES = 1500
-# Level 41 ('trampoline pair', TASK-366, lineK 1): a '/' through the pad sends the ball down and to the left into A; B
-# throws it up and to the right, 240 px above its start, onto the flag's ledge (win frame 103). How it was found: 700 random
-# lines through the ball's surroundings (artifacts/TASK-366/proto/g2.jsonl: 541 valid, 19 wins, all proper), then the +-2 px
-# variants of each win (gloc2.jsonl); this is the quickest win with 8 of 8 winning. Keep these exact integer coordinates.
-LEVEL41_LINES = [((516, 234), (359, 399))]
+# Level 41 ('mirror pair', TASK-390, lineK 1): a flat '/' through the pad sends the ball left over A against the wall behind it; it comes
+# back to the right into A, and B throws it up and to the left onto the ledge (win frame 106). Found with artifacts/TASK-390/fix/hunt.py and
+# polish2.py (approximate simulator), then checked in the real engine. Keep these exact integer coordinates.
+LEVEL41_LINES = [((230, 410), (501, 315))]
 LEVEL41_MAX_FRAMES = 1500
 # Level 42 ('the long way round', TASK-368, lineK 4): line 1 (a '/' under the ball) tips it off the pad into A; line 2 (a
 # steep '/' at the far right) turns B's stream back over the block; line 3 (a shallow '/' at the valley's foot) sends the
@@ -828,11 +830,10 @@ LEVEL43_MAX_FRAMES = 1500
 # approximate simulator (artifacts/TASK-373/adv/ref.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win.
 LEVEL44_LINES = [((320, 194), (572, 91)), ((1052, 734), (1277, 546))]
 LEVEL44_MAX_FRAMES = 1500
-# Level 45 ('redirect the geyser', TASK-374, lineK 2): line 1 (a '\' under the ball) sends the falling ball right, into A;
-# line 2 (a '/' across the shaft over B) catches the rising stream and turns it right, through the window to the flag's ledge
-# (win frame 91). Re-found for the TASK-375 layout: random short 2-line search for wins that survive joint +-2/+-8 px jitter in a
-# fast approximate simulator (artifacts/TASK-375/adv/ref.py), then the real engine: 16 of 16 single-coordinate +-2 px variants win.
-LEVEL45_LINES = [((674, 307), (817, 457)), ((31, 263), (107, 34))]
+# Level 45 ('periscope', TASK-390, lineK 2): the ball drops into A by itself; line 1 (a '/' over B) turns the geyser sideways into the
+# tunnel, line 2 (a '/' under the bell) turns it up onto the flag (win frame 105). Found with artifacts/TASK-390/fix/hunt.py and polish2.py
+# (approximate simulator), then checked in the real engine. Keep these exact integer coordinates.
+LEVEL45_LINES = [((230, 293), (95, 531)), ((782, 459), (625, 538))]
 LEVEL45_MAX_FRAMES = 1500
 # Level 46 ('backwards through the pair', TASK-376, lineK 3): line 1 (a '\' under the ball) tips it off the pad to the right, away
 # from A; line 2 (a '/' at the bottom of the gap) sends the falling ball left through the tunnel into B; line 3 (steep, at the right
@@ -847,7 +848,8 @@ LEVEL46_MAX_FRAMES = 1500
 # then lines 2 and 3 by the progress through the pocket's mouth), then hill climbing for wins that survive joint +-2/+-5 px jitter
 # in a fast approximate simulator (artifacts/TASK-379/adv q2.py, ref.py), then checked in the real engine (24 of 24
 # single-coordinate +-2 px variants win, artifacts/TASK-379/g3_local.json).
-LEVEL47_LINES = [((49, 392), (565, 432)), ((1193, 144), (1198, 406)), ((759, 727), (1062, 749))]
+# TASK-390: calmer reference for the same layout (win frame 190 instead of 263; artifacts/TASK-390/fix/polish2.py).
+LEVEL47_LINES = [((34, 337), (447, 471)), ((1268, 212), (1279, 447)), ((661, 691), (1086, 757))]
 LEVEL47_MAX_FRAMES = 1500
 # Level 48 ('ski jump', TASK-380, layout of TASK-381, lineK 2): line 1 (a '\' under the ball) sends it into A; line 2 is the ramp across
 # the in-run slope's lower half: the ball leaves it upwards and flies over the wall into the flag's pit (win frame 147). How it was
@@ -1170,7 +1172,7 @@ def sc_level40(page, info):
 
 
 def sc_level41(page, info):
-    # TASK-366: the ball falls into the low portal and is thrown up out of the high one, above its start (pred41)
+    # TASK-390: off the wall behind A into A, so that B throws the ball to the left, onto the flag (route predicate pred41)
     play_solution(page, info, 41, LEVEL41_LINES, LEVEL41_MAX_FRAMES, 'level41')
 
 
@@ -1193,7 +1195,7 @@ def sc_level44(page, info):
 
 
 def sc_level45(page, info):
-    # TASK-374: B shoots the ball up, a player line turns the rising stream to the flag (route predicate pred45)
+    # TASK-390: two parallel lines carry B's stream through the tunnel and up into the bell (route predicate pred45)
     play_solution(page, info, 45, LEVEL45_LINES, LEVEL45_MAX_FRAMES, 'level45')
 
 
