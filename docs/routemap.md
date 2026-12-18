@@ -101,7 +101,10 @@ side), the rest the **extra** branch (floor row). `routeAssign` gives each branc
 branch's slots (`ROUTEMAP.branches`) in play order. The number shown on a flag is the play-order
 position (index + 1), not the srcId.
 
-## Level table (22 levels)
+## Level table (42 levels)
+
+TASK-349..390 added 20 portal levels, srcId 33-52 (display 17-36, main slots M15-M34; TASK-391 documented them here and in
+docs/level_rubric.md, "New portal levels srcId 33-52"). The extra branch moved to display 37-42.
 
 TASK-247 removed srcId 8, 11, 14, 27 and 29 (display 30, 3, 6, 19 and 21 of the earlier 32-level order; user:
 "lets remove completely levels: 3, 6, 19, 21, 30"). TASK-299 removed srcId 25, 28, 30 and 32 (display 15, 17, 18
@@ -110,32 +113,52 @@ display 21 / X5 of the 23-level order; user: "lets also remove \"current level 2
 the remaining levels keep their srcId; display numbers and map slots close the gaps. Current play order
 (display = number on the flag; from `node tests/visual/map_check.mjs` `assignment`):
 
-| display | srcId | branch | slot |
-| --- | --- | --- | --- |
-| 1 | 1 | start | S1 |
-| 2 | 3 | start | S2 |
-| 3 | 18 | main | M1 |
-| 4 | 21 | main | M2 |
-| 5 | 15 | main | M3 |
-| 6 | 12 | main | M4 |
-| 7 | 19 | main | M5 |
-| 8 | 17 | main | M6 |
-| 9 | 22 | main | M7 |
-| 10 | 31 | main | M8 |
-| 11 | 13 | main | M9 |
-| 12 | 16 | main | M10 |
-| 13 | 20 | main | M11 |
-| 14 | 23 | main | M12 |
-| 15 | 24 | main | M13 |
-| 16 | 26 | main | M14 |
-| 17 | 2 | extra | X1 |
-| 18 | 4 | extra | X2 |
-| 19 | 5 | extra | X3 |
-| 20 | 6 | extra | X4 |
-| 21 | 9 | extra | X5 |
-| 22 | 10 | extra | X6 |
+| display | srcId | branch | slot | level (portal levels: name, lineK, idea, predicate) |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | start | S1 | |
+| 2 | 3 | start | S2 | |
+| 3 | 18 | main | M1 | |
+| 4 | 21 | main | M2 | |
+| 5 | 15 | main | M3 | |
+| 6 | 12 | main | M4 | |
+| 7 | 19 | main | M5 | |
+| 8 | 17 | main | M6 | |
+| 9 | 22 | main | M7 | |
+| 10 | 31 | main | M8 | |
+| 11 | 13 | main | M9 | |
+| 12 | 16 | main | M10 | |
+| 13 | 20 | main | M11 | |
+| 14 | 23 | main | M12 | |
+| 15 | 24 | main | M13 | |
+| 16 | 26 | main | M14 | |
+| 17 | 33 | main | M15 | 'portal off' (lineK 2): the portal A refuses the ball, so the way to the flag does not use the pair at all; `pred33` |
+| 18 | 34 | main | M16 | 'chimney' (lineK 3): the ball climbs down a chimney between two player walls; `pred34` |
+| 19 | 35 | main | M17 | 'backboard' (lineK 2): a steep player line behind the flag throws the ball back into its pocket; `pred35` |
+| 20 | 36 | main | M18 | 'back of the portal' (lineK 2): the ball uses the back of A's host line before it goes through A; `pred36` |
+| 21 | 37 | main | M19 | 'round trip' (lineK 2): the ball leaves its closed box through A and comes back through B higher; `pred37` |
+| 22 | 38 | main | M20 | 'skipping stone' (lineK 2): the stream out of B skips along one flat player line; `pred38` |
+| 23 | 39 | main | M21 | 'two-cushion bank' (lineK 3): the ball banks off the two diagonal level walls to reach the flag; `pred39` |
+| 24 | 40 | main | M22 | 'ceiling bounce' (lineK 2): the rising stream from B is turned down by a ceiling line; `pred40` |
+| 25 | 41 | main | M23 | 'mirror pair' (lineK 1): two portals facing up turn the ball's sideways motion round; `pred41` |
+| 26 | 42 | main | M24 | 'the long way round' (lineK 4): the flag is next to the start behind a wall, the ball goes far away and back; `pred42` |
+| 27 | 43 | main | M25 | 'decoy portal' (lineK 3): the portals are a trap; the win flies over A's wall; `pred43` |
+| 28 | 44 | main | M26 | 'speed from height' (lineK 2): a long free fall into A gives B's stream the speed to cross the pit; `pred44` |
+| 29 | 45 | main | M27 | 'periscope' (lineK 2): after B the ball is turned across the tunnel and thrown up by a second line; `pred45` |
+| 30 | 46 | main | M28 | 'backwards through the pair' (lineK 3): only the B -> A direction gives the height the flag needs; `pred46` |
+| 31 | 47 | main | M29 | 'overshoot and come back' (lineK 3): B's stream flies over the flag, and the ball has to be brought back; `pred47` |
+| 32 | 48 | main | M30 | 'ski jump' (lineK 2): a low player ramp throws the ball over a wall into the flag's pit; `pred48` |
+| 33 | 49 | main | M31 | 'switchback' (lineK 3): the ball zigzags down a staircase and turns round at each line; `pred49` |
+| 34 | 50 | main | M32 | 'bridge over the trap' (lineK 2): a player line bridges the ball over the trap B into A; `pred50` |
+| 35 | 51 | main | M33 | 'portal elevator' (lineK 1): the pair lifts the ball 550 px to a flag above its start; `pred51` |
+| 36 | 52 | main | M34 | 'tiny portal funnel' (lineK 4): two player lines on opposite sides funnel the ball into the tiny A (h 18); `pred52` |
+| 37 | 2 | extra | X1 | |
+| 38 | 4 | extra | X2 | |
+| 39 | 5 | extra | X3 | |
+| 40 | 6 | extra | X4 | |
+| 41 | 9 | extra | X5 | |
+| 42 | 10 | extra | X6 | |
 
-Spare slots: main M15-M39 (TASK-349: M28 above bumper_R3, the top-left row M29-M34 reached over the top of the central wall, the left column M35-M39; room for 34 portal levels plus 4 spares), extra X7-X8. The map editor button sits right of X6 (the last level).
+Spare slots: main M35-M39 (all of M15-M34 are used by srcId 33-52; TASK-349: M28 above bumper_R3, the top-left row M29-M34 reached over the top of the central wall, the left column M35-M39; room for 34 portal levels plus 4 spares), extra X7-X8. The map editor button sits right of X6 (the last level).
 
 Editor drafts (TASK-309, see Editor drafts below) are keyed by these srcIds (or `new` for the blank map-editor
 level); a saved draft naming a removed srcId (7, 8, 11, 14, 25, 27-30, 32) stays in storage but is never opened (no

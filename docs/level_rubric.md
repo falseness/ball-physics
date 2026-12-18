@@ -164,6 +164,36 @@ Output is compact JSON `{win, frame, proper, reasons, end, lines, teleports, run
 per-frame trace and `--screenshot FILE.png` draws the path (never overwrites). Predicates live in `PREDICATES`;
 add a level by writing `predN(row) -> (ok, reasons, runs)`.
 
+### New portal levels srcId 33-52 (TASK-349..390, docs TASK-391)
+
+One row per level: idea, lineK and the `tools/route_check.py` predicate that checks the idea; the full rule, example and lessons are
+in the `predNN` paragraph below. Regression: shoot scenario `levelNN` (shard2, preview SH1) wins with `shoot.LEVELNN_LINES`;
+TASK-390's review (artifacts/TASK-390/residuals.md) lists the levels that still fail the rubric.
+
+| srcId | display | name | lineK | idea | predicate |
+| --- | --- | --- | --- | --- | --- |
+| 33 | 17 | 'portal off' | 2 | the portal A refuses the ball, so the way to the flag does not use the pair at all | `pred33`: >= 1 refused entry at A at or before the win, no teleport before it |
+| 34 | 18 | 'chimney' | 3 | the ball climbs down a chimney between two player walls | `pred34`: >= 4 alternating bounce runs on the same two player lines, >= 150 px lower, no teleport between |
+| 35 | 19 | 'backboard' | 2 | a steep player line behind the flag throws the ball back into its pocket | `pred35`: last contact a steep (>= 45 deg) player line right of the pocket, vx turns from > 0 to < 0 |
+| 36 | 20 | 'back of the portal' | 2 | the ball uses the back of A's host line before it goes through A | `pred36`: a contact with A's host line from behind, then a teleport from A |
+| 37 | 21 | 'round trip' | 2 | the ball leaves its closed box through A and comes back through B higher | `pred37`: a teleport A -> B, later B -> A |
+| 38 | 22 | 'skipping stone' | 2 | the stream out of B skips along one flat player line | `pred38`: after the last teleport >= 3 separate contact runs on one flat (<= 15 deg) player line |
+| 39 | 23 | 'two-cushion bank' | 3 | the ball banks off the two diagonal level walls to reach the flag | `pred39`: after the last player contact, the lower cushion (line 6), then the upper one (line 7) |
+| 40 | 24 | 'ceiling bounce' | 2 | the rising stream from B is turned down by a ceiling line | `pred40`: after the last teleport the rising ball hits a player line from below |
+| 41 | 25 | 'mirror pair' | 1 | two portals facing up turn the ball's sideways motion round | `pred41`: last teleport A -> B with entry vx > 0 and exit vx < 0, wall behind A touched before it |
+| 42 | 26 | 'the long way round' | 4 | the flag is next to the start behind a wall, the ball goes far away and back | `pred42`: max distance to the flag >= start distance + 500 px |
+| 43 | 27 | 'decoy portal' | 3 | the portals are a trap; the win flies over A's wall | `pred43`: no teleport, ball crosses A's wall x left to right above its top |
+| 44 | 28 | 'speed from height' | 2 | a long free fall into A gives B's stream the speed to cross the pit | `pred44`: last entry into A >= 22 px/frame downwards, then the stream crosses the pit untouched |
+| 45 | 29 | 'periscope' | 2 | after B the ball is turned across the tunnel and thrown up by a second line | `pred45`: after the last A -> B a player line left of the tunnel, a crossing to the right, a line beyond throws it up |
+| 46 | 30 | 'backwards through the pair' | 3 | only the B -> A direction gives the height the flag needs | `pred46`: >= 1 teleport before the win and every one is B -> A |
+| 47 | 31 | 'overshoot and come back' | 3 | B's stream flies over the flag, and the ball has to be brought back | `pred47`: >= 2 crossings of the flag's x at >= 60 px, one to the right after the last teleport, then x > 900 before the return |
+| 48 | 32 | 'ski jump' | 2 | a low player ramp throws the ball over a wall into the flag's pit | `pred48`: last crossing of the wall above its top, last player contact after the last teleport, below the top, left with vy < 0 |
+| 49 | 33 | 'switchback' | 3 | the ball zigzags down a staircase and turns round at each line | `pred49`: horizontal direction turns at contacts with >= 3 different lines, >= 2 of them player lines |
+| 50 | 34 | 'bridge over the trap' | 2 | a player line bridges the ball over the trap B into A | `pred50`: before the first teleport the ball crosses B's opening on a player line, first teleport from A |
+| 51 | 35 | 'portal elevator' | 1 | the pair lifts the ball 550 px to a flag above its start | `pred51`: a teleport puts the ball >= 100 px above its start, never that high before |
+| 52 | 36 | 'tiny portal funnel' | 4 | two player lines on opposite sides funnel the ball into the tiny A (h 18) | `pred52`: within 60 frames before a teleport through A, bounces off two player lines on opposite sides under the roof |
+
+
 `pred33` (TASK-350, srcId 33 'portal off'): the win needs at least one refused (blocked) entry at A at or before the win
 frame and no teleport before it. The trace field `blk` (frames with refused teleports, `{A: n, B: n}` per entry portal)
 comes from wrapping `portalTeleport` in the trace script. Example: `python3 tools/route_check.py --level 33 --lines
